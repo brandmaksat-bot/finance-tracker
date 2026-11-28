@@ -1657,6 +1657,59 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       var dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
       for (var n = 0; n < 400; n++) { put(x0, y0, c); if (x0 === x1 && y0 === y1) break; var e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
     }
+    function texture(o) {
+      var kind = o[1], X = o[2], Y = o[3], w = o[4], h = o[5], c = o[6], hi = o[7], lo = o[8], dk = o[9], R = rnd(o[10] || 1), i, j, x, y;
+      rect(X, Y, w, h, c);
+      if (kind === 'brick' || kind === 'stone') {
+        var bw = kind === 'brick' ? 8 : 12, bh = kind === 'brick' ? 4 : 6;
+        for (j = 0; j * bh < h; j++) {
+          var off = (j & 1) ? bw / 2 : 0;
+          for (i = -1; i * bw < w + bw; i++) {
+            var bx = X + i * bw + off, by = Y + j * bh, v = R(), fc = v < 0.18 ? lo : (v > 0.88 ? hi : c);
+            for (y = by; y < by + bh - 1 && y < Y + h; y++) for (x = Math.max(bx, X); x < bx + bw - 1 && x < X + w; x++) put(x, y, y === by ? hi : (x === bx + bw - 2 || y === by + bh - 2 ? lo : fc));
+            for (x = Math.max(bx, X); x < bx + bw && x < X + w; x++) if (by + bh - 1 < Y + h) put(x, by + bh - 1, dk);
+            if (bx + bw - 1 >= X && bx + bw - 1 < X + w) for (y = by; y < by + bh - 1 && y < Y + h; y++) put(bx + bw - 1, y, dk);
+          }
+        }
+      } else if (kind === 'plankV' || kind === 'plankH') {
+        var vert = kind === 'plankV', len = vert ? w : h, cross = vert ? h : w, sz = 6;
+        for (i = 0; i < len; i++) for (j = 0; j < cross; j++) {
+          var m = i % sz, px = vert ? X + i : X + j, py = vert ? Y + j : Y + i;
+          if (m === sz - 1) put(px, py, dk); else if (m === 0) put(px, py, hi);
+        }
+        for (i = 0; i < len * cross / 18; i++) { // волокна и сучки
+          var gi = Math.floor(R() * len), gj = Math.floor(R() * cross), gl = 2 + Math.floor(R() * 5);
+          if (gi % sz === 0 || gi % sz === sz - 1) continue;
+          for (j = 0; j < gl && gj + j < cross; j++) put(vert ? X + gi : X + gj + j, vert ? Y + gj + j : Y + gi, lo);
+        }
+      } else if (kind === 'plaster') {
+        for (j = 0; j < h; j++) for (i = 0; i < w; i++) { var r2 = R(); if (r2 < 0.05) put(X + i, Y + j, lo); else if (r2 > 0.97) put(X + i, Y + j, hi); }
+        for (j = Math.max(0, h - 4); j < h; j++) for (i = 0; i < w; i++) if (((i + j) & 1) || j >= h - 2) put(X + i, Y + j, lo);
+        for (i = 0; i < w / 30; i++) { x = X + 4 + Math.floor(R() * (w - 8)); y = Y + 3 + Math.floor(R() * (h - 8)); put(x, y, dk); put(x + 1, y + 1, dk); put(x + 1, y + 2, lo); }
+      } else if (kind === 'ground') {
+        for (j = 0; j < h; j++) for (i = 0; i < w; i++) { var g2 = R(); if (g2 < 0.16) put(X + i, Y + j, lo); else if (g2 < 0.2) put(X + i, Y + j, dk); }
+        for (i = 0; i < w * h / 60; i++) { x = X + Math.floor(R() * w); y = Y + 2 + Math.floor(R() * (h - 3)); put(x, y, hi); put(x + 1, y, hi); put(x, y + 1, lo); put(x + 1, y + 1, dk); }
+        for (i = 0; i < w; i++) { put(X + i, Y, hi); if (R() < 0.3) put(X + i, Y + 1, hi); }
+        for (i = 0; i < w / 14; i++) { x = X + Math.floor(R() * w); put(x, Y - 1, 'A'); put(x + 1, Y - 2, 'A'); put(x + 2, Y - 1, 'A'); put(x + 1, Y - 1, 'r'); }
+        return;
+      } else if (kind === 'cobble') {
+        for (j = 0; j * 4 < h; j++) for (i = -1; i * 6 < w; i++) {
+          var cx0 = X + i * 6 + ((j & 1) ? 3 : 0), cy0 = Y + j * 4;
+          for (y = cy0; y < cy0 + 3 && y < Y + h; y++) for (x = Math.max(cx0, X); x < cx0 + 5 && x < X + w; x++) put(x, y, y === cy0 ? hi : (x === cx0 + 4 || y === cy0 + 2 ? lo : c));
+          for (x = Math.max(cx0, X); x < cx0 + 6 && x < X + w; x++) if (cy0 + 3 < Y + h) put(x, cy0 + 3, dk);
+        }
+        return;
+      } else if (kind === 'metal') {
+        for (i = 2; i < w - 1; i += 6) { put(X + i, Y + 1, hi); put(X + i, Y + h - 2, hi); }
+      } else if (kind === 'rug') {
+        for (i = 0; i < w; i++) { put(X + i, Y + 1, 'D'); put(X + i, Y + h - 2, 'D'); }
+        for (i = 6; i < w - 6; i += 12) for (j = 0; j < 5; j++) { var cy = Y + Math.floor(h / 2); put(X + i + j, cy - (j < 3 ? j : 4 - j), 'D'); put(X + i + j, cy + (j < 3 ? j : 4 - j), 'D'); }
+        for (i = 0; i < w; i += 2) { put(X + i, Y + h, 'D'); }
+        return;
+      }
+      for (i = 0; i < w; i++) { put(X + i, Y, hi); put(X + i, Y + h - 1, dk); }
+      for (j = 0; j < h; j++) { put(X + w - 1, Y + j, lo); put(X, Y + j, hi); }
+    }
     function run(ops) {
       for (var n = 0; n < ops.length; n++) {
         var o = ops[n], a = o[1], b = o[2], c = o[3], d = o[4], e = o[5], f = o[6], g = o[7], i, j, r, x, y;
@@ -1695,7 +1748,15 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
             }
             break;
           case 'roof': // ['roof', x, yоснования, w, h, c] – треугольник
-            for (j = 0; j < d; j++) { var half = Math.round((c / 2) * (j + 1) / d); rect(Math.round(a + c / 2 - half), b - d + j, half * 2, 1, e); }
+            for (j = 0; j < d; j++) {
+              var half = Math.round((c / 2) * (j + 1) / d), rx = Math.round(a + c / 2 - half);
+              rect(rx, b - d + j, half * 2, 1, e);
+              if (f) { // черепица/доски: ряды через 3 строки, светлая кромка, тёмный стык
+                if (j % 3 === 2) rect(rx, b - d + j, half * 2, 1, g); else if (j % 3 === 0) rect(rx, b - d + j, half * 2, 1, f);
+                for (i = rx + ((j / 3 | 0) % 2) * 3; i < rx + half * 2; i += 6) if (j % 3 === 1) put(i, b - d + j, g);
+                put(rx, b - d + j, g); put(rx + half * 2 - 1, b - d + j, g);
+              }
+            }
             break;
           case 'disc': // ['disc', cx, cy, r, c, верх-половина]
             for (j = -c; j <= c; j++) for (i = -c; i <= c; i++) if (i * i + j * j <= c * c + c * 0.8 && (!e || j <= 0)) put(a + i, b + j, d);
@@ -1708,7 +1769,8 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
           case 'walk': // ['walk', спрайт, x0, x1, y, скорость] – идёт туда-обратно
             var span = c - b, ph = (t * e + b) % (span * 2), back = ph > span;
             x = back ? c - (ph - span) : b + ph;
-            spr(a, Math.round(x), d - (Math.floor(t * 6) % 2), back);
+            var st = Math.floor(t * 6) % 2;
+            spr(st && art.spr[a + '_w'] ? a + '_w' : a, Math.round(x), d - st, back);
             break;
           case 'cloud': // ['cloud', x, y, w, c, скорость]
             x = ((a + t * e) % (W + c * 2)) - c;
@@ -1766,9 +1828,15 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
             }
             break;
           case 'flame': // ['flame', x, y] – пламя свечи/лампы, низ в y
-            var fr2 = Math.floor(t * 7) % 3;
-            put(a, b, '2'); put(a, b - 1, '1'); put(a + (fr2 === 1 ? 1 : 0), b - 2, fr2 === 2 ? '1' : '3');
-            if (fr2 !== 1) put(a, b - 3, '3');
+            var fr2 = Math.floor(t * 7) % 3, sx = fr2 === 1 ? 1 : (fr2 === 2 ? -1 : 0);
+            if (art.w > 100) { // крупное пламя: основание, тело, кончик колышется
+              put(a, b, '2'); put(a + 1, b, '2'); put(a - 1, b - 1, '2'); put(a, b - 1, '3'); put(a + 1, b - 1, '1'); put(a + 2, b - 1, '2');
+              put(a, b - 2, '1'); put(a + 1, b - 2, '3'); put(a, b - 3, '1'); put(a + 1, b - 3, '1');
+              put(a + (sx > 0 ? 1 : 0), b - 4, '1'); put(a + sx + (sx > 0 ? 1 : 0), b - 5, fr2 === 0 ? '3' : '1');
+            } else {
+              put(a, b, '2'); put(a, b - 1, '1'); put(a + (fr2 === 1 ? 1 : 0), b - 2, fr2 === 2 ? '1' : '3');
+              if (fr2 !== 1) put(a, b - 3, '3');
+            }
             break;
           case 'glow': // ['glow', x, y, r, цвет, сила] – ступенчатый свет с мерцанием
             var fl = e * (0.9 + 0.1 * Math.sin(t * 9) * Math.sin(t * 5.3));
@@ -1804,6 +1872,9 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
                 x -= len + 1 + Math.floor(r() * 2);
               }
             }
+            break;
+          case 'tex': // ['tex', вид, x, y, w, h, цвет, светлый, тёмный, шов, seed] – фактура со светом сверху-слева
+            texture(o);
             break;
           case 'anim': // ['anim', период, [кадр], [кадр], ...] – кадры по очереди
             run(o[2 + Math.floor(t / a) % (o.length - 2)]);
