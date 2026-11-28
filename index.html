@@ -271,6 +271,40 @@ html[data-theme="dark"]{--sys:#7FA8E6;--sys-soft:#16233A;--sys-ink:#CFE0FA;--gol
 .reward{text-align:center;padding:26px 16px}
 .reward .sys-title{font-size:22px}
 .tip{font-size:13px;color:var(--ink2)}
+/* Пиксельная сцена: рамки «ступенькой» через box-shadow, шрифт Tiny5 (OFL 1.1, arabic/fonts) */
+@font-face{font-family:"Tiny5";font-display:swap;src:url(arabic/fonts/Tiny5-cyrillic.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:"Tiny5";font-display:swap;src:url(arabic/fonts/Tiny5-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{--px-bg:#F6EEDC;--px-line:#3B2112;--px-ink:#2A1A10;--px-btn:#EAD9B4;--px-btn-lo:#C4A877;--px-acc:#2C5DA8}
+html[data-theme="dark"]{--px-bg:#1B2033;--px-line:#8FA6D6;--px-ink:#E6ECF8;--px-btn:#2A3352;--px-btn-lo:#141A2C;--px-acc:#E3B45A}
+.pxf{margin:3px;box-shadow:0 -3px 0 0 var(--px-line),0 3px 0 0 var(--px-line),-3px 0 0 0 var(--px-line),3px 0 0 0 var(--px-line)}
+.scene.px .px-pic{background:#141414;line-height:0}
+.scene.px .px-pic canvas{display:block;width:100%;height:auto;aspect-ratio:84/48;image-rendering:pixelated;image-rendering:crisp-edges}
+.scene.px .px-title{font-family:"Tiny5",Onest,sans-serif;font-size:20px;color:var(--px-acc);margin:16px 3px 0;letter-spacing:.02em}
+.scene.px .px-text{background:var(--px-bg);color:var(--px-ink);padding:14px 14px 4px;margin-top:12px}
+.scene.px .px-text p{font-size:16px;line-height:1.55}
+.scene.px .read{background:transparent;border:2px dashed var(--px-btn-lo);border-radius:0}
+.scene.px .read button{font-family:"Tiny5",Onest,sans-serif;font-size:14px}
+.scene.px .say{border-left:3px solid var(--px-acc)}
+.px-caret{display:inline-block;width:8px;height:3px;margin-left:2px;background:currentColor;animation:pxBlink .8s steps(1) infinite}
+@keyframes pxBlink{50%{opacity:0}}
+.scene.px #ar-choices{margin-top:6px}
+.scene.px #ar-choices.px-wait{visibility:hidden}
+.scene.px #ar-choices.px-in .choice{animation:pxIn .32s steps(4) both}
+.scene.px #ar-choices.px-in .choice:nth-child(2){animation-delay:.08s}
+.scene.px #ar-choices.px-in .choice:nth-child(3){animation-delay:.16s}
+.scene.px #ar-choices.px-in .choice:nth-child(4){animation-delay:.24s}
+@keyframes pxIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.scene.px .choice,.scene.px .btn-sys{border:0;border-radius:0;width:calc(100% - 6px);margin:14px 3px 0;background:var(--px-btn);color:var(--px-ink);font-family:"Tiny5",Onest,sans-serif;font-size:18px;line-height:1.3;padding:12px 14px 15px;
+  box-shadow:0 -3px 0 0 var(--px-line),0 3px 0 0 var(--px-line),-3px 0 0 0 var(--px-line),3px 0 0 0 var(--px-line),inset 0 -4px 0 0 var(--px-btn-lo)}
+.scene.px .btn-sys{height:auto;text-align:center;background:var(--px-acc);color:#fff;box-shadow:0 -3px 0 0 var(--px-line),0 3px 0 0 var(--px-line),-3px 0 0 0 var(--px-line),3px 0 0 0 var(--px-line),inset 0 -4px 0 0 rgba(0,0,0,.3)}
+html[data-theme="dark"] .scene.px .btn-sys{color:#1B2033}
+.scene.px .choice:active:not(:disabled),.scene.px .btn-sys:active{transform:translateY(3px);padding-bottom:12px;box-shadow:0 -3px 0 0 var(--px-line),0 3px 0 0 var(--px-line),-3px 0 0 0 var(--px-line),3px 0 0 0 var(--px-line),inset 0 2px 0 0 var(--px-btn-lo)}
+.scene.px .choice small{font-family:Onest,system-ui,sans-serif;font-size:12px;color:var(--px-ink);opacity:.7;margin-top:4px}
+.scene.px .die b{border-radius:0;font-family:"Tiny5",Onest,sans-serif;font-size:32px;background:var(--px-acc);color:#fff;margin:3px;
+  box-shadow:0 -3px 0 0 var(--px-line),0 3px 0 0 var(--px-line),-3px 0 0 0 var(--px-line),3px 0 0 0 var(--px-line),inset -4px -4px 0 0 rgba(0,0,0,.25)}
+html[data-theme="dark"] .scene.px .die b{color:#1B2033}
+.scene.px .die span{font-family:"Tiny5",Onest,sans-serif;font-size:16px}
+.scene.px .fb{border-radius:0}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -1376,14 +1410,40 @@ html[data-theme="dark"]{--sys:#7FA8E6;--sys-soft:#16233A;--sys-ink:#CFE0FA;--gol
 
   /* --- карточки --- */
   function arWordOf(key) { return ARC.W[key.split(':')[0]]; }
+  // Две стороны одного слова (w:p и w:r) не идут подряд: между ними не меньше AR_GAP других карточек,
+  // если очередь это позволяет, иначе – как можно дальше. recent – слова последних показанных карточек.
+  // Карточка, которая встала бы слишком близко, откладывается и потом вставляется в самое удалённое место.
+  var AR_GAP = 3;
+  function arSpread(list, recent) {
+    var hist = (recent || []).slice(-AR_GAP), out = [], late = [];
+    function wd(it) { return it.k.split(':')[0]; }
+    function seq() { return hist.concat(out.map(wd)); }
+    list.forEach(function (it) {
+      if (seq().slice(-AR_GAP).indexOf(wd(it)) >= 0) late.push(it); else out.push(it);
+    });
+    late.forEach(function (it) {
+      var w = wd(it), s = seq(), h = hist.length, bestP = out.length, bestD = -1;
+      for (var p = 0; p <= out.length; p++) {
+        var d = Infinity;
+        for (var j = 0; j < s.length; j++) if (s[j] === w) d = Math.min(d, Math.abs((h + p) - j) - (j < h + p ? 1 : 0));
+        d = Math.min(d, AR_GAP);
+        if (d >= bestD) { bestD = d; bestP = p; }
+      }
+      out.splice(bestP, 0, it);
+    });
+    return out;
+  }
   // opts.exam – ответы не идут в лесенку и не повторяются, только считаются через opts.onAnswer
   function arCards(list, title, onDone, opts) {
     opts = opts || {};
-    list = list.filter(function (it) { return arWordOf(it.k); });
+    list = arSpread(list.filter(function (it) { return arWordOf(it.k); }));
     var i = 0, again = [], total = list.length;
     $('ar-ov-title').textContent = title;
     function next() {
-      if (i >= list.length && again.length) { list = list.concat(again.map(function (it) { return { k: it.k, kind: it.kind, practice: true }; })); again = []; }
+      if (i >= list.length && again.length) {
+        list = list.concat(arSpread(again.map(function (it) { return { k: it.k, kind: it.kind, practice: true }; }), list.map(function (it) { return it.k.split(':')[0]; })));
+        again = [];
+      }
       if (i >= list.length) {
         if (onDone) return onDone();
         arBody('<div class="empty" style="text-align:center;padding:40px 0">Сохраняю…</div>');
@@ -1565,21 +1625,289 @@ html[data-theme="dark"]{--sys:#7FA8E6;--sys-soft:#16233A;--sys-ink:#CFE0FA;--gol
       b.onclick = function () { var d = document.createElement('div'); d.className = 'tip'; d.style.marginTop = '6px'; d.textContent = b.getAttribute('data-ru'); b.replaceWith(d); };
     });
   }
+  // Пиксельные картинки сцен (arabic/art.json). Картинка – список операций, рисуется в буфер W×H,
+  // анимация – перерисовка по времени t (секунды). Чистая функция, без DOM: так её можно проверить в Node.
+  function pxRender(art, pic, t, buf) {
+    var W = art.w, H = art.h, P = art._rgb, k;
+    if (!P) {
+      P = art._rgb = {};
+      for (k in art.pal) { var h = art.pal[k]; P[k] = [parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16), parseInt(h.substr(5, 2), 16)]; }
+    }
+    var BAY = [0, 0.5, 0.75, 0.25];
+    function put(x, y, c) {
+      x = Math.floor(x); y = Math.floor(y);
+      if (x < 0 || y < 0 || x >= W || y >= H || !P[c]) return;
+      var i = (y * W + x) * 4, v = P[c];
+      buf[i] = v[0]; buf[i + 1] = v[1]; buf[i + 2] = v[2]; buf[i + 3] = 255;
+    }
+    function mix(x, y, c, a) {
+      if (x < 0 || y < 0 || x >= W || y >= H || !P[c]) return;
+      var i = (y * W + x) * 4, v = P[c];
+      buf[i] += (v[0] - buf[i]) * a; buf[i + 1] += (v[1] - buf[i + 1]) * a; buf[i + 2] += (v[2] - buf[i + 2]) * a;
+    }
+    function rnd(seed) { var s = (seed || 1) * 2654435761 >>> 0 || 1; return function () { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return (s % 100000) / 100000; }; }
+    function rect(x, y, w, h, c) { for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) put(x + i, y + j, c); }
+    function spr(name, x, y, flip) {
+      var s = art.spr[name]; if (!s) return;
+      for (var j = 0; j < s.length; j++) for (var i = 0; i < s[j].length; i++) {
+        var c = s[j].charAt(flip ? s[j].length - 1 - i : i); if (c !== '.') put(x + i, y + j, c);
+      }
+    }
+    function line(x0, y0, x1, y1, c) {
+      var dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
+      for (var n = 0; n < 400; n++) { put(x0, y0, c); if (x0 === x1 && y0 === y1) break; var e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
+    }
+    function run(ops) {
+      for (var n = 0; n < ops.length; n++) {
+        var o = ops[n], a = o[1], b = o[2], c = o[3], d = o[4], e = o[5], f = o[6], g = o[7], i, j, r, x, y;
+        switch (o[0]) {
+          case 'fill': rect(0, 0, W, H, a); break;
+          case 'rect': rect(a, b, c, d, e); break;
+          case 'line': line(a, b, c, d, e); break;
+          case 'px': for (i = 1; i + 2 < o.length; i += 3) put(o[i], o[i + 1], o[i + 2]); break;
+          case 'sky': // ['sky', [цвета сверху вниз], y0, y1] – полосы с дизерингом на стыках
+            for (y = b; y < c; y++) {
+              var fy = (y - b) / ((c - b) / a.length), bi = Math.floor(fy), fr = fy - bi;
+              for (x = 0; x < W; x++) {
+                var ci = bi;
+                if (fr > 0.5 && bi + 1 < a.length && (fr - 0.5) * 2 > BAY[(x & 1) + 2 * (y & 1)]) ci = bi + 1;
+                put(x, y, a[Math.min(ci, a.length - 1)]);
+              }
+            }
+            break;
+          case 'dith': // ['dith', x, y, w, h, c1, c2] – шахматка
+            for (j = 0; j < d; j++) for (i = 0; i < c; i++) put(a + i, b + j, (i + j) & 1 ? f : e);
+            break;
+          case 'speck': // ['speck', x, y, w, h, c, доля, seed] – редкие точки
+            r = rnd(g || 7);
+            for (j = 0; j < d; j++) for (i = 0; i < c; i++) if (r() < f) put(a + i, b + j, e);
+            break;
+          case 'hlines': // ['hlines', x, y, w, h, c, шаг]
+            for (j = 0; j < d; j += f) rect(a, b + j, c, 1, e);
+            break;
+          case 'vlines':
+            for (i = 0; i < c; i += f) rect(a + i, b, 1, d, e);
+            break;
+          case 'stripes': // ['stripes', x, y, w, h, c1, c2, ширина] – полосатый навес с фестонами
+            for (j = 0; j < d; j++) for (i = 0; i < c; i++) {
+              if (j === d - 1 && (i % (g * 2)) >= g) continue;
+              put(a + i, b + j, Math.floor(i / g) & 1 ? f : e);
+            }
+            break;
+          case 'roof': // ['roof', x, yоснования, w, h, c] – треугольник
+            for (j = 0; j < d; j++) { var half = Math.round((c / 2) * (j + 1) / d); rect(Math.round(a + c / 2 - half), b - d + j, half * 2, 1, e); }
+            break;
+          case 'disc': // ['disc', cx, cy, r, c, верх-половина]
+            for (j = -c; j <= c; j++) for (i = -c; i <= c; i++) if (i * i + j * j <= c * c + c * 0.8 && (!e || j <= 0)) put(a + i, b + j, d);
+            break;
+          case 'spr': spr(a, b, c, d); break;
+          case 'rep': for (i = 0; i < d; i++) spr(a, b + i * e, c + i * (f || 0)); break;
+          case 'fig': // ['fig', спрайт, x, y, flip] – стоящая фигура «дышит»
+            spr(a, b, c + (Math.floor(t * 1.6 + b * 0.37) % 5 === 0 ? 1 : 0), d);
+            break;
+          case 'walk': // ['walk', спрайт, x0, x1, y, скорость] – идёт туда-обратно
+            var span = c - b, ph = (t * e + b) % (span * 2), back = ph > span;
+            x = back ? c - (ph - span) : b + ph;
+            spr(a, Math.round(x), d - (Math.floor(t * 6) % 2), back);
+            break;
+          case 'cloud': // ['cloud', x, y, w, c, скорость]
+            x = ((a + t * e) % (W + c * 2)) - c;
+            rect(Math.round(x), b, c, 2, d); rect(Math.round(x) + 2, b - 1, c - 5, 1, d); rect(Math.round(x) + 1, b + 2, c - 2, 1, d);
+            break;
+          case 'stars': // ['stars', n, y0, y1, seed]
+            r = rnd(d || 3);
+            for (i = 0; i < a; i++) {
+              x = Math.floor(r() * W); y = b + Math.floor(r() * (c - b)); var tw = Math.sin(t * (1 + r() * 2) + i * 1.7);
+              if (tw > -0.6) put(x, y, tw > 0.55 ? 'K' : 'C');
+            }
+            break;
+          case 'tree': // ['tree', x, земля, r, seed] – осеннее дерево
+            r = rnd(d || 5); var th = c + 2, cy = b - th - c;
+            rect(a, b - th - 1, 2, th + 1, 'o'); put(a - 1, b - 1, 'o'); put(a + 2, b - 1, 'o');
+            for (j = -c; j <= c; j++) for (i = -c - 1; i <= c + 1; i++) {
+              var dd = Math.sqrt(i * i * 0.8 + j * j);
+              if (dd < c - r() * 1.6) put(a + i, cy + j, r() < 0.12 ? 'A' : (j + r() * 3 < 0 ? 'F' : 'E'));
+            }
+            break;
+          case 'leaves': // ['leaves', n, x0, x1, y0, y1]
+            r = rnd(11);
+            for (i = 0; i < a; i++) {
+              var sp = 3 + r() * 4, off = r() * (e - d), x0 = b + r() * (c - b);
+              y = d + ((t * sp + off) % (e - d));
+              put(x0 + Math.sin(t * 2 + i) * 2, y, r() < 0.5 ? 'E' : 'F');
+            }
+            break;
+          case 'water': // ['water', x, y, w, h, база, рябь, блик]
+            rect(a, b, c, d, e);
+            for (j = 0; j < d; j++) {
+              var shift = Math.floor(t * (2 + (j % 3)) * (j & 1 ? 1 : -1));
+              for (i = 0; i < c; i++) {
+                var m = (i + shift + j * 7 + 900) % (11 + (j % 4));
+                if (m < 2) put(a + i, b + j, f); else if (m === 5 && (j % 3 === 1)) put(a + i, b + j, g);
+              }
+            }
+            break;
+          case 'reflect': // ['reflect', линия, высота, цвет воды, сила] – отражение строк над линией
+            for (j = 1; j <= b; j++) {
+              var sy0 = a - j, ty = a + j - 1; if (sy0 < 0 || ty >= H) continue;
+              var sh = Math.sin(j * 1.3 + t * 3) > 0.4 ? 1 : 0;
+              for (x = 0; x < W; x++) {
+                var si = (sy0 * W + Math.min(W - 1, x + sh)) * 4, ti = (ty * W + x) * 4, wv = P[c], s = d * (1 - j / (b + 2));
+                buf[ti] = buf[si] * s + wv[0] * (1 - s); buf[ti + 1] = buf[si + 1] * s + wv[1] * (1 - s); buf[ti + 2] = buf[si + 2] * s + wv[2] * (1 - s); buf[ti + 3] = 255;
+              }
+            }
+            break;
+          case 'smoke': // ['smoke', x, y, высота]
+            var hh = c || 14;
+            for (i = 0; i < 5; i++) {
+              var p = (t * 0.35 + i / 5) % 1; if (p > 0.92) continue;
+              x = Math.round(a + Math.sin(p * 7 + i) * 1.5 + p * 4); y = Math.round(b - p * hh);
+              var cc = p < 0.5 ? 'C' : 'B'; put(x, y, cc); if (p > 0.2) { put(x + 1, y, cc); } if (p > 0.45) { put(x, y - 1, cc); put(x + 1, y - 1, cc); }
+            }
+            break;
+          case 'flame': // ['flame', x, y] – пламя свечи/лампы, низ в y
+            var fr2 = Math.floor(t * 7) % 3;
+            put(a, b, '2'); put(a, b - 1, '1'); put(a + (fr2 === 1 ? 1 : 0), b - 2, fr2 === 2 ? '1' : '3');
+            if (fr2 !== 1) put(a, b - 3, '3');
+            break;
+          case 'glow': // ['glow', x, y, r, цвет, сила] – ступенчатый свет с мерцанием
+            var fl = e * (0.9 + 0.1 * Math.sin(t * 9) * Math.sin(t * 5.3));
+            for (j = -c; j <= c; j++) for (i = -c; i <= c; i++) {
+              var dist = Math.sqrt(i * i + j * j) / c; if (dist >= 1) continue;
+              var lv = dist < 0.3 ? 1 : (dist < 0.6 ? 0.6 : 0.3);
+              mix(a + i, b + j, d, fl * lv);
+            }
+            break;
+          case 'sparkle': // ['sparkle', x, y, w, h, n, c] – мерцающие точки (буквы в тетради, пыль)
+            r = rnd(f + 13);
+            for (i = 0; i < e; i++) {
+              x = a + Math.floor(r() * c); y = b + Math.floor(r() * d);
+              if (Math.sin(t * (1.5 + r() * 2) + i * 2.1) > 0.2) put(x, y, f);
+            }
+            break;
+          case 'motes': // ['motes', x, y, w, h, n, c] – медленно плывущая пыль
+            r = rnd(29);
+            for (i = 0; i < e; i++) {
+              var mx = a + ((r() * c + t * (0.6 + r())) % c), my = b + ((r() * d + Math.sin(t * 0.7 + i) * 2 + d) % d);
+              if (Math.sin(t + i * 1.9) > -0.3) put(mx, my, f);
+            }
+            break;
+          case 'scrib': // ['scrib', x, y, w, h, c, seed] – строки «письма» справа налево
+            r = rnd(f || 9);
+            for (j = 0; j < d; j += 3) {
+              x = a + c - 1;
+              while (x > a + 1) {
+                var len = 1 + Math.floor(r() * 4);
+                for (i = 0; i < len && x - i > a; i++) put(x - i, b + j, e);
+                if (r() < 0.4) put(x - Math.floor(len / 2), b + j - 1, e);
+                if (r() < 0.25) put(x - Math.floor(len / 2), b + j + 1, e);
+                x -= len + 1 + Math.floor(r() * 2);
+              }
+            }
+            break;
+          case 'anim': // ['anim', период, [кадр], [кадр], ...] – кадры по очереди
+            run(o[2 + Math.floor(t / a) % (o.length - 2)]);
+            break;
+        }
+      }
+    }
+    run(pic);
+  }
+
+  var AR_ART_URL = 'arabic/art.json', ARA = null, arArtP = null, arAnimId = 0;
+  function arStill() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  // Картинки грузятся при первой сцене; если файл не загрузился, сцена идёт без картинки
+  function arArt() {
+    if (ARA) return Promise.resolve(ARA);
+    if (!arArtP) {
+      arArtP = fetch(AR_ART_URL, { cache: 'no-cache' })
+        .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+        .then(function (a) { ARA = a; return a; })
+        .catch(function () { arArtP = null; return null; });
+    }
+    return arArtP;
+  }
+  function arPicKey(id) {
+    var sc = ARC.scenes[id]; if (!ARA || !sc) return '';
+    var k = (ARA.scenes && ARA.scenes[id]) || sc.place;
+    return ARA.pics[k] ? k : '';
+  }
+  // Анимация – 8 кадров в секунду, останавливается, когда холст убран со страницы или окно закрыто
+  function arDraw(cv, key) {
+    var ctx = cv.getContext('2d'), img = ctx.createImageData(ARA.w, ARA.h), t0 = 0, last = -1, my = ++arAnimId, still = arStill();
+    function frame(now) {
+      if (my !== arAnimId || !document.body.contains(cv) || $('ar-ov').hidden) return;
+      if (!t0) t0 = now;
+      var f = Math.floor((now - t0) / 125);
+      if (f !== last) { last = f; pxRender(ARA, ARA.pics[key], still ? 0 : f / 8, img.data); ctx.putImageData(img, 0, 0); }
+      if (!still) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+  // Текст печатается по буквам, нажатие на сцену показывает его сразу.
+  // Арабские вставки и блоки «прочитать» появляются целиком: по буквам арабская вязь перестраивается.
+  function arType(box, tapArea, done) {
+    var parts = [];
+    (function walk(n) {
+      for (var c = n.firstChild; c; c = c.nextSibling) {
+        if (c.nodeType === 3) { if (c.nodeValue) { parts.push({ n: c, s: c.nodeValue }); c.nodeValue = ''; } }
+        else if (c.nodeType === 1) {
+          if (c.classList.contains('ar') || c.classList.contains('read')) { parts.push({ el: c }); c.style.visibility = 'hidden'; }
+          else walk(c);
+        }
+      }
+    })(box);
+    var i = 0, pos = 0, timer = 0, over = false;
+    var caret = document.createElement('span'); caret.className = 'px-caret';
+    function finish() {
+      if (over) return; over = true; clearInterval(timer);
+      parts.forEach(function (p) { if (p.el) p.el.style.visibility = ''; else p.n.nodeValue = p.s; });
+      if (caret.parentNode) caret.parentNode.removeChild(caret);
+      tapArea.removeEventListener('click', finish);
+      if (done) done();
+    }
+    if (arStill() || !parts.length) return finish();
+    tapArea.addEventListener('click', finish);
+    timer = setInterval(function () {
+      if (!document.body.contains(box)) { clearInterval(timer); return; }
+      for (var k = 0; k < 2 && i < parts.length; k++) {
+        var p = parts[i];
+        if (p.el) { p.el.style.visibility = ''; p.el.parentNode.insertBefore(caret, p.el.nextSibling); i++; pos = 0; continue; }
+        pos++; p.n.nodeValue = p.s.slice(0, pos);
+        p.n.parentNode.insertBefore(caret, p.n.nextSibling);
+        if (pos >= p.s.length) { i++; pos = 0; }
+      }
+      if (i >= parts.length) finish();
+    }, 30);
+  }
   function arScene(id) {
-    var sc = ARC.scenes[id], st = arStory();
-    var ep = ARC.E[sc.ep];
+    var sc = ARC.scenes[id], ep = ARC.E[sc.ep];
     arOpen('Серия ' + ep.n + '. ' + ep.title);
     arProg(0);
-    var cold = st.coldPending[sc.ep] && ep.cold ? '<div class="fb bad" style="margin:0 0 12px">' + arMark(ep.cold.text) + '</div>' : '';
-    var html = '<div class="scene">' + (sc.title ? '<div class="label">' + esc(sc.title) + '</div>' : '') + '<div style="margin-top:8px">' + cold + arSceneText(sc.text, st, sc.ep) + '</div>';
+    arBody('<div class="empty" style="text-align:center;padding:40px 0">…</div>');
+    arArt().then(function () { arSceneShow(id); });
+  }
+  function arSceneShow(id) {
+    var sc = ARC.scenes[id], st = arStory();
+    var pic = arPicKey(id);
+    var cold = st.coldPending[sc.ep] && ARC.E[sc.ep].cold ? '<div class="fb bad" style="margin:0 0 12px">' + arMark(ARC.E[sc.ep].cold.text) + '</div>' : '';
+    var html = '<div class="scene px">' +
+      (pic ? '<div class="px-pic pxf"><canvas id="ar-cv" width="' + ARA.w + '" height="' + ARA.h + '" role="img" aria-label="Иллюстрация сцены"></canvas></div>' : '') +
+      (sc.title ? '<div class="px-title">' + esc(sc.title) + '</div>' : '') +
+      '<div class="px-text pxf" id="ar-sc-text">' + cold + arSceneText(sc.text, st, sc.ep) + '</div>';
     var chs = (sc.choices || []).filter(function (c) { return arIf(c.if, st, sc.ep); });
-    html += '<div id="ar-choices">' + chs.map(function (c) {
+    html += '<div id="ar-choices" class="px-wait">' + chs.map(function (c) {
       var sub = '';
       if (c.check) sub = 'Проверка: сложность ' + c.check.dc + (c.check.skill && ARC.R[c.check.skill] ? ', навык «' + ARC.R[c.check.skill].title + '»' : '') + ', ваш модификатор +' + AR.mod;
       return '<button class="choice" data-id="' + esc(c.id) + '">' + arMark(c.text) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</button>';
     }).join('') + '</div><div id="ar-out"></div></div>';
     arBody(html);
     arBindReads();
+    if (pic) arDraw($('ar-cv'), pic);
+    arType($('ar-sc-text'), $('ar-body'), function () {
+      var box = $('ar-choices'); if (!box) return;
+      box.classList.remove('px-wait'); if (!arStill()) box.classList.add('px-in');
+    });
     var picked = false;
     Array.prototype.forEach.call(document.querySelectorAll('#ar-choices .choice'), function (b) {
       b.onclick = function () {
@@ -1602,15 +1930,26 @@ html[data-theme="dark"]{--sys:#7FA8E6;--sys-soft:#16233A;--sys-ink:#CFE0FA;--gol
     if (c.check) {
       html += '<div class="die"><b class="num" id="ar-die">?</b><span class="num">+ ' + r.mod + ' = ' + (r.roll + r.mod) + ' против ' + r.dc + '<br><span class="' + (r.ok ? 'res-ok' : 'res-bad') + '">' + (r.ok ? (r.roll === 20 ? 'Чистая двадцатка!' : 'Успех') : 'Провал') + '</span></span></div>';
     }
-    html += arSceneText(out ? out.text : [], st, sc.ep) + arSceneText(sc.after, st, sc.ep);
-    html += '<button class="btn-sys" id="ar-done">Закрыть</button>';
+    html += '<div class="px-text pxf" id="ar-out-text">' + arSceneText(out ? out.text : [], st, sc.ep) + arSceneText(sc.after, st, sc.ep) + '</div>';
+    html += '<button class="btn-sys" id="ar-done" style="visibility:hidden">Закрыть</button>';
     $('ar-out').innerHTML = html;
     arBindReads();
     haptic(c.check ? (r.ok ? 'success' : 'warning') : 'tap');
-    if (c.check) {
-      var die = $('ar-die'), k = 0;
-      var t = setInterval(function () { die.textContent = 1 + Math.floor(Math.random() * 20); if (++k > 9) { clearInterval(t); die.textContent = r.roll; } }, 60);
+    var txt = $('ar-out-text');
+    if (!txt.textContent.trim()) txt.style.display = 'none';
+    function typeOut() {
+      if (!$('ar-out-text')) return;
+      if ($('ar-out').scrollIntoView && !arStill()) $('ar-out').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      arType(txt, $('ar-out'), function () { if ($('ar-done')) $('ar-done').style.visibility = ''; });
     }
+    if (c.check) {
+      var die = $('ar-die'), k = 0, spans = die.parentNode.querySelector('span');
+      spans.style.visibility = 'hidden'; txt.style.visibility = 'hidden';
+      var t = setInterval(function () {
+        die.textContent = 1 + Math.floor(Math.random() * 20);
+        if (++k > 9) { clearInterval(t); die.textContent = r.roll; spans.style.visibility = ''; txt.style.visibility = ''; typeOut(); }
+      }, 60);
+    } else typeOut();
     $('ar-done').onclick = arClose;
   }
 
