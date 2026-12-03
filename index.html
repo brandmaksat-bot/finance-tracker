@@ -305,6 +305,9 @@ html[data-theme="dark"] .scene.px .btn-sys{color:#1B2033}
 html[data-theme="dark"] .scene.px .die b{color:#1B2033}
 .scene.px .die span{font-family:"Tiny5",Onest,sans-serif;font-size:16px}
 .scene.px .fb{border-radius:0}
+.scene.px .ar.w{cursor:pointer;border-bottom:2px dotted var(--px-acc)}
+.scene.px .w-ru{color:var(--px-acc);font-size:14px}
+.scene.px .px-pg{font-family:"Tiny5",Onest,sans-serif;font-size:14px;color:var(--px-ink);opacity:.6;text-align:right;margin:8px 4px 0}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -1164,7 +1167,11 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     s = String(s || '').split(/(\[\[.+?\]\])/).map(function (part, i) {
       return i % 2 ? part : part.replace(/[؀-ۿ]+(?:[ ؀-ۿ]*[؀-ۿ])?/g, '[[$&]]');
     }).join('');
-    return esc(s).replace(/\[\[(.+?)\]\]/g, '<span class="ar">$1</span>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    // [[арабский|перевод]] – слово в тексте сцены, нажатие показывает перевод
+    return esc(s).replace(/\[\[(.+?)\]\]/g, function (m, x) {
+      var k = x.indexOf('|');
+      return k < 0 ? '<span class="ar">' + x + '</span>' : '<span class="ar w" data-ru="' + x.slice(k + 1) + '">' + x.slice(0, k) + '</span>';
+    }).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
   }
   function arParas(s) { return String(s || '').split(/\n+/).map(function (p) { return '<p>' + arMark(p) + '</p>'; }).join(''); }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
@@ -1624,6 +1631,28 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     Array.prototype.forEach.call(document.querySelectorAll('#ar-body .read button'), function (b) {
       b.onclick = function () { var d = document.createElement('div'); d.className = 'tip'; d.style.marginTop = '6px'; d.textContent = b.getAttribute('data-ru'); b.replaceWith(d); };
     });
+    Array.prototype.forEach.call(document.querySelectorAll('#ar-body .ar.w'), function (w) {
+      if (w.getAttribute('data-bound')) return;
+      w.setAttribute('data-bound', '1');
+      w.onclick = function () {
+        var n = w.nextSibling;
+        if (n && n.className === 'w-ru') { n.parentNode.removeChild(n); return; }
+        var t = document.createElement('span'); t.className = 'w-ru'; t.textContent = ' (' + w.getAttribute('data-ru') + ')';
+        w.parentNode.insertBefore(t, w.nextSibling);
+      };
+    });
+  }
+  // Длинная сцена делится на страницы по ~1400 знаков, по границам абзацев
+  function arPages(items, st, ep, head) {
+    var pages = [], cur = head || '', len = head ? 200 : 0, LIM = 1400;
+    (items || []).forEach(function (b) {
+      var h = arSceneText([b], st, ep); if (!h) return;
+      var l = h.replace(/<[^>]+>/g, '').length + (b && b.read ? 150 : 0);
+      if (cur && len + l > LIM) { pages.push(cur); cur = ''; len = 0; }
+      cur += h; len += l;
+    });
+    if (cur || !pages.length) pages.push(cur);
+    return pages;
   }
   // Пиксельные картинки сцен (arabic/art.json). Картинка – список операций, рисуется в буфер W×H,
   // анимация – перерисовка по времени t (секунды). Чистая функция, без DOM: так её можно проверить в Node.
@@ -1961,11 +1990,13 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   function arSceneShow(id) {
     var sc = ARC.scenes[id], st = arStory();
     var pic = arPicKey(id);
-    var cold = st.coldPending[sc.ep] && ARC.E[sc.ep].cold ? '<div class="fb bad" style="margin:0 0 12px">' + arMark(ARC.E[sc.ep].cold.text) + '</div>' : '';
+    var cold0 = st.coldPending[sc.ep] && ARC.E[sc.ep].cold ? '<div class="fb bad" style="margin:0 0 12px">' + arMark(ARC.E[sc.ep].cold.text) + '</div>' : '';
+    var pages = arPages(sc.text, st, sc.ep, cold0), page = 0;
     var html = '<div class="scene px">' +
       (pic ? '<div class="px-pic pxf"><canvas id="ar-cv" width="' + ARA.w + '" height="' + ARA.h + '" role="img" aria-label="Иллюстрация сцены"></canvas></div>' : '') +
       (sc.title ? '<div class="px-title">' + esc(sc.title) + '</div>' : '') +
-      '<div class="px-text pxf" id="ar-sc-text">' + cold + arSceneText(sc.text, st, sc.ep) + '</div>';
+      '<div class="px-text pxf" id="ar-sc-text">' + pages[0] + '</div>' +
+      (pages.length > 1 ? '<div class="px-pg" id="ar-pg">1 / ' + pages.length + '</div><button class="btn-sys" id="ar-more" style="display:none">Дальше</button>' : '');
     var chs = (sc.choices || []).filter(function (c) { return arIf(c.if, st, sc.ep); });
     html += '<div id="ar-choices" class="px-wait">' + chs.map(function (c) {
       var sub = '';
@@ -1975,10 +2006,23 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     arBody(html);
     arBindReads();
     if (pic) arDraw($('ar-cv'), pic);
-    arType($('ar-sc-text'), $('ar-body'), function () {
+    // Страница допечатана: если есть следующая – кнопка «Дальше», на последней – выбор
+    function pageDone() {
+      if (page < pages.length - 1) { if ($('ar-more')) $('ar-more').style.display = ''; return; }
+      if ($('ar-more')) $('ar-more').style.display = 'none';
       var box = $('ar-choices'); if (!box) return;
       box.classList.remove('px-wait'); if (!arStill()) box.classList.add('px-in');
-    });
+    }
+    if ($('ar-more')) $('ar-more').onclick = function () {
+      page++;
+      $('ar-more').style.display = 'none';
+      $('ar-sc-text').innerHTML = pages[page];
+      $('ar-pg').textContent = (page + 1) + ' / ' + pages.length;
+      arBindReads();
+      if ($('ar-sc-text').scrollIntoView) $('ar-sc-text').scrollIntoView({ block: 'start', behavior: arStill() ? 'auto' : 'smooth' });
+      arType($('ar-sc-text'), $('ar-body'), pageDone);
+    };
+    arType($('ar-sc-text'), $('ar-body'), pageDone);
     var picked = false;
     Array.prototype.forEach.call(document.querySelectorAll('#ar-choices .choice'), function (b) {
       b.onclick = function () {
