@@ -1406,7 +1406,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     if (AR.taskDone) {
       return arSystem('Задание выполнено', 'Награда получена. Уровень ' + AR.lvl.level + ', опыт ' + AR.xp + '.' + (arNextScene(arStory()) ? '\nСцена открыта.' : ''), 'Закрыть', arClose, true);
     }
-    if (!AR.newAllowed) return arSystem('Долг повторений', 'Лимит повторений на сегодня исчерпан, остальные – завтра. Пока долг не разобран, новые слова не даются.', 'Закрыть', arClose);
+    if (!AR.newAllowed) return arSystem('Долг повторений', 'Сначала повторения. Новый урок откроется, когда долг поместится в дневной лимит или лимит на сегодня будет выбран.', 'Закрыть', arClose);
     arSystem('Готово', 'Задание дня засчитается, когда будут пройдены все его части.', 'Закрыть', arClose);
   }
   function arSystem(title, text, btn, fn, gold) {
@@ -2115,7 +2115,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       var kn = known();
       return {
         today: t, dow: dw, weekend: dw >= 5, need: dw >= 5 ? 2 : 1, cap: CAP, reviewsToday: d.reviews, freshToday: d.fresh,
-        due: dueAll.slice(0, left), dueTotal: dueAll.length, newAllowed: dueAll.length <= left,
+        due: dueAll.slice(0, left), dueTotal: dueAll.length, newAllowed: dueAll.length <= left || d.reviews >= CAP,
         penalty: { need: false, done: d.penalty, size: 10 }, gap: 0, nextUnit: n,
         unitsToday: Object.keys(got).filter(function (k) { return got[k] === t; }).length,
         units: D.units.slice(), story: D.story.slice(), cards: cards, known: kn, mod: Math.floor(kn / 25),
