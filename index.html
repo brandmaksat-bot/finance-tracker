@@ -295,12 +295,19 @@ html[data-theme="dark"]{--sys:#7FA8E6;--sys-soft:#16233A;--sys-ink:#CFE0FA;--gol
 .clock i.on{background:var(--bad)}
 .clues{margin:0;padding-left:18px}
 .clues li{margin:4px 0}
-.map{width:100%;height:auto;display:block;margin-top:8px}
-.map text{font-size:10px;fill:var(--ink2);font-family:Onest,system-ui,sans-serif}
-.map .pl{fill:var(--sunk);stroke:var(--ink3);stroke-width:1}
-.map .pl.seen{fill:var(--ink2)}
-.map .pl.cur{fill:var(--sys);stroke:var(--sys)}
-.map .water{fill:var(--sys-soft)}
+.pxmap{position:relative;width:100%;margin-top:8px;border-radius:10px;overflow:hidden;background:#3d6e3d}
+.pxmap canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+.pxmap svg{position:absolute;inset:0;width:100%;height:100%}
+.pxmap .lbl{font-size:4.6px;font-weight:600;fill:#fff8d9;stroke:#1c0e08;stroke-width:1.1px;paint-order:stroke;stroke-linejoin:round;font-family:Onest,system-ui,sans-serif}
+.pxmap .lbl.seen{fill:#ffffff}
+.pxmap .lbl.cur{fill:#ffd36b}
+.pxmap .pin{fill:#fff8d9;stroke:#1c0e08;stroke-width:.6}
+.pxmap .pin.seen{fill:#e8c060}
+.pxmap .pin.cur{fill:#ffd36b}
+.pxmap .pulse{fill:none;stroke:#ffd36b;stroke-width:.8;animation:mpulse 1.6s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes mpulse{0%{opacity:1;transform:scale(.5)}100%{opacity:0;transform:scale(1.6)}}
+@media (prefers-reduced-motion:reduce){.pxmap .pulse{animation:none}}
+.pxmap .fog{fill:#e9e2d0;opacity:.85;filter:blur(2.5px)}
 .arov{position:fixed;inset:0;z-index:35;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
 .arov-in{max-width:480px;margin:0 auto;padding:14px 16px calc(28px + env(safe-area-inset-bottom))}
 .arov-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
@@ -1419,20 +1426,42 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     if ($('ar-tip')) $('ar-tip').onclick = function () { try { localStorage.setItem(AR_TIP_KEY, '1'); } catch (e) {} arRender(); };
   }
   function arMap(st, ns) {
-    var m = ARC.map; if (!m) return '';
-    var seen = {};
-    Object.keys(st.played).forEach(function (id) { var s = ARC.scenes[id]; if (s && s.place) seen[s.place] = true; });
-    var cur = ns ? ARC.scenes[ns.id].place : '';
-    var svg = '<svg class="map" viewBox="0 0 320 220" role="img" aria-label="Карта слободы">';
-    (m.water || []).forEach(function (w) { svg += '<path class="water" d="' + esc(w.d) + '"></path>'; });
-    (m.water || []).forEach(function (w) { if (w.label) svg += '<text x="' + w.lx + '" y="' + w.ly + '" font-style="italic">' + esc(w.label) + '</text>'; });
-    m.places.forEach(function (p) {
-      if (p.if && !arIf(p.if, st, 0) && !seen[p.id]) return;
-      var cls = 'pl' + (p.id === cur ? ' cur' : (seen[p.id] ? ' seen' : ''));
-      svg += '<circle class="' + cls + '" cx="' + p.x + '" cy="' + p.y + '" r="' + (p.id === cur ? 6 : 4.5) + '"></circle>' +
-        '<text x="' + (p.x + (p.lx || 8)) + '" y="' + (p.y + (p.ly || 3.5)) + '"' + (p.anchor ? ' text-anchor="' + p.anchor + '"' : '') + '>' + esc(p.name) + '</text>';
+    var m = ARC.map; if (!m || !m.places) return '';
+    var W = m.w || 160, H = m.h || 110, byId = {};
+    m.places.forEach(function (p) { byId[p.id] = p; });
+    var seen = {}, route = [];
+    ARC.units.forEach(function (u) {
+      var s = u.scene && st.played[u.scene] && ARC.scenes[u.scene];
+      if (s && s.place && byId[s.place]) { seen[s.place] = true; if (route[route.length - 1] !== s.place) route.push(s.place); }
     });
-    return svg + '</svg>';
+    var cur = ns ? ARC.scenes[ns.id].place : '';
+    if (cur && byId[cur] && route[route.length - 1] !== cur) route.push(cur);
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">';
+    m.places.forEach(function (p) {
+      if (p.if && !arIf(p.if, st, 0) && !seen[p.id] && p.id !== cur) svg += '<ellipse class="fog" cx="' + p.x + '" cy="' + p.y + '" rx="' + (p.fr || 13) + '" ry="' + ((p.fr || 13) * 0.7) + '"></ellipse>';
+    });
+    m.places.forEach(function (p) {
+      if (p.if && !arIf(p.if, st, 0) && !seen[p.id] && p.id !== cur) return;
+      var c = p.id === cur ? ' cur' : (seen[p.id] ? ' seen' : '');
+      if (p.id === cur) svg += '<circle class="pulse" cx="' + p.x + '" cy="' + p.y + '" r="4"></circle>';
+      svg += '<circle class="pin' + c + '" cx="' + p.x + '" cy="' + p.y + '" r="' + (p.id === cur ? 2.4 : 1.6) + '"></circle>' +
+        '<text class="lbl' + c + '" x="' + (p.x + (p.lx || 0)) + '" y="' + (p.y + (p.ly || 7)) + '" text-anchor="' + (p.anchor || 'middle') + '">' + esc(p.name) + '</text>';
+    });
+    svg += '</svg>';
+    setTimeout(arMapDraw, 0);
+    return '<div class="pxmap" style="aspect-ratio:' + W + '/' + H + '"><canvas id="ar-map-cv" width="' + W + '" height="' + H + '" role="img" aria-label="Карта слободы"></canvas>' + svg + '</div>';
+  }
+  function arMapDraw() {
+    arArt().then(function (a) {
+      var cv = $('ar-map-cv'); if (!a || !a.map || !cv) return;
+      if (!a._rgb) pxRender(a, [], 0, new Uint8ClampedArray(a.w * a.h * 4));
+      var rows = a.map, ctx = cv.getContext('2d'), img = ctx.createImageData(cv.width, cv.height), d = img.data;
+      for (var y = 0; y < rows.length && y < cv.height; y++) for (var x = 0; x < rows[y].length && x < cv.width; x++) {
+        var v = a._rgb[rows[y].charAt(x)], i = (y * cv.width + x) * 4; if (!v) continue;
+        d[i] = v[0]; d[i + 1] = v[1]; d[i + 2] = v[2]; d[i + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+    });
   }
 
   /* --- оверлей занятия --- */
