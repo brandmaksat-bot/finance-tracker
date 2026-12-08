@@ -1257,7 +1257,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     c.R = {}; c.P = {};
     c.rules.forEach(function (r) { c.R[r.id] = r; r.parts.forEach(function (p) { p.rule = r.id; c.P[p.id] = p; }); });
     c.E = {}; c.episodes.forEach(function (e) { c.E[e.n] = e; });
-    c.unitOfScene = {}; c.units.forEach(function (u) { if (u.scene) c.unitOfScene[u.scene] = u.n; });
+    c.unitOfScene = {}; c.units.forEach(function (u) { if (u.scene) c.unitOfScene[u.scene] = u.n; (u.alt || []).forEach(function (x) { c.unitOfScene[x.scene] = u.n; }); });
     return c;
   }
   function arPayload(extra) { var p = { contentUnits: ARC ? ARC.units.length : 0 }; for (var k in extra) p[k] = extra[k]; return p; }
@@ -1345,12 +1345,23 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   function arUnitDate(n) {
     var d = ''; AR.units.forEach(function (u) { if (u[0] === n && (!d || u[1] < d)) d = u[1]; }); return d;
   }
+  // Развилка: у урока может быть другая сцена, если выполнено условие
+  function arUScene(u, st) {
+    var alt = (u.alt || []).filter(function (x) { return arIf(x.if, st, 0); })[0];
+    return alt ? alt.scene : u.scene;
+  }
+  function arPlayedUnit(u, st) {
+    if (st.played[u.scene]) return u.scene;
+    var p = (u.alt || []).filter(function (x) { return st.played[x.scene]; })[0];
+    return p ? p.scene : '';
+  }
   function arNextScene(st) {
     for (var i = 0; i < ARC.units.length; i++) {
       var u = ARC.units[i];
-      if (!u.scene || st.played[u.scene]) continue;
+      if (!u.scene || arPlayedUnit(u, st)) continue;
+      var sid = arUScene(u, st);
       var d = arUnitDate(u.n);
-      return { id: u.scene, unit: u.n, done: !!d, open: !!d && (d < AR.today || AR.taskDone) };
+      return { id: sid, unit: u.n, done: !!d, open: !!d && (d < AR.today || AR.taskDone) };
     }
     return null;
   }
@@ -1431,7 +1442,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     m.places.forEach(function (p) { byId[p.id] = p; });
     var seen = {}, route = [];
     ARC.units.forEach(function (u) {
-      var s = u.scene && st.played[u.scene] && ARC.scenes[u.scene];
+      var pid = u.scene && arPlayedUnit(u, st), s = pid && ARC.scenes[pid];
       if (s && s.place && byId[s.place]) { seen[s.place] = true; if (route[route.length - 1] !== s.place) route.push(s.place); }
     });
     var cur = ns ? ARC.scenes[ns.id].place : '';
