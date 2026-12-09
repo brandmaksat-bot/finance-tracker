@@ -226,7 +226,7 @@ def main(path):
                 for cl in ([fx['clue']] if isinstance(fx.get('clue'), str) else fx.get('clue', [])):
                     if cl not in c['clues']: err.append('%s/%s: нет улики %s' % (sid, x['id'], cl))
                 for k in fx:
-                    if k not in ('rep', 'clock', 'set', 'unset', 'clue'): err.append('%s/%s: неизвестный эффект %s' % (sid, x['id'], k))
+                    if k not in ('rep', 'clock', 'set', 'unset', 'clue', 'why'): err.append('%s/%s: неизвестный эффект %s' % (sid, x['id'], k))
     for sid, sc in S.items():
         n = unit_of_scene.get(sid)
         if n is None or not (NEW_FORMAT <= n <= NEW_LAST) or n in NEW_SKIP: continue

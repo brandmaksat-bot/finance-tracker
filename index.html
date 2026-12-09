@@ -294,6 +294,28 @@ html[data-theme="dark"]{--sys:#7FA8E6;--sys-soft:#16233A;--sys-ink:#CFE0FA;--gol
 .clock i{width:22px;height:8px;border-radius:4px;background:var(--sunk)}
 .clock i.on{background:var(--bad)}
 .clues{margin:0;padding-left:18px}
+.repbtn{font:13px/1 "Tiny5",Onest,sans-serif;color:#1c0e08;background:#ffd36b;padding:7px 9px 8px;border:0;border-radius:0;box-shadow:0 0 0 2px #1c0e08,inset 0 -3px 0 #d9a83a;display:flex;align-items:center;gap:7px;flex:none;margin-right:2px;cursor:pointer}
+.repbtn:active{transform:translateY(1px)}
+.repbtn b{font-weight:400;background:#1c0e08;color:#ffd36b;padding:3px 5px 4px;margin:-3px -4px -4px 0}
+.rp-rank{padding:14px 14px 4px}
+.rp-rank .t{font-family:"Tiny5",Onest,sans-serif;font-size:24px;color:#2A1A12}
+.rp-rank .s{font-size:14px;color:#7A4A2A;margin-top:4px;line-height:1.4}
+.rp-steps{display:flex;gap:4px;margin:12px 0 4px}
+.rp-steps i{flex:1;height:14px;background:#C9B48E;box-shadow:inset 0 -3px 0 #B39C74}
+.rp-steps i.on{background:#E8C060;box-shadow:inset 0 -3px 0 #C8A040}
+.rp-scale{position:relative;height:14px;font-family:"Tiny5",Onest,sans-serif;font-size:11px;color:#7A4A2A}
+.rp-scale span{position:absolute;top:0;white-space:nowrap}
+.rp-sec{font-family:"Tiny5",Onest,sans-serif;font-size:15px;color:#E8C060;background:#7A4A2A;padding:7px 14px 8px;margin-top:14px}
+.cpg .rp-j{min-height:0;padding-top:6px}
+.cpg .rp-j li:before{display:none}
+.rp-j .d{font-family:"Tiny5",Onest,sans-serif;font-size:16px;flex:none;width:28px;text-align:center;padding:2px 0 3px;color:#fff;margin-top:1px}
+.rp-j .d.p{background:#2F6B57}.rp-j .d.m{background:#A3472F}
+.rp-j .e{font-family:"Tiny5",Onest,sans-serif;font-size:12px;color:#7A4A2A;display:block;margin-bottom:2px}
+.rp-none{padding:14px;font-size:15px;color:#7A4A2A}
+.rp-door{display:flex;gap:12px;align-items:center;padding:10px 14px;font-size:15px;border-bottom:3px solid #C9B48E}
+.rp-door:last-child{border-bottom:0;padding-bottom:16px}
+.rp-door i{flex:none;width:18px;height:26px;background:#7A4A2A;box-shadow:inset 4px 0 0 #A06A3E,inset 0 4px 0 #A06A3E}
+.die .rp-b{font-size:13px;opacity:.75}
 .bag{display:flex;align-items:center;gap:18px;width:100%;background:none;border:0;padding:4px 0;text-align:left;color:inherit;cursor:pointer}
 .bag img{width:108px;height:156px;image-rendering:pixelated;flex:none;transition:transform .15s}
 .bag:active img{transform:translateY(2px) scale(.98)}
@@ -1326,31 +1348,43 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   }
 
   /* --- сюжет: состояние восстанавливается из журнала решений --- */
-  function arFx(st, fx) {
+  // Звания по репутации: [порог, название, бонус к броску d20 в сценах, кроме проверок арабского]
+  var AR_RANKS = [[-99, 'Чужой шакирд', 0], [2, 'Знают в лицо', 1], [5, 'Свой человек', 2], [8, 'Уважаемый', 3]];
+  function arRank(rep) { var r = AR_RANKS[0]; AR_RANKS.forEach(function (x) { if (rep >= x[0]) r = x; }); return r; }
+  function arRepBonus(c, rep) { return c && c.check && !c.check.skill ? arRank(rep)[2] : 0; }
+  // Условие выполнено именно за счёт репутации: есть ветка «или» с rep, и она истинна
+  function arRepPart(cond, st, ep) {
+    return String(cond || '').split('|').some(function (alt) { return /(^|&)\s*!?rep/.test(alt) && arIfAll(alt, st, ep); });
+  }
+  function arFx(st, fx, ep, why) {
     if (!fx) return;
-    if (fx.rep) st.rep += fx.rep;
+    if (fx.rep) { st.rep += fx.rep; st.log.push({ ep: ep, d: fx.rep, why: fx.why || why || '' }); }
     if (fx.clock) st.clock = Math.max(0, Math.min(6, st.clock + fx.clock));
     (fx.set || []).forEach(function (f) { st.flags[f] = true; });
     (fx.unset || []).forEach(function (f) { delete st.flags[f]; });
     [].concat(fx.clue || []).forEach(function (c) { if (st.clues.indexOf(c) < 0) st.clues.push(c); });
   }
   function arStory() {
-    var st = { rep: 0, clock: 0, flags: {}, clues: [], cold: {}, coldPending: {}, played: {} };
+    var st = { rep: 0, clock: 0, flags: {}, clues: [], cold: {}, coldPending: {}, played: {}, log: [], doors: [] };
     if (!AR || !ARC) return st;
     AR.story.forEach(function (r) {
       if (r[1] === 'cold') {
         var u = ARC.units[Number(r[2]) - 1], sc = u && ARC.scenes[u.scene];
-        if (sc && !st.cold[sc.ep]) { st.cold[sc.ep] = true; st.coldPending[sc.ep] = true; var ep = ARC.E[sc.ep]; if (ep && ep.cold) arFx(st, ep.cold.fx); }
+        if (sc && !st.cold[sc.ep]) { st.cold[sc.ep] = true; st.coldPending[sc.ep] = true; var ep = ARC.E[sc.ep]; if (ep && ep.cold) arFx(st, ep.cold.fx, sc.ep, 'Пропадал, и дело остыло'); }
         return;
       }
       var sc2 = ARC.scenes[r[1]];
       if (!sc2) return;
       var ch = (sc2.choices || []).filter(function (c) { return c.id === r[2]; })[0];
-      var out = ch ? (ch.check ? (r[6] ? ch.ok : ch.fail) : ch.then) : null;
-      st.played[r[1]] = { choice: r[2], roll: r[3], mod: r[4], dc: r[5], ok: r[6] };
+      // Бонус репутации к броску считается здесь, по репутации на момент выбора
+      var ok = r[6], bonus = arRepBonus(ch, st.rep);
+      if (!ok && bonus && r[3] != null && r[5] && r[3] + (Number(r[4]) || 0) + bonus >= r[5]) ok = true;
+      if (ch && ch.if && arRepPart(ch.if, st, sc2.ep)) st.doors.push({ ep: sc2.ep, t: ch.text });
+      var out = ch ? (ch.check ? (ok ? ch.ok : ch.fail) : ch.then) : null;
+      st.played[r[1]] = { choice: r[2], roll: r[3], mod: r[4], dc: r[5], ok: ok, bonus: bonus };
       delete st.coldPending[sc2.ep];
-      if (out) arFx(st, out.fx);
-      if (sc2.fx) arFx(st, sc2.fx);
+      if (out) arFx(st, out.fx, sc2.ep);
+      if (sc2.fx) arFx(st, sc2.fx, sc2.ep);
     });
     return st;
   }
@@ -1444,7 +1478,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
 
     var ns = arNextScene(st);
     var ep = ns ? ARC.E[ARC.scenes[ns.id].ep] : null;
-    html += '<div class="card"><div class="row-top"><h2 class="h" style="margin:0">' + (ep ? 'Серия ' + ep.n + '. ' + esc(ep.title) : 'Сюжет') + '</h2><span class="label num">Репутация ' + st.rep + '</span></div>';
+    html += '<div class="card"><div class="row-top"><h2 class="h" style="margin:0">' + (ep ? 'Серия ' + ep.n + '. ' + esc(ep.title) : 'Сюжет') + '</h2><button class="repbtn" id="ar-rep">Репутация <b>' + st.rep + '</b></button></div>';
     if (!ns) html += '<div class="empty" style="margin-top:8px">' + (AR.nextUnit > ARC.units.length ? 'Сцены этой части сезона пройдены. Продолжение – в следующей выкладке.' : 'Сцена откроется после урока.') + '</div>';
     else if (ns.open) html += '<button class="btn-sys" id="ar-scene">Открыть сцену</button>';
     else html += '<div class="empty" style="margin-top:8px">' + (ns.done ? 'Сцена откроется после ежедневного задания.' : 'Следующая сцена откроется после урока ' + ns.unit + '.') + '</div>';
@@ -1464,11 +1498,40 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     if ($('ar-known')) $('ar-known').onclick = arKnownList;
     if ($('ar-scene')) $('ar-scene').onclick = function () { arScene(ns.id); };
     if ($('ar-exam')) $('ar-exam').onclick = arExam;
+    if ($('ar-rep')) $('ar-rep').onclick = function () { arRepOpen(st); };
     if ($('ar-bag')) $('ar-bag').onclick = function () { arCluesOpen(st.clues); };
     if ($('ar-tip')) $('ar-tip').onclick = function () { try { localStorage.setItem(AR_TIP_KEY, '1'); } catch (e) {} arRender(); };
   }
   /* --- сумка шакирда: улики по страницам --- */
   var AR_BAG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACQAAAA0CAYAAADi1poDAAABuElEQVR42mNkIAFoSQn9ZyADXHv2jpFYtSykGh5gIMGgKMxGlNr7b38xbLjwgiTzWUgJnQADCZItCDCQYGBgYPhPbCix0DL4oQ4iKZqZGAYZGHUQIUBUenhxIAElHUg4LKCZPqIS9YMHD0gql2AJH5c+giFEqMBzVORlYGBgYNh//zOG3L5lfih8p6hNJOlH9wgLLoNxWYCszilqE9ZQQFeDzwPo6lgIRQux0ZdUdYlhXpseQbMI2cOCbCAxgBh1+NQQ0s+oJSX0v9BZDqX+QQYbLrxASQPQqoBogEv/nVc/MdReefYeUQ7pGVoMzoIxPiyAbpY354QTdtDCVRvo5qDaKStHQ2g0hEZDaDSEBl0IsWALIZij8srMGPKQDYDSk7pOEWUhIf3NOeEYjmLBF0IPHjxgSKq6hFI5wpoYxDZV8OmnKA3FpipSFD3Y9FOUhhbPvk+Rg7DpJzkNMTAwoARxLBkOwacfWxqCN9D0DC0YLp0/MXgaaKPl0GhJPRpCoyE0GkKjITQaQqMhNBpCgziEYI7C5Th0eUI0Lv3YQohRS0rovyA7w6AA739CG/nvfzIMGjDoJl8AO+kjTb2wtr8AAAAASUVORK5CYII=', AR_CPG = 6;
+  function arRepOpen(st) {
+    arOpen('');
+    arProg(0);
+    var rk = arRank(st.rep), i = AR_RANKS.indexOf(rk), nx = AR_RANKS[i + 1], top = AR_RANKS[AR_RANKS.length - 1][0];
+    var steps = ''; for (var k = 0; k < top; k++) steps += '<i class="' + (k < st.rep ? 'on' : '') + '"></i>';
+    var scale = AR_RANKS.map(function (x, j) {
+      var at = Math.max(0, x[0]) / top * 100, name = x[1].split(' ')[0] === 'Чужой' ? 'Чужой' : x[1].replace(' человек', '');
+      var pos = j === 0 ? 'left:0' : j === AR_RANKS.length - 1 ? 'right:0' : 'left:' + at + '%;transform:translateX(-50%)';
+      return '<span style="' + pos + '">' + esc(name) + '</span>';
+    }).join('');
+    var sub = 'Репутация ' + st.rep + (rk[2] ? ' · +' + rk[2] + ' к броску d20, кроме проверок арабского' : '') +
+      (nx ? '<br>До звания «' + esc(nx[1]) + '» – ' + (nx[0] - st.rep) + ' · +' + nx[2] + ' к броску' : '');
+    var log = st.log.slice().reverse();
+    var html = '<div class="cpg"><div class="cpg-h"><b>Молва слободы</b><i></i></div>' +
+      '<div class="rp-rank"><div class="t">' + esc(rk[1]) + '</div><div class="s">' + sub + '</div>' +
+      '<div class="rp-steps">' + steps + '</div><div class="rp-scale">' + scale + '</div></div>' +
+      '<div class="rp-sec">Что говорят</div>' +
+      (log.length ? '<ul class="rp-j">' + log.map(function (x) {
+        var e = ARC.E[x.ep];
+        return '<li><span class="d ' + (x.d > 0 ? 'p' : 'm') + '">' + (x.d > 0 ? '+' : '−') + Math.abs(x.d) + '</span><span>' +
+          (e ? '<span class="e">Серия ' + e.n + '</span>' : '') + esc(x.why || (x.d > 0 ? 'Слобода одобрила' : 'Слобода осудила')) + '</span></li>';
+      }).join('') + '</ul>' : '<div class="rp-none">Пока о шакирде не говорят.</div>');
+    var doors = [];
+    ((ARC.map && ARC.map.places) || []).forEach(function (p) { if (p.if && arRepPart(p.if, st, 0)) doors.push('На карте: ' + p.name); });
+    st.doors.forEach(function (d) { var e = ARC.E[d.ep]; doors.push((e ? 'Серия ' + e.n + '. ' : '') + d.t); });
+    if (doors.length) html += '<div class="rp-sec">Открытые двери</div>' + doors.map(function (t) { return '<div class="rp-door"><i></i><span>' + esc(t) + '</span></div>'; }).join('');
+    arBody(html + '</div>');
+  }
   function arCluesOpen(list) {
     var n = Math.max(1, Math.ceil(list.length / AR_CPG)), pg = n - 1;
     arOpen('Сумка шакирда');
@@ -2349,7 +2412,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     var chs = (sc.choices || []).filter(function (c) { return arIf(c.if, st, sc.ep); });
     html += '<div id="ar-choices" class="px-wait">' + chs.map(function (c) {
       var sub = '';
-      if (c.check) sub = 'Проверка: сложность ' + c.check.dc + (c.check.skill && ARC.R[c.check.skill] ? ', навык «' + ARC.R[c.check.skill].title + '»' : '') + ', ваш модификатор +' + AR.mod;
+      if (c.check) sub = 'Проверка: сложность ' + c.check.dc + (c.check.skill && ARC.R[c.check.skill] ? ', навык «' + ARC.R[c.check.skill].title + '»' : '') + ', ваш модификатор +' + AR.mod + (arRepBonus(c, st.rep) ? ' и +' + arRepBonus(c, st.rep) + ' за репутацию' : '');
       return '<button class="choice" data-id="' + esc(c.id) + '">' + arMark(c.text) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</button>';
     }).join('') + '</div><div id="ar-out"></div></div>';
     arBody(html);
@@ -2380,19 +2443,21 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
         Array.prototype.forEach.call(document.querySelectorAll('#ar-choices .choice'), function (x) { x.disabled = true; if (x !== b) x.style.opacity = '.4'; });
         $('ar-out').innerHTML = '<div class="empty" style="text-align:center;padding:16px 0">' + (c.check ? 'Бросок…' : '…') + '</div>';
         var skill = c.check && c.check.skill;
-        arCall('arRoll', { scene: id, choice: c.id, dc: c.check ? c.check.dc : 0, skill: skill || '', parts: skill && ARC.R[skill] ? ARC.R[skill].parts.length : 0 })
-          .then(function (data) { arOutcome(sc, c, data.roll); })
+        arCall('arRoll', { scene: id, choice: c.id, dc: c.check ? c.check.dc : 0, skill: skill || '', parts: skill && ARC.R[skill] ? ARC.R[skill].parts.length : 0, bonus: arRepBonus(c, arStory().rep) })
+          .then(function (data) { arOutcome(sc, c, data.roll, id); })
           .catch(function (e) { picked = false; toast(e.message, true); $('ar-out').innerHTML = ''; Array.prototype.forEach.call(document.querySelectorAll('#ar-choices .choice'), function (x) { x.disabled = false; x.style.opacity = ''; }); });
       };
     });
   }
-  function arOutcome(sc, c, r) {
+  function arOutcome(sc, c, r, id) {
     if (r && r.repeat && r.choice !== c.id) c = (sc.choices || []).filter(function (x) { return x.id === r.choice; })[0] || c;
+    var st = arStory(), pl = st.played[id];
+    var bonus = pl && c.check ? pl.bonus : 0;
+    if (pl && c.check) r = { roll: r.roll, mod: r.mod, dc: r.dc, ok: pl.ok, repeat: r.repeat, choice: r.choice };
     var out = c.check ? (r.ok ? c.ok : c.fail) : c.then;
-    var st = arStory();
     var html = '';
     if (c.check) {
-      html += '<div class="die"><b class="num" id="ar-die">?</b><span class="num">+ ' + r.mod + ' = ' + (r.roll + r.mod) + ' против ' + r.dc + '<br><span class="' + (r.ok ? 'res-ok' : 'res-bad') + '">' + (r.ok ? (r.roll === 20 ? 'Чистая двадцатка!' : 'Успех') : 'Провал') + '</span></span></div>';
+      html += '<div class="die"><b class="num" id="ar-die">?</b><span class="num">+ ' + r.mod + (bonus ? ' + ' + bonus : '') + ' = ' + (r.roll + r.mod + bonus) + ' против ' + r.dc + (bonus ? '<br><span class="rp-b">+' + bonus + ' за репутацию</span>' : '') + '<br><span class="' + (r.ok ? 'res-ok' : 'res-bad') + '">' + (r.ok ? (r.roll === 20 ? 'Чистая двадцатка!' : 'Успех') : 'Провал') + '</span></span></div>';
     }
     html += '<div class="px-text pxf" id="ar-out-text">' + arSceneText(out ? out.text : [], st, sc.ep) + arSceneText(sc.after, st, sc.ep) + '</div>';
     html += '<button class="btn-sys" id="ar-done" style="visibility:hidden">Закрыть</button>';
