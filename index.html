@@ -294,6 +294,27 @@ html[data-theme="dark"]{--sys:#7FA8E6;--sys-soft:#16233A;--sys-ink:#CFE0FA;--gol
 .clock i{width:22px;height:8px;border-radius:4px;background:var(--sunk)}
 .clock i.on{background:var(--bad)}
 .clues{margin:0;padding-left:18px}
+.bag{display:flex;align-items:center;gap:18px;width:100%;background:none;border:0;padding:4px 0;text-align:left;color:inherit;cursor:pointer}
+.bag img{width:108px;height:156px;image-rendering:pixelated;flex:none;transition:transform .15s}
+.bag:active img{transform:translateY(2px) scale(.98)}
+.bag-t{font-family:"Tiny5",Onest,sans-serif;font-size:20px;line-height:1.2}
+.bag-n{font-family:"Tiny5",Onest,sans-serif;font-size:15px;opacity:.65;margin-top:6px}
+.cpg{background:#E9DCC0;color:#2A1A12;margin:6px 6px 0;box-shadow:0 -6px 0 0 #2A1A12,0 6px 0 0 #2A1A12,-6px 0 0 0 #2A1A12,6px 0 0 0 #2A1A12}
+.cpg-h{background:#7A4A2A;padding:12px 14px;display:flex;align-items:center;justify-content:space-between}
+.cpg-h b{font-family:"Tiny5",Onest,sans-serif;font-size:18px;font-weight:400;color:#E8C060;letter-spacing:.5px}
+.cpg-h i{display:block;width:72px;height:10px;background:#E8C060;box-shadow:inset 0 -4px 0 #C8A040}
+.cpg ul{list-style:none;margin:0;padding:14px 14px 6px;min-height:360px}
+.cpg li{display:flex;gap:12px;align-items:flex-start;padding:9px 0;border-bottom:3px solid #C9B48E;font-size:15px;line-height:1.4}
+.cpg li:last-child{border-bottom:0}
+.cpg li:before{content:"";flex:none;width:12px;height:12px;margin-top:4px;background:#A3472F;box-shadow:inset -3px -3px 0 #7A3020}
+.cpg li .num{font-family:"Tiny5",Onest,sans-serif;font-size:13px;color:#7A4A2A;flex:none;min-width:22px;margin-top:2px}
+.cpg-f{display:flex;align-items:center;justify-content:space-between;border-top:6px solid #C9B48E;padding:10px 14px 12px}
+.cpg-f button{width:52px;height:44px;background:#7A4A2A;border:0;border-radius:0;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 -4px 0 rgba(0,0,0,.3)}
+.cpg-f button:disabled{opacity:.3}
+.cpg-f button i{display:block;width:0;height:0;border-top:9px solid transparent;border-bottom:9px solid transparent}
+.cpg-f .prev i{border-right:12px solid #E8C060}
+.cpg-f .next i{border-left:12px solid #E8C060}
+.cpg-f span{font-family:"Tiny5",Onest,sans-serif;font-size:18px;color:#7A4A2A}
 .clues li{margin:4px 0}
 .pxmap{position:relative;width:100%;margin-top:8px;border-radius:10px;overflow:hidden;background:#3d6e3d}
 .pxmap canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
@@ -1425,7 +1446,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     html += '</div>';
 
     html += '<div class="card"><h2 class="h">Карта слободы</h2>' + arMap(st, ns) + '</div>';
-    if (st.clues.length) html += '<div class="card"><h2 class="h">Улики</h2><ul class="clues">' + st.clues.map(function (c) { return '<li>' + arMark(ARC.clues[c] || c) + '</li>'; }).join('') + '</ul></div>';
+    if (st.clues.length) html += '<div class="card"><h2 class="h">Улики</h2><button class="bag" id="ar-bag"><img src="' + AR_BAG + '" alt=""><span><span class="bag-t">Сумка шакирда</span><span class="bag-n" style="display:block">Улик: ' + st.clues.length + '. Нажмите, чтобы открыть</span></span></button></div>';
     if (AR.exam.available) html += '<div class="card sys"><div class="sys-h">[ Переоценка ]</div><div class="sys-title">Экзамен на ранг</div><div class="tip">30 заданий по всему пройденному. Ранг повышается при 80% и выше. Раз в месяц.</div><button class="btn-sys" id="ar-exam">Начать экзамен</button></div>';
     var tipOff = false; try { tipOff = localStorage.getItem(AR_TIP_KEY) === '1'; } catch (e) {}
     if (!tipOff) html += '<div class="card"><div class="tip">Для слов на письме нужна арабская раскладка: Настройки → Основные → Клавиатура → Клавиатуры → Новые клавиатуры → Арабская. Переключение – кнопкой с глобусом.</div><button class="ghost" id="ar-tip">Понятно</button></div>';
@@ -1434,7 +1455,24 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     if ($('ar-known')) $('ar-known').onclick = arKnownList;
     if ($('ar-scene')) $('ar-scene').onclick = function () { arScene(ns.id); };
     if ($('ar-exam')) $('ar-exam').onclick = arExam;
+    if ($('ar-bag')) $('ar-bag').onclick = function () { arCluesOpen(st.clues); };
     if ($('ar-tip')) $('ar-tip').onclick = function () { try { localStorage.setItem(AR_TIP_KEY, '1'); } catch (e) {} arRender(); };
+  }
+  /* --- сумка шакирда: улики по страницам --- */
+  var AR_BAG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACQAAAA0CAYAAADi1poDAAABuElEQVR42mNkIAFoSQn9ZyADXHv2jpFYtSykGh5gIMGgKMxGlNr7b38xbLjwgiTzWUgJnQADCZItCDCQYGBgYPhPbCix0DL4oQ4iKZqZGAYZGHUQIUBUenhxIAElHUg4LKCZPqIS9YMHD0gql2AJH5c+giFEqMBzVORlYGBgYNh//zOG3L5lfih8p6hNJOlH9wgLLoNxWYCszilqE9ZQQFeDzwPo6lgIRQux0ZdUdYlhXpseQbMI2cOCbCAxgBh1+NQQ0s+oJSX0v9BZDqX+QQYbLrxASQPQqoBogEv/nVc/MdReefYeUQ7pGVoMzoIxPiyAbpY354QTdtDCVRvo5qDaKStHQ2g0hEZDaDSEBl0IsWALIZij8srMGPKQDYDSk7pOEWUhIf3NOeEYjmLBF0IPHjxgSKq6hFI5wpoYxDZV8OmnKA3FpipSFD3Y9FOUhhbPvk+Rg7DpJzkNMTAwoARxLBkOwacfWxqCN9D0DC0YLp0/MXgaaKPl0GhJPRpCoyE0GkKjITQaQqMhNBpCgziEYI7C5Th0eUI0Lv3YQohRS0rovyA7w6AA739CG/nvfzIMGjDoJl8AO+kjTb2wtr8AAAAASUVORK5CYII=', AR_CPG = 6;
+  function arCluesOpen(list) {
+    var n = Math.max(1, Math.ceil(list.length / AR_CPG)), pg = n - 1;
+    arOpen('Сумка шакирда');
+    arProg(0);
+    function draw() {
+      var from = pg * AR_CPG, part = list.slice(from, from + AR_CPG);
+      arBody('<div class="cpg"><div class="cpg-h"><b>Улики</b><i></i></div><ul>' + part.map(function (c, k) {
+        return '<li><span class="num">' + (from + k + 1) + '</span><span>' + arMark(ARC.clues[c] || c) + '</span></li>';
+      }).join('') + '</ul><div class="cpg-f"><button class="prev" id="cpg-p" aria-label="Назад"' + (pg ? '' : ' disabled') + '><i></i></button><span>' + (pg + 1) + ' / ' + n + '</span><button class="next" id="cpg-n" aria-label="Дальше"' + (pg < n - 1 ? '' : ' disabled') + '><i></i></button></div></div>');
+      $('cpg-p').onclick = function () { if (pg) { pg--; draw(); } };
+      $('cpg-n').onclick = function () { if (pg < n - 1) { pg++; draw(); } };
+    }
+    draw();
   }
   function arMap(st, ns) {
     var m = ARC.map; if (!m || !m.places) return '';
