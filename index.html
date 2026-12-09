@@ -1673,8 +1673,10 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
         arBindReads();
         if ($('ar-back')) $('ar-back').onclick = function () { pg--; drawRule(); };
         if ($('ar-fwd')) $('ar-fwd').onclick = function () { pg++; drawRule(); };
-        if ($('ar-next')) $('ar-next').onclick = function () { arExercises(exs, 'Упражнения', done); };
+        if ($('ar-next')) $('ar-next').onclick = function () { arExercises(exs, 'Упражнения', done, pool); };
       };
+      var pool = [];
+      ARC.R[p.rule].parts.some(function (pp) { pp.ex.forEach(function (e) { pool.push(e); }); return pp.id === p.id; });
       drawRule();
       return;
     } else {
@@ -1682,20 +1684,47 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       (u.review || []).forEach(function (rid) { (ARC.R[rid] ? ARC.R[rid].parts : []).forEach(function (pp) { parts.push(pp); }); });
       exs = [];
       parts.forEach(function (pp) { pp.ex.forEach(function (e) { exs.push(e); }); });
+      var rpool = exs;
       exs = shuffle(exs).slice(0, 10);
       arBody('<div class="card rule"><div class="label">Повторение</div><h2 class="sys-title">Правила недели</h2><p>' +
         parts.map(function (pp) { return esc(ARC.R[pp.rule].title + ': ' + pp.title); }).join('<br>') + '</p></div><button class="btn-sys" id="ar-next">К упражнениям</button>');
     }
-    $('ar-next').onclick = function () { arExercises(exs, 'Упражнения', done); };
+    $('ar-next').onclick = function () { arExercises(exs, 'Упражнения', done, rpool); };
   }
-  function arExercises(exs, title, done) {
-    var i = 0, right = 0;
+  // Штрафные задания: за каждую ошибку в основных – 2 дополнительных сразу после них.
+  // Ошибки в штрафных новых штрафных не дают и в счёт урока не идут.
+  var AR_PEN = 2;
+  function arPenaltyList(wrong, pool, n) {
+    var out = [], used = [];
+    shuffle(wrong).forEach(function (e) { if (out.length < n) { out.push(e); used.push(e); } });
+    var rest = shuffle((pool || []).filter(function (e) { return used.indexOf(e) < 0; }));
+    var src = rest.length ? rest : shuffle(wrong), k = 0;
+    while (out.length < n && src.length) {
+      var e = src[k % src.length]; k++;
+      if (out.length && out[out.length - 1] === e && src.length > 1) continue;
+      out.push(e);
+      if (k % src.length === 0) src = shuffle(rest.length ? rest.concat(wrong) : wrong);
+    }
+    return out;
+  }
+  function arExercises(exs, title, done, pool) {
+    var i = 0, right = 0, wrong = [];
     $('ar-ov-title').textContent = title;
     function next() {
-      if (i >= exs.length) return done(right, exs.length);
+      if (i >= exs.length) {
+        if (!pool || !wrong.length) return done(right, exs.length);
+        var pen = arPenaltyList(wrong, pool, wrong.length * AR_PEN);
+        return arSystem('Штрафные задания', 'Ошибок в упражнениях: ' + wrong.length + '.\nЗа каждую – ' + AR_PEN + ' дополнительных задания. Всего: ' + pen.length + '.\nОшибки в штрафных заданиях новых штрафных не дают.', 'Начать', function () { penalty(pen, 0); });
+      }
       arProg(i / exs.length);
       var e = exs[i++];
-      arExercise(e, i, exs.length, function (ok) { if (ok) right++; haptic(ok ? 'success' : 'error'); }, next);
+      arExercise(e, i, exs.length, function (ok) { if (ok) right++; else wrong.push(e); haptic(ok ? 'success' : 'error'); }, next);
+    }
+    function penalty(pen, j) {
+      if (j >= pen.length) return done(right, exs.length);
+      $('ar-ov-title').textContent = 'Штрафные задания';
+      arProg(j / pen.length);
+      arExercise(pen[j], j + 1, pen.length, function (ok) { haptic(ok ? 'success' : 'error'); }, function () { penalty(pen, j + 1); }, 'Штрафное задание');
     }
     next();
   }
@@ -1741,8 +1770,8 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     return pages.filter(Boolean);
   }
 
-  function arExercise(e, i, n, answer, next) {
-    var head = '<div class="label">Задание ' + i + ' из ' + n + '</div><div class="rule" style="margin-top:8px">' + arParas(e.q) + '</div>';
+  function arExercise(e, i, n, answer, next, lbl) {
+    var head = '<div class="label">' + (lbl || 'Задание') + ' ' + i + ' из ' + n + '</div><div class="rule" style="margin-top:8px">' + arParas(e.q) + '</div>';
     function fb(ok, extra) {
       $('ar-fb').innerHTML = '<div class="fb ' + (ok ? 'ok' : 'bad') + '">' + (ok ? 'Верно.' : 'Ошибка.') + (extra || '') + (e.why ? '<div style="margin-top:4px">' + arMark(e.why) + '</div>' : '') + '</div><button class="btn-sys" id="ar-next">Дальше</button>';
       $('ar-next').onclick = next;
