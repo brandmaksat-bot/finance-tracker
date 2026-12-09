@@ -1410,10 +1410,6 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     if (u && AR.newAllowed && AR.unitsToday < AR.need) q.push({ t: arUnitTitle(u), n: u.words.length + ' сл.', sub: true, ok: false });
     return q;
   }
-  function arSceneWait(n) {
-    var left = n - AR.nextUnit + 1;
-    return 'Следующая сцена откроется после урока ' + n + (left <= 1 ? ' – он следующий.' : ' – через ' + left + ' ' + plural(left, 'урок', 'урока', 'уроков') + '.');
-  }
   function arUnitTitle(u) {
     if (u.part) { var p = ARC.P[u.part]; return p ? ARC.R[p.rule].title + ': ' + p.title : 'Правило'; }
     return 'Повторение правил';
@@ -1451,11 +1447,10 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     html += '<div class="card"><div class="row-top"><h2 class="h" style="margin:0">' + (ep ? 'Серия ' + ep.n + '. ' + esc(ep.title) : 'Сюжет') + '</h2><span class="label num">Репутация ' + st.rep + '</span></div>';
     if (!ns) html += '<div class="empty" style="margin-top:8px">' + (AR.nextUnit > ARC.units.length ? 'Сцены этой части сезона пройдены. Продолжение – в следующей выкладке.' : 'Сцена откроется после урока.') + '</div>';
     else if (ns.open) html += '<button class="btn-sys" id="ar-scene">Открыть сцену</button>';
-    else html += '<div class="empty" style="margin-top:8px">' + (ns.done ? 'Сцена откроется после ежедневного задания.' : arSceneWait(ns.unit)) + '</div>';
+    else html += '<div class="empty" style="margin-top:8px">' + (ns.done ? 'Сцена откроется после ежедневного задания.' : 'Следующая сцена откроется после урока ' + ns.unit + '.') + '</div>';
     if (ARC.season.clock) {
       html += '<div style="margin-top:12px"><div class="label">' + esc(ARC.season.clock.name) + '</div><div class="clock">' +
-        [0, 1, 2, 3, 4, 5].map(function (i) { return '<i class="' + (i < st.clock ? 'on' : '') + '"></i>'; }).join('') + '</div>' +
-        (st.clock ? '<div class="tip">' + esc(ARC.season.clock.signs[st.clock - 1] || '') + '</div>' : '') + '</div>';
+        [0, 1, 2, 3, 4, 5].map(function (i) { return '<i class="' + (i < st.clock ? 'on' : '') + '"></i>'; }).join('') + '</div></div>';
     }
     html += '</div>';
 
