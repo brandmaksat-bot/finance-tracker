@@ -1410,6 +1410,10 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     if (u && AR.newAllowed && AR.unitsToday < AR.need) q.push({ t: arUnitTitle(u), n: u.words.length + ' сл.', sub: true, ok: false });
     return q;
   }
+  function arSceneWait(n) {
+    var left = n - AR.nextUnit + 1;
+    return 'Следующая сцена откроется после урока ' + n + (left <= 1 ? ' – он следующий.' : ' – через ' + left + ' ' + plural(left, 'урок', 'урока', 'уроков') + '.');
+  }
   function arUnitTitle(u) {
     if (u.part) { var p = ARC.P[u.part]; return p ? ARC.R[p.rule].title + ': ' + p.title : 'Правило'; }
     return 'Повторение правил';
@@ -1431,14 +1435,14 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       '<div class="stat"><b class="num">' + AR.streak + '</b><span>' + plural(AR.streak, 'день', 'дня', 'дней') + ' подряд</span></div></div>';
     html += '</div>';
 
-    html += '<div class="card sys"><div class="sys-h">[ Ежедневное задание ]</div><div class="sys-title">' + (AR.taskDone ? 'Задание выполнено' : 'Подготовка шакирда') + '</div><ul class="quest">' +
+    html += '<div class="card sys"><div class="sys-h">[ Ежедневное задание ]</div><div class="sys-title">' + (AR.taskDone ? 'Задание выполнено' : 'Подготовка шакирда') + '</div><div class="label num">Пройдено уроков: ' + Math.min(AR.nextUnit - 1, ARC.units.length) + ' из ' + ARC.units.length + '</div><ul class="quest">' +
       q.map(function (x) {
         return '<li class="' + (x.ok ? 'ok' : '') + (x.warn && !x.ok ? ' warn' : '') + '"' + (x.sub ? ' style="padding-left:30px;border-top:0;padding-top:0"' : '') + '>' +
           (x.sub ? '' : '<i>' + (x.ok ? '✓' : '') + '</i>') + '<span class="q' + (x.sub ? ' label' : '') + '">' + esc(x.t) + '</span><span class="n num">' + esc(x.n) + '</span></li>';
       }).join('') + '</ul>';
     var canMore = AR.taskDone && AR.newAllowed && !AR.due.length && AR.nextUnit <= ARC.units.length;
     if (!AR.taskDone) html += '<button class="btn-sys" id="ar-go">' + (AR.reviewsToday || AR.unitsToday || AR.penalty.done ? 'Продолжить' : 'Начать') + '</button>';
-    else if (canMore) html += '<button class="ghost" id="ar-go">Ещё урок</button>';
+    else if (canMore) html += '<button class="ghost" id="ar-go">Ещё урок – ' + AR.nextUnit + '-й</button>';
     if (AR.penalty.need && !AR.taskDone) html += '<div class="tip" style="margin-top:8px">Вчера задание не выполнено. Сначала – штрафная зона.</div>';
     html += '</div>';
 
@@ -1447,7 +1451,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     html += '<div class="card"><div class="row-top"><h2 class="h" style="margin:0">' + (ep ? 'Серия ' + ep.n + '. ' + esc(ep.title) : 'Сюжет') + '</h2><span class="label num">Репутация ' + st.rep + '</span></div>';
     if (!ns) html += '<div class="empty" style="margin-top:8px">' + (AR.nextUnit > ARC.units.length ? 'Сцены этой части сезона пройдены. Продолжение – в следующей выкладке.' : 'Сцена откроется после урока.') + '</div>';
     else if (ns.open) html += '<button class="btn-sys" id="ar-scene">Открыть сцену</button>';
-    else html += '<div class="empty" style="margin-top:8px">' + (ns.done ? 'Сцена откроется после ежедневного задания.' : 'Следующая сцена откроется после урока ' + ns.unit + '.') + '</div>';
+    else html += '<div class="empty" style="margin-top:8px">' + (ns.done ? 'Сцена откроется после ежедневного задания.' : arSceneWait(ns.unit)) + '</div>';
     if (ARC.season.clock) {
       html += '<div style="margin-top:12px"><div class="label">' + esc(ARC.season.clock.name) + '</div><div class="clock">' +
         [0, 1, 2, 3, 4, 5].map(function (i) { return '<i class="' + (i < st.clock ? 'on' : '') + '"></i>'; }).join('') + '</div>' +
