@@ -330,8 +330,15 @@ html[data-theme="dark"]{--sys:#7FA8E6;--sys-soft:#16233A;--sys-ink:#CFE0FA;--gol
 @keyframes mpulse{0%{opacity:1;transform:scale(.5)}100%{opacity:0;transform:scale(1.6)}}
 @media (prefers-reduced-motion:reduce){.pxmap .pulse{animation:none}}
 .pxmap .fog{fill:#e9e2d0;opacity:.85;filter:blur(2.5px)}
-.pxmap-go{position:absolute;right:8px;bottom:8px;font:12px/1 "Tiny5",Onest,sans-serif;color:#1c0e08;background:#ffd36b;padding:7px 9px 8px;border:0;border-radius:0;box-shadow:0 0 0 2px #1c0e08}
-.pxmap-go[hidden]{display:none}
+.pxmap-in{transform-origin:0 0}
+.pxmap-in.anim{transition:transform .35s ease-out}
+.pxmap-bt{position:absolute;right:8px;bottom:8px;display:flex;gap:8px}
+.pxmap-bt button{font:12px/1 "Tiny5",Onest,sans-serif;color:#1c0e08;background:#ffd36b;padding:7px 9px 8px;border:0;border-radius:0;box-shadow:0 0 0 2px #1c0e08}
+.pxmap-bt button.alt{background:#fff8d9}
+.pxmap-bt button[hidden]{display:none}
+.pxmap.ov{cursor:zoom-in}
+.pxmap.ov .lb{display:none}
+.pxmap.ov .lb.cur{display:block;scale:var(--inv);transform-origin:0 0}
 .arov{position:fixed;inset:0;z-index:35;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
 .arov-in{max-width:480px;margin:0 auto;padding:14px 16px calc(28px + env(safe-area-inset-bottom))}
 .arov-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
@@ -1509,36 +1516,52 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     setTimeout(function () { arMapInit(focus, cur, W * K, H * K); }, 0);
     return '<div class="pxmap" id="ar-map" role="group" aria-label="Карта слободы' + (cur ? '. Сцена: ' + esc(byId[cur].name) : '') + '"><div class="pxmap-in" id="ar-map-in" style="width:' + W * K + 'px;height:' + H * K + 'px">' +
       '<img src="' + AR_MAP_IMG + '" alt="" draggable="false">' + svg + lbl + '</div>' +
-      '<button class="pxmap-go" id="ar-map-go" hidden>' + (cur ? 'К сцене' : 'В центр') + '</button></div>';
+      '<div class="pxmap-bt"><button class="alt" id="ar-map-all">Общий вид</button><button id="ar-map-go" hidden>' + (cur ? 'К сцене' : 'В центр') + '</button></div></div>';
   }
+  // Два режима: крупный план (перетаскивание пальцем) и общий вид (вся карта в рамке, касание – приблизить туда)
   function arMapInit(focus, cur, MW, MH) {
-    var vp = $('ar-map'), inn = $('ar-map-in'), go = $('ar-map-go'); if (!vp || !inn) return;
-    var K = AR_MAP_K, vw = vp.clientWidth, vh = vp.clientHeight;
+    var vp = $('ar-map'), inn = $('ar-map-in'), go = $('ar-map-go'), all = $('ar-map-all'); if (!vp || !inn) return;
+    var K = AR_MAP_K, vw = vp.clientWidth, vh = vp.clientHeight, fit = Math.min(vw / MW, vh / MH);
     var home = { x: vw / 2 - focus.x * K, y: vh / 2 - focus.y * K };
-    var v = arMapV && arMapV.cur === cur ? arMapV : { cur: cur, x: home.x, y: home.y };
+    var v = arMapV && arMapV.cur === cur ? arMapV : { cur: cur, x: home.x, y: home.y, ov: false };
     arMapV = v;
+    vp.style.setProperty('--inv', String(1 / fit));
     var anim = 0;
+    function clampX(x) { return Math.min(0, Math.max(vw - MW, x)); }
+    function clampY(y) { return Math.min(0, Math.max(vh - MH, y)); }
     function apply() {
-      v.x = Math.min(0, Math.max(vw - MW, v.x)); v.y = Math.min(0, Math.max(vh - MH, v.y));
-      inn.style.transform = 'translate3d(' + Math.round(v.x) + 'px,' + Math.round(v.y) + 'px,0)';
-      var hx = Math.min(0, Math.max(vw - MW, home.x)), hy = Math.min(0, Math.max(vh - MH, home.y));
-      go.hidden = Math.abs(v.x - hx) + Math.abs(v.y - hy) < 40;
+      vp.classList.toggle('ov', v.ov);
+      if (v.ov) {
+        inn.style.transform = 'translate3d(' + Math.round((vw - MW * fit) / 2) + 'px,' + Math.round((vh - MH * fit) / 2) + 'px,0) scale(' + fit + ')';
+        go.hidden = false; all.hidden = true; return;
+      }
+      v.x = clampX(v.x); v.y = clampY(v.y);
+      inn.style.transform = 'translate3d(' + Math.round(v.x) + 'px,' + Math.round(v.y) + 'px,0) scale(1)';
+      all.hidden = false;
+      go.hidden = Math.abs(v.x - clampX(home.x)) + Math.abs(v.y - clampY(home.y)) < 40;
+    }
+    function smooth(fn) {
+      cancelAnimationFrame(anim);
+      inn.classList.add('anim'); fn(); apply();
+      setTimeout(function () { inn.classList.remove('anim'); }, 380);
     }
     apply();
-    // Telegram сворачивает приложение вертикальным свайпом – на время перетаскивания карты свайп выключаем
+    // Telegram сворачивает приложение вертикальным свайпом – на время касания карты свайп выключаем
     var tg = window.Telegram && Telegram.WebApp, swOff = false;
     var drag = null, last = null, vx = 0, vy = 0;
     vp.addEventListener('pointerdown', function (e) {
-      if (e.target === go) return;
+      if (e.target.closest('.pxmap-bt')) return;
       cancelAnimationFrame(anim);
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: v.x, oy: v.y }; last = { x: e.clientX, y: e.clientY, t: performance.now() }; vx = vy = 0;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: v.x, oy: v.y, moved: false }; last = { x: e.clientX, y: e.clientY, t: performance.now() }; vx = vy = 0;
       try { vp.setPointerCapture(e.pointerId); } catch (er) {}
-      vp.classList.add('drag');
+      if (!v.ov) vp.classList.add('drag');
       if (tg && tg.disableVerticalSwipes && tg.isVerticalSwipesEnabled) { tg.disableVerticalSwipes(); swOff = true; }
     });
     vp.addEventListener('pointermove', function (e) {
       if (!drag || e.pointerId !== drag.id) return;
       e.preventDefault();
+      if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 6) drag.moved = true;
+      if (v.ov) return;
       var t = performance.now(), dt = Math.max(1, t - last.t);
       vx = 0.8 * (e.clientX - last.x) / dt + 0.2 * vx; vy = 0.8 * (e.clientY - last.y) / dt + 0.2 * vy;
       last = { x: e.clientX, y: e.clientY, t: t };
@@ -1546,8 +1569,16 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     });
     function end(e) {
       if (!drag || e.pointerId !== drag.id) return;
-      drag = null; vp.classList.remove('drag');
+      var d = drag; drag = null; vp.classList.remove('drag');
       if (swOff) { tg.enableVerticalSwipes(); swOff = false; }
+      if (v.ov) {
+        if (d.moved || e.type === 'pointercancel') return;
+        // касание в общем виде – крупный план с этой точкой в центре
+        var r = vp.getBoundingClientRect(), ox = (vw - MW * fit) / 2, oy = (vh - MH * fit) / 2;
+        var mx = (e.clientX - r.left - ox) / fit, my = (e.clientY - r.top - oy) / fit;
+        smooth(function () { v.ov = false; v.x = vw / 2 - mx; v.y = vh / 2 - my; });
+        return;
+      }
       if (performance.now() - last.t > 80) return;
       var t0 = performance.now();
       (function step() {
@@ -1557,16 +1588,10 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       })();
     }
     vp.addEventListener('pointerup', end); vp.addEventListener('pointercancel', end);
-    go.onclick = function () {
-      cancelAnimationFrame(anim);
-      var sx = v.x, sy = v.y, t0 = performance.now();
-      (function step() {
-        var k = Math.min(1, (performance.now() - t0) / 300), e = 1 - Math.pow(1 - k, 3);
-        v.x = sx + (home.x - sx) * e; v.y = sy + (home.y - sy) * e; apply();
-        if (k < 1) anim = requestAnimationFrame(step);
-      })();
-    };
+    all.onclick = function () { smooth(function () { v.ov = true; }); };
+    go.onclick = function () { smooth(function () { v.ov = false; v.x = home.x; v.y = home.y; }); };
   }
+
 
   /* --- оверлей занятия --- */
   function arOpen(title) {
