@@ -204,7 +204,7 @@ html[data-theme="dark"]{--sys:#7FA8E6;--sys-soft:#16233A;--sys-ink:#CFE0FA;--gol
 .sys{border:1.5px solid var(--sys);background:var(--card);box-shadow:0 0 0 4px var(--sys-soft)}
 .sys-h{font-size:12px;font-weight:600;letter-spacing:.14em;color:var(--sys);text-transform:uppercase}
 .sys-title{font-size:19px;font-weight:600;margin:4px 0 10px}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
 .stat{background:var(--sunk);border-radius:12px;padding:8px 10px}
 .stat b{display:block;font-size:19px;font-weight:600}
 .stat span{font-size:12px;color:var(--ink2)}
@@ -274,6 +274,23 @@ html[data-theme="dark"]{--sys:#7FA8E6;--sys-soft:#16233A;--sys-ink:#CFE0FA;--gol
 .kw{display:flex;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
 .kw-ar{font-size:24px;min-width:96px;text-align:right}
 .kw-ru{flex:1}
+.rx-ref{background:rgba(162,91,200,.10);border-left:4px solid #A25BC8}
+.rx-ref-t{font-weight:600;margin-bottom:2px}
+.rx-ri-w{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-top:8px}
+.rx-ri{background:var(--card);border-radius:10px;padding:6px 8px;text-align:center}
+.rx-ri b{display:block;font-size:24px;font-weight:400;line-height:1.5}
+.rx-ri>span{display:block;font-size:12px;color:var(--ink2)}
+.rx-ri i{display:block;font-style:normal;font-size:12px}
+.rx-ref-go{margin-top:8px;padding:0;border:0;background:none;color:#A25BC8;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.rl-r{margin:16px 0 4px;font-size:13px;font-weight:600;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em}
+.rl-p{display:flex;align-items:baseline;gap:10px;width:100%;padding:12px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.rl-p span{flex:1}
+.idk{margin-top:8px}
+.dr-l{display:flex;align-items:center;gap:8px}
+.dr-l .ar-input{margin-top:8px;height:50px;font-size:24px}
+.dr-l .ar-input.ok{border-color:var(--ok);background:var(--ok-soft)}
+.dr-l .ar-input.bad{border-color:var(--bad);background:var(--bad-soft)}
+.dr-n{width:18px;font-size:13px;color:var(--ink3);text-align:right}
 .kw-q{width:100%;box-sizing:border-box;margin:8px 0 4px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--sunk);color:var(--ink);font:inherit}
 .rank{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;background:var(--sys);color:var(--card);font-weight:700}
 .lvl{display:flex;align-items:center;gap:10px}
@@ -1461,6 +1478,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     html += '<div class="lvl" style="margin-top:8px"><span class="rank">' + esc(AR.rank) + '</span><span><b>Уровень ' + L.level + '</b> <span class="label num">' + AR.xp + ' / ' + L.to + ' опыта</span></span></div>';
     html += '<div class="lvl" style="margin-top:8px"><div class="track"><div class="fill" style="transform:scaleX(' + (pct / 100) + ')"></div></div></div>';
     html += '<div class="stats"><button class="stat stat-btn" id="ar-known"><b class="num">' + AR.known + '</b><span>слов в памяти ›</span></button>' +
+      '<button class="stat stat-btn" id="ar-rules"><b class="num">' + arPassedParts().length + '</b><span>' + plural(arPassedParts().length, 'правило', 'правила', 'правил') + ' пройдено ›</span></button>' +
       '<div class="stat"><b class="num">' + (AR.mod >= 0 ? '+' : '') + AR.mod + '</b><span>к броску d20</span></div>' +
       '<div class="stat"><b class="num">' + AR.streak + '</b><span>' + plural(AR.streak, 'день', 'дня', 'дней') + ' подряд</span></div></div>';
     html += '</div>';
@@ -1496,6 +1514,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     box.innerHTML = html;
     if ($('ar-go')) $('ar-go').onclick = arStart;
     if ($('ar-known')) $('ar-known').onclick = arKnownList;
+    if ($('ar-rules')) $('ar-rules').onclick = arRulesList;
     if ($('ar-scene')) $('ar-scene').onclick = function () { arScene(ns.id); };
     if ($('ar-exam')) $('ar-exam').onclick = arExam;
     if ($('ar-rep')) $('ar-rep').onclick = function () { arRepOpen(st); };
@@ -1663,7 +1682,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   }
   function arClose() {
     $('ar-ov').hidden = true; document.body.style.overflow = '';
-    arSess = null;
+    arSess = null; arNoIdk = false;
     arFlush().catch(function (e) { toast(e.message, true); }).then(arRender);
   }
   function arProg(x) { $('ar-prog').style.transform = 'scaleX(' + Math.max(0, Math.min(1, x)) + ')'; }
@@ -1743,8 +1762,10 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       }
       if (i >= list.length) {
         if (onDone) return onDone();
-        arBody('<div class="empty" style="text-align:center;padding:40px 0">Сохраняю…</div>');
-        return arFlush().then(arStep).catch(function (e) { toast(e.message, true); arSystem('Нет связи', 'Ответы сохранятся при следующей отправке.', 'Повторить', function () { arFlush().then(arStep).catch(function (e2) { toast(e2.message, true); }); }); });
+        return arDrill(function () {
+          arBody('<div class="empty" style="text-align:center;padding:40px 0">Сохраняю…</div>');
+          arFlush().then(arStep).catch(function (e) { toast(e.message, true); arSystem('Нет связи', 'Ответы сохранятся при следующей отправке.', 'Повторить', function () { arFlush().then(arStep).catch(function (e2) { toast(e2.message, true); }); }); });
+        });
       }
       arProg(Math.min(i, total) / Math.max(1, total));
       var it = list[i++];
@@ -1782,14 +1803,21 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     arBody('<div class="label" style="text-align:center">' + (it.practice ? 'Ещё раз' : 'Напишите по-арабски, без огласовок') + '</div>' +
       '<div class="sys-title" style="text-align:center;margin-top:14px">' + esc(w.ru) + '</div>' + (w.hint ? '<div class="sub-c tip">' + esc(w.hint) + '</div>' : '') +
       '<input class="ar-input ar" id="ar-in" lang="ar" dir="rtl" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">' +
-      '<button class="btn-sys" id="ar-check">Проверить</button><div id="ar-fb"></div>');
+      '<button class="btn-sys" id="ar-check">Проверить</button>' + (it.kind === 'exam' ? '' : '<button class="ghost idk" id="ar-idk">Не помню</button>') + '<div id="ar-fb"></div>');
     var inp = $('ar-in'), done = false;
     setTimeout(function () { try { inp.focus(); } catch (e) {} }, 50);
+    if ($('ar-idk')) $('ar-idk').onclick = function () {
+      if (done) return;
+      done = true; inp.disabled = true; $('ar-check').hidden = true; $('ar-idk').hidden = true;
+      arForget({ ar: w.ar, bare: w.bare, ru: w.ru });
+      answer(false, '');
+      arFeedback(false, w, next, '', true);
+    };
     function check() {
       if (done) return;
       var v = arBare(inp.value);
       if (!v) { shake(inp); return; }
-      done = true; inp.disabled = true; $('ar-check').hidden = true;
+      done = true; inp.disabled = true; $('ar-check').hidden = true; if ($('ar-idk')) $('ar-idk').hidden = true;
       var ok = [w.bare].concat(w.alt || []).some(function (x) { return arBare(x) === v; });
       answer(ok, v);
       arFeedback(ok, w, next, v);
@@ -1797,9 +1825,9 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     $('ar-check').onclick = check;
     inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); check(); } });
   }
-  function arFeedback(ok, w, next, typed) {
-    $('ar-fb').innerHTML = '<div class="fb ' + (ok ? 'ok' : 'bad') + '">' + (ok ? 'Верно. ' : (typed ? 'Ошибка. Вы написали <span class="ar">' + esc(typed) + '</span>. ' : 'Ошибка. ')) +
-      '<span class="ar">' + esc(w.ar) + '</span> – ' + esc(w.ru) + (w.note ? '<div class="tip" style="margin-top:4px">' + arMark(w.note) + '</div>' : '') + '</div>' +
+  function arFeedback(ok, w, next, typed, idk) {
+    $('ar-fb').innerHTML = '<div class="fb ' + (ok ? 'ok' : 'bad') + '">' + (ok ? 'Верно. ' : idk ? 'Запомните написание. ' : (typed ? 'Ошибка. Вы написали <span class="ar">' + esc(typed) + '</span>. ' : 'Ошибка. ')) +
+      '<span class="ar">' + esc(w.ar) + '</span> – ' + esc(w.ru) + (w.note ? '<div class="tip" style="margin-top:4px">' + arMark(w.note) + '</div>' : '') + (idk ? '<div style="margin-top:4px">В конце его нужно будет написать 5 раз.</div>' : '') + '</div>' +
       '<button class="btn-sys" id="ar-next">Дальше</button>';
     $('ar-next').onclick = next;
     try { $('ar-next').scrollIntoView({ block: 'nearest' }); } catch (e) {}
@@ -1827,14 +1855,15 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       arCards(list, 'Урок ' + u.n + ' – закрепление', rule);
     }
     function rule() { arFlush().catch(function () {}); arRule(u, finish); }
-    function finish(right, total) {
+    function finish(right, total) { arDrill(function () { save(right, total); }); }
+    function save(right, total) {
       arBody('<div class="empty" style="text-align:center;padding:40px 0">Сохраняю…</div>');
       var p = u.part ? ARC.P[u.part] : null;
       arFlush().then(function () {
         return arCall('arUnit', { n: u.n, rule: p ? p.rule : 'review', part: u.part || 'review', right: right, total: total });
       }).then(function () {
         arSystem('Урок ' + u.n + ' пройден', 'Упражнения: ' + right + ' из ' + total + '.\n+' + (10 + right * 2) + ' опыта.', 'Дальше', arStep);
-      }).catch(function (e) { toast(e.message, true); arSystem('Не сохранилось', e.message, 'Повторить', function () { finish(right, total); }); });
+      }).catch(function (e) { toast(e.message, true); arSystem('Не сохранилось', e.message, 'Повторить', function () { save(right, total); }); });
     }
     if (!words.length) rule(); else intro();
   }
@@ -1846,11 +1875,13 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       exs = p.ex.slice();
       var pages = arExplain(p.explain), pg = 0;
       var drawRule = function () {
+        $('ar-ov-title').textContent = 'Урок ' + u.n + ' – правило';
         arBody('<div class="card rule">' + (pg === 0 ? head : '<div class="label">' + esc(p.title) + '</div>') + pages[pg] + '</div>' +
           (pages.length > 1 ? '<div class="px-pg">' + (pg + 1) + ' / ' + pages.length + '</div>' : '') +
           '<div class="rx-nav">' + (pg > 0 ? '<button class="ghost" id="ar-back">Назад</button>' : '') +
           '<button class="btn-sys" id="' + (pg < pages.length - 1 ? 'ar-fwd">Дальше' : 'ar-next">К упражнениям') + '</button></div>');
         arBindReads();
+        arBindRefs(drawRule);
         if ($('ar-back')) $('ar-back').onclick = function () { pg--; drawRule(); };
         if ($('ar-fwd')) $('ar-fwd').onclick = function () { pg++; drawRule(); };
         if ($('ar-next')) $('ar-next').onclick = function () { arExercises(exs, 'Упражнения', done, pool); };
@@ -1914,6 +1945,14 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     if (typeof b === 'string') return arParas(b);
     if (b.h) return '<h3 class="rx-h">' + arMark(b.h) + '</h3>';
     if (b.tip) return '<div class="rx-box rx-tip"><div class="rx-lbl">Запомнить</div>' + arParas(b.tip) + '</div>';
+    if (b.ref) {
+      var rp = ARC.P[b.ref], ru = arPartUnit(b.ref);
+      return '<div class="rx-box rx-ref"><div class="rx-lbl">Напоминание' + (ru ? ' · урок ' + ru : '') + '</div>' +
+        (rp ? '<div class="rx-ref-t">' + esc(ARC.R[rp.rule].title + ': ' + rp.title) + '</div>' : '') + (b.t ? arParas(b.t) : '') +
+        '<div class="rx-ri-w">' + (b.items || []).map(function (x) {
+          return '<div class="rx-ri"><b class="ar">' + esc(x.ar) + '</b>' + (x.how ? '<span>' + esc(x.how) + '</span>' : '') + (x.ru ? '<i>' + arMark(x.ru) + '</i>' : '') + '</div>';
+        }).join('') + '</div>' + (rp ? '<button class="rx-ref-go" data-ref="' + esc(b.ref) + '">Открыть это правило ›</button>' : '') + '</div>';
+    }
     if (b.err) return '<div class="rx-box rx-err"><div class="rx-lbl">Частая ошибка</div>' + arParas(b.err) + '</div>';
     if (b.anat) {
       var a = b.anat;
@@ -1958,13 +1997,20 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       try { $('ar-next').scrollIntoView({ block: 'nearest' }); } catch (x) {}
     }
     if (e.t === 'type') {
-      arBody(head + '<input class="ar-input ar" id="ar-in" lang="ar" dir="rtl" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button class="btn-sys" id="ar-check">Проверить</button><div id="ar-fb"></div>');
+      arBody(head + '<input class="ar-input ar" id="ar-in" lang="ar" dir="rtl" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button class="btn-sys" id="ar-check">Проверить</button>' + (arNoIdk ? '' : '<button class="ghost idk" id="ar-idk">Не помню</button>') + '<div id="ar-fb"></div>');
       var inp = $('ar-in'), done = false;
       setTimeout(function () { try { inp.focus(); } catch (x) {} }, 50);
+      if ($('ar-idk')) $('ar-idk').onclick = function () {
+        if (done) return;
+        done = true; inp.disabled = true; $('ar-check').hidden = true; $('ar-idk').hidden = true;
+        var a0 = [].concat(e.a)[0], m = /«([^»]+)»/.exec(e.q);
+        arForget({ ar: a0, bare: a0, ru: m ? m[1] : e.q });
+        answer(false); fb(false, ' Правильно: <span class="ar">' + esc(a0) + '</span><div style="margin-top:4px">В конце его нужно будет написать 5 раз.</div>');
+      };
       var check = function () {
         if (done) return;
         var v = arBare(inp.value); if (!v) { shake(inp); return; }
-        done = true; inp.disabled = true; $('ar-check').hidden = true;
+        done = true; inp.disabled = true; $('ar-check').hidden = true; if ($('ar-idk')) $('ar-idk').hidden = true;
         var ok = [].concat(e.a).some(function (x) { return arLoose(x) === arLoose(v); });
         answer(ok); fb(ok, ok ? '' : ' Правильно: <span class="ar">' + esc([].concat(e.a)[0]) + '</span>');
       };
@@ -2483,6 +2529,114 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   }
 
   /* --- экзамен на ранг --- */
+  /* --- «Не помню»: слово уходит в пропись, в конце урока или повторений его пишут 5 раз --- */
+  var arForgot = [], arNoIdk = false, AR_DRILL = 5;
+  function arForget(x) {
+    var b = arLoose(x.bare);
+    if (!b || arForgot.some(function (y) { return arLoose(y.bare) === b; })) return;
+    arForgot.push(x);
+  }
+  function arDrill(then) {
+    if (!arForgot.length) return then();
+    var list = arForgot.splice(0), i = 0;
+    $('ar-ov-title').textContent = 'Пропись';
+    function one() {
+      if (i >= list.length) return then();
+      arProg(i / list.length);
+      var x = list[i++], lines = '';
+      for (var k = 0; k < AR_DRILL; k++) lines += '<div class="dr-l"><span class="dr-n num">' + (k + 1) + '</span><input class="ar-input ar" data-k="' + k + '" lang="ar" dir="rtl" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"></div>';
+      arBody('<div class="label" style="text-align:center">Пропись' + (list.length > 1 ? ' · ' + i + ' из ' + list.length : '') + '</div>' +
+        '<div class="big-ar ar">' + esc(x.ar) + '</div>' + (arBare(x.ar) !== x.ar ? '<div class="sub-c mid-ar ar">' + esc(arBare(x.bare)) + '</div>' : '') +
+        '<div class="sys-title" style="text-align:center">' + arMark(x.ru) + '</div>' +
+        '<div class="tip" style="text-align:center">Напишите ' + AR_DRILL + ' раз, без огласовок.</div>' + lines +
+        '<button class="btn-sys" id="ar-check">Проверить</button><div id="ar-fb"></div>');
+      var ins = Array.prototype.slice.call(document.querySelectorAll('#ar-body .dr-l input'));
+      setTimeout(function () { try { ins[0].focus(); } catch (e) {} }, 50);
+      ins.forEach(function (inp, k) {
+        inp.addEventListener('keydown', function (ev) {
+          if (ev.key !== 'Enter') return; ev.preventDefault();
+          var nx = ins.filter(function (y, j) { return j > k && !y.disabled; })[0];
+          if (nx) nx.focus(); else check();
+        });
+      });
+      function check() {
+        var bad = 0, want = arLoose(x.bare);
+        ins.forEach(function (inp) {
+          if (inp.disabled) return;
+          var ok = arLoose(inp.value) === want;
+          inp.classList.toggle('ok', ok); inp.classList.toggle('bad', !ok);
+          if (ok) inp.disabled = true; else bad++;
+        });
+        haptic(bad ? 'error' : 'success');
+        if (bad) {
+          $('ar-fb').innerHTML = '<div class="fb bad">' + (bad === 1 ? 'Исправьте строку, отмеченную' : 'Исправьте строки, отмеченные') + ' красным.</div>';
+          var f = ins.filter(function (y) { return !y.disabled; })[0]; if (f) try { f.focus(); } catch (e) {}
+          return;
+        }
+        $('ar-check').hidden = true;
+        $('ar-fb').innerHTML = '<div class="fb ok">Готово.</div><button class="btn-sys" id="ar-next">Дальше</button>';
+        $('ar-next').onclick = one;
+      }
+      $('ar-check').onclick = check;
+    }
+    one();
+  }
+
+  /* --- пройденные правила: список и чтение --- */
+  function arPartUnit(pid) { var n = 0; ARC.units.some(function (u) { if (u.part === pid) { n = u.n; return true; } }); return n; }
+  function arPassedParts() {
+    var got = {};
+    (AR.units || []).forEach(function (u) { if (u[3] && ARC.P[u[3]]) got[u[3]] = true; });
+    return ARC.units.filter(function (u) { return u.part && got[u.part]; }).map(function (u) { return u.part; })
+      .filter(function (p, i, a) { return a.indexOf(p) === i; });
+  }
+  function arBindRefs(back) {
+    Array.prototype.forEach.call(document.querySelectorAll('#ar-body [data-ref]'), function (bt) {
+      bt.onclick = function () { var t = $('ar-ov-title').textContent; arRuleRead(bt.getAttribute('data-ref'), function () { $('ar-ov-title').textContent = t; back(); }); };
+    });
+  }
+  function arRulesList() {
+    var ids = arPassedParts();
+    arOpen('Пройденные правила');
+    arProg(1);
+    var html = '<div class="label">' + ids.length + ' ' + plural(ids.length, 'правило', 'правила', 'правил') + '</div>', last = '';
+    ids.forEach(function (pid) {
+      var p = ARC.P[pid], r = ARC.R[p.rule];
+      if (r.id !== last) { html += '<div class="rl-r">' + esc(r.title) + '</div>'; last = r.id; }
+      html += '<button class="rl-p" data-p="' + esc(pid) + '"><span>' + esc(p.title) + '</span><span class="label num" style="flex:0">ур.&nbsp;' + arPartUnit(pid) + '</span></button>';
+    });
+    if (!ids.length) html += '<div class="empty">Пока нет пройденных правил. Правило появится здесь после урока.</div>';
+    arBody(html + '<button class="btn-sys" id="rl-close">Закрыть</button>');
+    Array.prototype.forEach.call(document.querySelectorAll('#ar-body [data-p]'), function (bt) {
+      bt.onclick = function () { arRuleRead(bt.getAttribute('data-p'), arRulesList); };
+    });
+    $('rl-close').onclick = arClose;
+  }
+  function arRuleRead(pid, back) {
+    var p = ARC.P[pid], r = ARC.R[p.rule], pages = arExplain(p.explain), pg = 0;
+    function draw() {
+      $('ar-ov-title').textContent = 'Правило · урок ' + arPartUnit(pid);
+      arProg((pg + 1) / pages.length);
+      arBody('<div class="card rule">' + (pg === 0 ? '<div class="label">' + esc(r.title) + '</div><h2 class="sys-title">' + esc(p.title) + '</h2>' : '<div class="label">' + esc(p.title) + '</div>') + pages[pg] + '</div>' +
+        (pages.length > 1 ? '<div class="px-pg">' + (pg + 1) + ' / ' + pages.length + '</div>' : '') +
+        '<div class="rx-nav">' + (pg > 0 ? '<button class="ghost" id="rr-prev">Назад</button>' : '') + (pg < pages.length - 1 ? '<button class="btn-sys" id="rr-next">Дальше</button>' : '<button class="btn-sys" id="rr-ex">Упражнения</button>') + '</div>' +
+        '<button class="ghost" id="rr-back">Вернуться</button>');
+      arBindReads();
+      arBindRefs(draw);
+      if ($('rr-prev')) $('rr-prev').onclick = function () { pg--; draw(); };
+      if ($('rr-next')) $('rr-next').onclick = function () { pg++; draw(); };
+      if ($('rr-ex')) $('rr-ex').onclick = function () {
+        arExercises(shuffle(p.ex).slice(0, 8), 'Повторение правила', function (right, total) {
+          arDrill(function () {
+            arSystem('Повторение: ' + p.title, 'Верно: ' + right + ' из ' + total + '.\nНа уровень и задание дня это не влияет.', 'Вернуться к правилу', function () { pg = 0; draw(); });
+          });
+        });
+      };
+      $('rr-back').onclick = back;
+    }
+    draw();
+  }
+
   // Выученные слова: обе карточки слова на ступени 2 и выше (как AR_KNOWN_STEP на сервере)
   function arKnownIds() {
     var by = {};
@@ -2524,6 +2678,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     exs = shuffle(exs).slice(0, 30 - items.length);
     if (items.length + exs.length < 20) { toast('Для экзамена пока мало пройденного', true); return; }
     arOpen('Экзамен на ранг');
+    arNoIdk = true;
     var right = 0, total = items.length + exs.length;
     arCards(items.map(function (x) { return { k: x.word, kind: 'exam' }; }), 'Экзамен: слова', function () {
       arExercises(exs, 'Экзамен: правила', function (r2) {

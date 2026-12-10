@@ -102,13 +102,19 @@ def main(path):
         lo, hi = (12, 15) if rich else (5, 6)
         if not lo <= len(ex) <= hi: err.append('%s: упражнений %d (нужно %d–%d)' % (rid, len(ex), lo, hi))
         if rich:
-            BLK = {'h', 'tip', 'err', 'anat', 'flow', 'cmp', 'groups', 'ex', 'grid', 'pos', 'page'}
+            BLK = {'h', 'tip', 'err', 'anat', 'flow', 'cmp', 'groups', 'ex', 'grid', 'pos', 'page', 'ref'}
             n_chars = 0
             for b in p['explain']:
                 if isinstance(b, str): n_chars += len(b); continue
                 k = set(b) & BLK
                 if len(k) != 1: err.append('%s: неизвестный блок %s' % (rid, list(b)))
                 n_chars += len(json.dumps(b, ensure_ascii=False)) // 2
+                if 'ref' in b:
+                    # напоминание о прошлом правиле: часть должна существовать и идти раньше, у каждого примера – арабский
+                    un = {u.get('part'): u['n'] for u in c['units'] if u.get('part')}
+                    if b['ref'] not in P: err.append('%s: напоминание о несуществующем %s' % (rid, b['ref']))
+                    elif un.get(b['ref'], 999) >= un.get(rid, 0): err.append('%s: напоминание о правиле, которое ещё не пройдено (%s)' % (rid, b['ref']))
+                    if not b.get('items') or any(not x.get('ar') for x in b['items']): err.append('%s: в напоминании нет арабских примеров' % rid)
                 if 'pos' in b:
                     for x in b['pos']:
                         if x['w'] not in ('over', 'under', 'in', 'on', 'at', 'between', 'from', 'to', 'with'): err.append('%s: позиция %s' % (rid, x['w']))
