@@ -378,7 +378,9 @@ html[data-theme="dark"]{--sys:#7FA8E6;--sys-soft:#16233A;--sys-ink:#CFE0FA;--gol
 .pxmap.ov{cursor:zoom-in}
 .pxmap.ov .lb{display:none}
 .pxmap.ov .lb.cur{display:block;scale:var(--inv);transform-origin:0 0}
-.arov{position:fixed;inset:0;z-index:35;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
+.arov{position:fixed;inset:0;z-index:35;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
+/* Под открытым окном страница не рисуется: на iOS слои карты и страницы под окном вызывали чёрные пятна при листании */
+body.ar-on main{visibility:hidden}
 .arov-in{max-width:480px;margin:0 auto;padding:14px 16px calc(28px + env(safe-area-inset-bottom))}
 .arov-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
 .arov-top .x{width:36px;height:36px;border-radius:50%;background:var(--sunk);font-size:20px;line-height:36px;text-align:center}
@@ -1579,7 +1581,8 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       var pid = u.scene && arPlayedUnit(u, st), s = pid && ARC.scenes[pid];
       if (s && s.place && byId[s.place]) { seen[s.place] = true; if (route[route.length - 1] !== s.place) route.push(s.place); }
     });
-    var cur = ns ? ARC.scenes[ns.id].place : '';
+    // Маркер – на месте следующей сцены, только когда её урок уже пройден; до этого – на месте последней сыгранной сцены
+    var cur = ns && ns.done ? ARC.scenes[ns.id].place : route[route.length - 1] || '';
     if (!byId[cur]) cur = '';
     var focus = byId[cur] || byId[route[route.length - 1]] || { x: W / 2, y: H / 2 };
     var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">', lbl = '';
@@ -1676,17 +1679,25 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
 
   /* --- оверлей занятия --- */
   function arOpen(title) {
-    var ov = $('ar-ov'); ov.hidden = false; document.body.style.overflow = 'hidden';
+    var ov = $('ar-ov'); ov.hidden = false; document.body.style.overflow = 'hidden'; document.body.classList.add('ar-on');
     $('ar-ov-title').textContent = title || '';
     ov.scrollTop = 0;
   }
   function arClose() {
-    $('ar-ov').hidden = true; document.body.style.overflow = '';
+    $('ar-ov').hidden = true; document.body.style.overflow = ''; document.body.classList.remove('ar-on');
     arSess = null; arNoIdk = false;
     arFlush().catch(function (e) { toast(e.message, true); }).then(arRender);
   }
   function arProg(x) { $('ar-prog').style.transform = 'scaleX(' + Math.max(0, Math.min(1, x)) + ')'; }
-  function arBody(html) { $('ar-body').innerHTML = html; $('ar-ov').scrollTop = 0; }
+  // Смена страницы окна. На iOS прокрутка, ещё идущая по инерции, вместе с заменой содержимого оставляла
+  // верх окна недорисованным (чёрным): инерцию гасим, отключая прокрутку на кадр, и сбрасываем позицию до замены
+  function arBody(html) {
+    var ov = $('ar-ov');
+    ov.style.overflowY = 'hidden'; ov.scrollTop = 0;
+    $('ar-body').innerHTML = html;
+    ov.scrollTop = 0;
+    requestAnimationFrame(function () { requestAnimationFrame(function () { ov.style.overflowY = ''; ov.scrollTop = 0; }); });
+  }
 
   function arIntroduced() { return Object.keys(AR.cards || {}); }
   function arStart() {
@@ -1806,12 +1817,14 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       '<button class="btn-sys" id="ar-check">Проверить</button>' + (it.kind === 'exam' ? '' : '<button class="ghost idk" id="ar-idk">Не помню</button>') + '<div id="ar-fb"></div>');
     var inp = $('ar-in'), done = false;
     setTimeout(function () { try { inp.focus(); } catch (e) {} }, 50);
+    // Проверка новых слов урока: при ошибке или «Не помню» слово пишут 5 раз сразу здесь
+    var here = it.kind === 'new';
     if ($('ar-idk')) $('ar-idk').onclick = function () {
       if (done) return;
       done = true; inp.disabled = true; $('ar-check').hidden = true; $('ar-idk').hidden = true;
-      arForget({ ar: w.ar, bare: w.bare, ru: w.ru });
+      if (!here) arForget({ ar: w.ar, bare: w.bare, ru: w.ru });
       answer(false, '');
-      arFeedback(false, w, next, '', true);
+      arFeedback(false, w, next, '', here ? 'here' : true);
     };
     function check() {
       if (done) return;
@@ -1820,15 +1833,23 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       done = true; inp.disabled = true; $('ar-check').hidden = true; if ($('ar-idk')) $('ar-idk').hidden = true;
       var ok = [w.bare].concat(w.alt || []).some(function (x) { return arBare(x) === v; });
       answer(ok, v);
-      arFeedback(ok, w, next, v);
+      arFeedback(ok, w, next, v, !ok && here ? 'here' : false);
     }
     $('ar-check').onclick = check;
     inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); check(); } });
   }
   function arFeedback(ok, w, next, typed, idk) {
-    $('ar-fb').innerHTML = '<div class="fb ' + (ok ? 'ok' : 'bad') + '">' + (ok ? 'Верно. ' : idk ? 'Запомните написание. ' : (typed ? 'Ошибка. Вы написали <span class="ar">' + esc(typed) + '</span>. ' : 'Ошибка. ')) +
-      '<span class="ar">' + esc(w.ar) + '</span> – ' + esc(w.ru) + (w.note ? '<div class="tip" style="margin-top:4px">' + arMark(w.note) + '</div>' : '') + (idk ? '<div style="margin-top:4px">В конце его нужно будет написать 5 раз.</div>' : '') + '</div>' +
-      '<button class="btn-sys" id="ar-next">Дальше</button>';
+    $('ar-fb').innerHTML = '<div class="fb ' + (ok ? 'ok' : 'bad') + '">' + (ok ? 'Верно. ' : idk && !typed ? 'Запомните написание. ' : (typed ? 'Ошибка. Вы написали <span class="ar">' + esc(typed) + '</span>. ' : 'Ошибка. ')) +
+      '<span class="ar">' + esc(w.ar) + '</span> – ' + esc(w.ru) + (w.note ? '<div class="tip" style="margin-top:4px">' + arMark(w.note) + '</div>' : '') +
+      (idk === 'here' ? '<div style="margin-top:4px">Напишите <span class="ar">' + esc(w.bare) + '</span> ' + AR_DRILL + ' раз, без огласовок.</div>' : idk ? '<div style="margin-top:4px">В конце его нужно будет написать 5 раз.</div>' : '') + '</div>' +
+      (idk === 'here' ? '<div id="ar-dr"></div>' : '<button class="btn-sys" id="ar-next">Дальше</button>');
+    if (idk === 'here') {
+      arDrillLines(w.bare, $('ar-dr'), function (box) {
+        box.innerHTML = '<div class="fb ok">Готово.</div><button class="btn-sys" id="ar-next">Дальше</button>';
+        $('ar-next').onclick = next;
+      });
+      return;
+    }
     $('ar-next').onclick = next;
     try { $('ar-next').scrollIntoView({ block: 'nearest' }); } catch (e) {}
   }
@@ -2536,6 +2557,42 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     if (!b || arForgot.some(function (y) { return arLoose(y.bare) === b; })) return;
     arForgot.push(x);
   }
+  // Строки прописи: want – слово без огласовок, host – куда вставить; onOk(box) – когда все строки верны
+  function arDrillLines(want, host, onOk) {
+    var lines = '';
+    for (var k = 0; k < AR_DRILL; k++) lines += '<div class="dr-l"><span class="dr-n num">' + (k + 1) + '</span><input class="ar-input ar" lang="ar" dir="rtl" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"></div>';
+    host.innerHTML = lines + '<button class="btn-sys dr-check">Проверить</button><div class="dr-fb"></div>';
+    var ins = Array.prototype.slice.call(host.querySelectorAll('.dr-l input')), btn = host.querySelector('.dr-check'), fbx = host.querySelector('.dr-fb');
+    want = arLoose(want);
+    setTimeout(function () { try { ins[0].focus({ preventScroll: true }); } catch (e) {} }, 50);
+    ins.forEach(function (inp, k) {
+      inp.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'Enter') return; ev.preventDefault();
+        var nx = ins.filter(function (y, j) { return j > k && !y.disabled; })[0];
+        if (nx) nx.focus(); else check();
+      });
+    });
+    function check() {
+      if (btn.hidden) return;
+      var bad = 0;
+      ins.forEach(function (inp) {
+        if (inp.disabled) return;
+        var ok = arLoose(inp.value) === want;
+        inp.classList.toggle('ok', ok); inp.classList.toggle('bad', !ok);
+        if (ok) inp.disabled = true; else bad++;
+      });
+      haptic(bad ? 'error' : 'success');
+      if (bad) {
+        fbx.innerHTML = '<div class="fb bad">' + (bad === 1 ? 'Исправьте строку, отмеченную' : 'Исправьте строки, отмеченные') + ' красным.</div>';
+        var f = ins.filter(function (y) { return !y.disabled; })[0]; if (f) try { f.focus(); } catch (e) {}
+        return;
+      }
+      btn.hidden = true; fbx.innerHTML = '';
+      onOk(fbx);
+      var nb = fbx.querySelector('button'); if (nb) try { nb.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    }
+    btn.onclick = check;
+  }
   function arDrill(then) {
     if (!arForgot.length) return then();
     var list = arForgot.splice(0), i = 0;
@@ -2543,41 +2600,15 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     function one() {
       if (i >= list.length) return then();
       arProg(i / list.length);
-      var x = list[i++], lines = '';
-      for (var k = 0; k < AR_DRILL; k++) lines += '<div class="dr-l"><span class="dr-n num">' + (k + 1) + '</span><input class="ar-input ar" data-k="' + k + '" lang="ar" dir="rtl" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"></div>';
+      var x = list[i++];
       arBody('<div class="label" style="text-align:center">Пропись' + (list.length > 1 ? ' · ' + i + ' из ' + list.length : '') + '</div>' +
         '<div class="big-ar ar">' + esc(x.ar) + '</div>' + (arBare(x.ar) !== x.ar ? '<div class="sub-c mid-ar ar">' + esc(arBare(x.bare)) + '</div>' : '') +
         '<div class="sys-title" style="text-align:center">' + arMark(x.ru) + '</div>' +
-        '<div class="tip" style="text-align:center">Напишите ' + AR_DRILL + ' раз, без огласовок.</div>' + lines +
-        '<button class="btn-sys" id="ar-check">Проверить</button><div id="ar-fb"></div>');
-      var ins = Array.prototype.slice.call(document.querySelectorAll('#ar-body .dr-l input'));
-      setTimeout(function () { try { ins[0].focus(); } catch (e) {} }, 50);
-      ins.forEach(function (inp, k) {
-        inp.addEventListener('keydown', function (ev) {
-          if (ev.key !== 'Enter') return; ev.preventDefault();
-          var nx = ins.filter(function (y, j) { return j > k && !y.disabled; })[0];
-          if (nx) nx.focus(); else check();
-        });
-      });
-      function check() {
-        var bad = 0, want = arLoose(x.bare);
-        ins.forEach(function (inp) {
-          if (inp.disabled) return;
-          var ok = arLoose(inp.value) === want;
-          inp.classList.toggle('ok', ok); inp.classList.toggle('bad', !ok);
-          if (ok) inp.disabled = true; else bad++;
-        });
-        haptic(bad ? 'error' : 'success');
-        if (bad) {
-          $('ar-fb').innerHTML = '<div class="fb bad">' + (bad === 1 ? 'Исправьте строку, отмеченную' : 'Исправьте строки, отмеченные') + ' красным.</div>';
-          var f = ins.filter(function (y) { return !y.disabled; })[0]; if (f) try { f.focus(); } catch (e) {}
-          return;
-        }
-        $('ar-check').hidden = true;
-        $('ar-fb').innerHTML = '<div class="fb ok">Готово.</div><button class="btn-sys" id="ar-next">Дальше</button>';
+        '<div class="tip" style="text-align:center">Напишите ' + AR_DRILL + ' раз, без огласовок.</div><div id="ar-dr"></div>');
+      arDrillLines(x.bare, $('ar-dr'), function (box) {
+        box.insertAdjacentHTML('beforeend', '<div class="fb ok">Готово.</div><button class="btn-sys" id="ar-next">Дальше</button>');
         $('ar-next').onclick = one;
-      }
-      $('ar-check').onclick = check;
+      });
     }
     one();
   }
