@@ -424,6 +424,7 @@ body.ar-on main{visibility:hidden}
 html[data-theme="dark"]{--px-bg:#1B2033;--px-line:#8FA6D6;--px-ink:#E6ECF8;--px-btn:#2A3352;--px-btn-lo:#141A2C;--px-acc:#E3B45A}
 .pxf{margin:3px;box-shadow:0 -3px 0 0 var(--px-line),0 3px 0 0 var(--px-line),-3px 0 0 0 var(--px-line),3px 0 0 0 var(--px-line)}
 .scene.px .px-pic{background:#141414;line-height:0}
+.scene.px .px-beat{margin:4px 0 14px}
 .scene.px .px-pic canvas{display:block;width:100%;height:auto;aspect-ratio:84/48;image-rendering:pixelated;image-rendering:crisp-edges}
 .scene.px .px-title{font-family:"Tiny5",Onest,sans-serif;font-size:20px;color:var(--px-acc);margin:16px 3px 0;letter-spacing:.02em}
 .scene.px .px-text{background:var(--px-bg);color:var(--px-ink);padding:14px 14px 4px;margin-top:12px}
@@ -1350,7 +1351,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       .then(function (r) { if (!r.ok) throw new Error('Не загрузился сезон (' + r.status + ')'); return r.json(); })
       .then(arIndex);
     pc.then(function (c) { ARC = c; return arCall('arState', {}); })
-      .then(function () { arRender(); })
+      .then(function () { arRender(); setTimeout(arArt, 1500); })
       .catch(function (e) { arErr = e.message; arRender(); })
       .finally(function () { arBusy = false; });
   }
@@ -2122,11 +2123,13 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     });
   }
   // Длинная сцена делится на страницы по ~1400 знаков, по границам абзацев
-  function arPages(items, st, ep, head) {
+  // pics – картинки по ходу сцены: номер абзаца → ключ картинки; картинка встаёт перед абзацем, если он показан
+  function arPages(items, st, ep, head, pics) {
     var pages = [], cur = head || '', len = head ? 200 : 0, LIM = 1400;
-    (items || []).forEach(function (b) {
+    (items || []).forEach(function (b, n) {
       var h = arSceneText([b], st, ep); if (!h) return;
       var l = h.replace(/<[^>]+>/g, '').length + (b && b.read ? 150 : 0);
+      if (pics && pics[n]) { h = arPicHtml(pics[n]) + h; l += 500; }
       if (cur && len + l > LIM) { pages.push(cur); cur = ''; len = 0; }
       cur += h; len += l;
     });
@@ -2384,6 +2387,31 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
           case 'tex': // ['tex', вид, x, y, w, h, цвет, светлый, тёмный, шов, seed] – фактура со светом сверху-слева
             texture(o);
             break;
+          case 'use': // ['use', картинка] – взять готовый фон или слой из другой картинки
+            if (art.pics[a] && a !== pic) run(art.pics[a]);
+            break;
+          case 'run': // ['run', спрайт, x0, x1, y, скорость, сдвиг] – бежит от x0 к x1 и появляется снова; кадры спрайт_r1/спрайт_r2
+            span = c - b; var dir = span < 0 ? -1 : 1, ad = Math.abs(span);
+            x = b + dir * ((t * e + (f || 0)) % ad);
+            st = Math.floor(t * 10) % 2;
+            var rs = art.spr[a + (st ? '_r2' : '_r1')] ? a + (st ? '_r2' : '_r1') : a;
+            spr(rs, Math.round(x), d - (st ? 1 : 0), dir < 0);
+            for (j = 0; j < 3; j++) { var lx = Math.round(x) + (dir < 0 ? 20 + j : -3 - j * 2), ly = d + 14 + j * 5; if ((Math.floor(t * 10) + j) % 3) rect(dir < 0 ? lx : lx - 2, ly, 3, 1, g || 'C'); }
+            break;
+          case 'steam': // ['steam', x, y, высота, ширина] – белый пар клубами, поднимается и тает
+            for (i = 0; i < 6; i++) {
+              var q = (t * 0.25 + i / 6) % 1, qr = 1 + Math.round(q * 3), qx = Math.round(a + Math.sin(q * 5 + i * 2) * (d || 4) + (i % 3 - 1) * 3), qy = Math.round(b - q * c);
+              for (j = -qr; j <= qr; j++) for (var k2 = -qr; k2 <= qr; k2++) if (k2 * k2 + j * j <= qr * qr) mix(qx + k2, qy + j, 'é', 0.45 * (1 - q));
+            }
+            break;
+          case 'snow': // ['snow', n, x0, x1, y0, y1, цвет] – падающий снег
+            r = rnd(37);
+            for (i = 0; i < a; i++) {
+              var sx0 = b + r() * (c - b), sv = 4 + r() * 5, so = r() * (e - d);
+              y = d + ((t * sv + so) % (e - d));
+              put(sx0 + Math.sin(t * 1.5 + i) * 1.5, y, f || 'K');
+            }
+            break;
           case 'anim': // ['anim', период, [кадр], [кадр], ...] – кадры по очереди
             run(o[2 + Math.floor(t / a) % (o.length - 2)]);
             break;
@@ -2399,8 +2427,10 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   function arArt() {
     if (ARA) return Promise.resolve(ARA);
     if (!arArtP) {
-      arArtP = fetch(AR_ART_URL, { cache: 'no-cache' })
-        .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      var get = function () { return fetch(AR_ART_URL, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); }); };
+      // вторая попытка через секунду: в Telegram первый запрос иногда обрывается, и сцена шла без картинки
+      arArtP = get()
+        .catch(function () { return new Promise(function (ok) { setTimeout(ok, 1000); }).then(get); })
         .then(function (a) { ARA = a; return a; })
         .catch(function () { arArtP = null; return null; });
     }
@@ -2411,15 +2441,42 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     var k = (ARA.scenes && ARA.scenes[id]) || sc.place;
     return ARA.pics[k] ? k : '';
   }
+  // Вторая картинка сцены: в тексте (ARA.beats[id] = [[абзац, ключ]]) или в исходе выбора (ARA.beats['id:выбор:ok|fail'] = ключ)
+  function arBeats(id) {
+    var b = ARA && ARA.beats && ARA.beats[id], m = {};
+    if (Array.isArray(b)) b.forEach(function (x) { if (ARA.pics[x[1]]) m[x[0]] = x[1]; });
+    return m;
+  }
+  function arOutPic(id, c, ok) {
+    var b = ARA && ARA.beats; if (!b) return '';
+    var k = b[id + ':' + c.id + ':' + (c.check ? (ok ? 'ok' : 'fail') : 'then')] || b[id + ':' + c.id];
+    return k && ARA.pics[k] ? k : '';
+  }
+  function arPicHtml(key) {
+    return '<div class="px-pic pxf px-beat"><canvas data-pic="' + esc(key) + '" width="' + ARA.w + '" height="' + ARA.h + '" role="img" aria-label="Иллюстрация"></canvas></div>';
+  }
   // Анимация – 8 кадров в секунду, останавливается, когда холст убран со страницы или окно закрыто
-  function arDraw(cv, key) {
-    var ctx = cv.getContext('2d'), img = ctx.createImageData(ARA.w, ARA.h), t0 = 0, last = -1, my = ++arAnimId, still = arStill();
+  // Все картинки окна (canvas[data-pic]) в одном цикле; рисуются только те, что видны на экране
+  function arDraw() {
+    var box = $('ar-body'), my = ++arAnimId, still = arStill(), t0 = 0, last = -1, cache = [];
     function frame(now) {
-      if (my !== arAnimId || !document.body.contains(cv) || $('ar-ov').hidden) return;
+      if (my !== arAnimId || $('ar-ov').hidden) return;
       if (!t0) t0 = now;
-      var f = Math.floor((now - t0) / 125);
-      if (f !== last) { last = f; pxRender(ARA, ARA.pics[key], still ? 0 : f / 8, img.data); ctx.putImageData(img, 0, 0); }
-      if (!still) requestAnimationFrame(frame);
+      var f = Math.floor((now - t0) / 125), vh = window.innerHeight || 800;
+      if (f !== last) {
+        last = f;
+        Array.prototype.forEach.call(box.querySelectorAll('canvas[data-pic]'), function (cv) {
+          var key = cv.getAttribute('data-pic'); if (!ARA.pics[key]) return;
+          var r = cv.getBoundingClientRect(), seen = r.bottom > 0 && r.top < vh;
+          if (cv._f === f || (!seen && cv._f !== undefined)) return;
+          if (still && cv._f !== undefined) return;
+          cv._f = f;
+          var ctx = cv.getContext('2d'), img = cv._img || (cv._img = ctx.createImageData(ARA.w, ARA.h));
+          pxRender(ARA, ARA.pics[key], still ? 0 : f / 8, img.data); ctx.putImageData(img, 0, 0);
+        });
+      }
+      if (!box.querySelector('canvas[data-pic]')) return;
+      requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
   }
@@ -2431,7 +2488,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       for (var c = n.firstChild; c; c = c.nextSibling) {
         if (c.nodeType === 3) { if (c.nodeValue) { parts.push({ n: c, s: c.nodeValue }); c.nodeValue = ''; } }
         else if (c.nodeType === 1) {
-          if (c.classList.contains('ar') || c.classList.contains('read')) { parts.push({ el: c }); c.style.visibility = 'hidden'; }
+          if (c.classList.contains('ar') || c.classList.contains('read') || c.classList.contains('px-beat')) { parts.push({ el: c }); c.style.visibility = 'hidden'; }
           else walk(c);
         }
       }
@@ -2470,9 +2527,9 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     var sc = ARC.scenes[id], st = arStory();
     var pic = arPicKey(id);
     var cold0 = st.coldPending[sc.ep] && ARC.E[sc.ep].cold ? '<div class="fb bad" style="margin:0 0 12px">' + arMark(ARC.E[sc.ep].cold.text) + '</div>' : '';
-    var pages = arPages(sc.text, st, sc.ep, cold0), page = 0;
+    var pages = arPages(sc.text, st, sc.ep, cold0, ARA ? arBeats(id) : null), page = 0;
     var html = '<div class="scene px">' +
-      (pic ? '<div class="px-pic pxf"><canvas id="ar-cv" width="' + ARA.w + '" height="' + ARA.h + '" role="img" aria-label="Иллюстрация сцены"></canvas></div>' : '') +
+      (pic ? '<div class="px-pic pxf"><canvas id="ar-cv" data-pic="' + esc(pic) + '" width="' + ARA.w + '" height="' + ARA.h + '" role="img" aria-label="Иллюстрация сцены"></canvas></div>' : '') +
       (sc.title ? '<div class="px-title">' + esc(sc.title) + '</div>' : '') +
       '<div class="px-text pxf" id="ar-sc-text">' + pages[0] + '</div>' +
       (pages.length > 1 ? '<div class="px-pg" id="ar-pg">1 / ' + pages.length + '</div><button class="btn-sys" id="ar-more" style="display:none">Дальше</button>' : '');
@@ -2484,7 +2541,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     }).join('') + '</div><div id="ar-out"></div></div>';
     arBody(html);
     arBindReads();
-    if (pic) arDraw($('ar-cv'), pic);
+    if (ARA) arDraw();
     // Страница допечатана: если есть следующая – кнопка «Дальше», на последней – выбор
     function pageDone() {
       if (page < pages.length - 1) { if ($('ar-more')) $('ar-more').style.display = ''; return; }
@@ -2498,6 +2555,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       $('ar-sc-text').innerHTML = pages[page];
       $('ar-pg').textContent = (page + 1) + ' / ' + pages.length;
       arBindReads();
+      if (ARA) arDraw();
       if ($('ar-sc-text').scrollIntoView) $('ar-sc-text').scrollIntoView({ block: 'start', behavior: arStill() ? 'auto' : 'smooth' });
       arType($('ar-sc-text'), $('ar-body'), pageDone);
     };
@@ -2526,10 +2584,13 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     if (c.check) {
       html += '<div class="die"><b class="num" id="ar-die">?</b><span class="num">+ ' + r.mod + (bonus ? ' + ' + bonus : '') + ' = ' + (r.roll + r.mod + bonus) + ' против ' + r.dc + (bonus ? '<br><span class="rp-b">+' + bonus + ' за репутацию</span>' : '') + '<br><span class="' + (r.ok ? 'res-ok' : 'res-bad') + '">' + (r.ok ? (r.roll === 20 ? 'Чистая двадцатка!' : 'Успех') : 'Провал') + '</span></span></div>';
     }
+    var opic = arOutPic(id, c, r && r.ok);
+    if (opic) html += arPicHtml(opic).replace('px-beat"', 'px-beat" id="ar-out-pic"');
     html += '<div class="px-text pxf" id="ar-out-text">' + arSceneText(out ? out.text : [], st, sc.ep) + arSceneText(sc.after, st, sc.ep) + '</div>';
     html += '<button class="btn-sys" id="ar-done" style="visibility:hidden">Закрыть</button>';
     $('ar-out').innerHTML = html;
     arBindReads();
+    if (opic) arDraw();
     haptic(c.check ? (r.ok ? 'success' : 'warning') : 'tap');
     var txt = $('ar-out-text');
     if (!txt.textContent.trim()) txt.style.display = 'none';
@@ -2540,10 +2601,10 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     }
     if (c.check) {
       var die = $('ar-die'), k = 0, spans = die.parentNode.querySelector('span');
-      spans.style.visibility = 'hidden'; txt.style.visibility = 'hidden';
+      spans.style.visibility = 'hidden'; txt.style.visibility = 'hidden'; if ($('ar-out-pic')) $('ar-out-pic').style.visibility = 'hidden';
       var t = setInterval(function () {
         die.textContent = 1 + Math.floor(Math.random() * 20);
-        if (++k > 9) { clearInterval(t); die.textContent = r.roll; spans.style.visibility = ''; txt.style.visibility = ''; typeOut(); }
+        if (++k > 9) { clearInterval(t); die.textContent = r.roll; spans.style.visibility = ''; txt.style.visibility = ''; if ($('ar-out-pic')) $('ar-out-pic').style.visibility = ''; typeOut(); }
       }, 60);
     } else typeOut();
     $('ar-done').onclick = arClose;
