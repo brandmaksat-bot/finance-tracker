@@ -271,9 +271,15 @@ html[data-theme="dark"]{--sys:#7FA8E6;--sys-soft:#16233A;--sys-ink:#CFE0FA;--gol
 .tile.right{border-color:#2E9E6A;background:rgba(46,158,106,.15);opacity:1}
 .tile.wrong{border-color:#DC5046;background:rgba(220,80,70,.15);opacity:1}
 .stat-btn{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%}
-.kw{display:flex;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.kw{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
 .kw-ar{font-size:24px;min-width:96px;text-align:right}
 .kw-ru{flex:1}
+.kw-qn{display:block;margin-top:2px;font-size:12px;color:var(--ink3)}
+.kw-qn .ar{font-size:15px}
+.kw-r{display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap}
+.kw-n{font-weight:600;color:var(--sys)}
+.kw-n0{font-weight:400;color:var(--ink3)}
+.kw-src{margin:4px 0 2px}
 .rx-ref{background:rgba(162,91,200,.10);border-left:4px solid #A25BC8}
 .rx-ref-t{font-weight:600;margin-bottom:2px}
 .rx-ri-w{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-top:8px}
@@ -2677,24 +2683,42 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   }
   function arKnownList() {
     var ids = arKnownIds();
+    var byFreq = false;
     arOpen('Выученные слова');
     arProg(1);
+    function qTxt(w) {
+      if (typeof w.q !== 'number') return '<span class="kw-n kw-n0">–</span>';
+      return w.q ? '<span class="kw-n num">' + w.q + ' ' + plural(w.q, 'раз', 'раза', 'раз') + '</span>' : '<span class="kw-n kw-n0">нет</span>';
+    }
     function draw(q) {
       q = (q || '').trim().toLowerCase();
       var bq = q.replace(/[\u064B-\u065F\u0670]/g, '');
-      var rows = ids.filter(function (id) {
+      var list = ids.filter(function (id) {
         var w = ARC.W[id];
         return !q || w.ru.toLowerCase().indexOf(q) >= 0 || w.bare.indexOf(bq) >= 0;
-      }).map(function (id) {
+      });
+      if (byFreq) list = list.slice().sort(function (a, b) { return ((ARC.W[b].q || 0) - (ARC.W[a].q || 0)) || (ARC.W[a].unit - ARC.W[b].unit); });
+      var rows = list.map(function (id) {
         var w = ARC.W[id];
-        return '<div class="kw"><span class="kw-ar ar">' + esc(w.ar) + '</span><span class="kw-ru">' + esc(w.ru) + '</span><span class="kw-u label num">ур. ' + w.unit + '</span></div>';
+        return '<div class="kw"><span class="kw-ar ar">' + esc(w.ar) + '</span><span class="kw-ru">' + esc(w.ru) +
+          (w.qn ? '<span class="kw-qn">' + arMark(w.qn) + '</span>' : '') + '</span>' +
+          '<span class="kw-r">' + qTxt(w) + '<span class="kw-u label num">ур. ' + w.unit + '</span></span></div>';
       }).join('');
       $('kw-list').innerHTML = rows || '<div class="empty">' + (ids.length ? 'Ничего не найдено' : 'Пока нет слов, которые прошли два повторения подряд. Слово считается выученным, когда обе его карточки (с арабского и на арабский) дважды отвечены верно.') + '</div>';
     }
     arBody('<div class="label">' + ids.length + ' ' + plural(ids.length, 'слово', 'слова', 'слов') + '</div>' +
+      '<div class="label kw-src">Справа – сколько раз слово встречается в Коране: все его формы (с артиклем, предлогами, окончаниями; у глагола – все времена и лица). Подсчёт по Quranic Arabic Corpus.</div>' +
+      '<div class="seg wide" id="kw-sort"><button data-s="0" class="on">По урокам</button><button data-s="1">Чаще в Коране</button></div>' +
       '<input class="kw-q" id="kw-q" placeholder="Поиск по-русски или по-арабски" autocomplete="off">' +
       '<div id="kw-list"></div><button class="btn-sys" id="kw-close">Закрыть</button>');
     $('kw-q').oninput = function () { draw(this.value); };
+    Array.prototype.forEach.call($('kw-sort').querySelectorAll('button'), function (b) {
+      b.onclick = function () {
+        byFreq = b.getAttribute('data-s') === '1';
+        Array.prototype.forEach.call($('kw-sort').querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+        draw($('kw-q').value);
+      };
+    });
     $('kw-close').onclick = arClose;
     draw('');
   }
