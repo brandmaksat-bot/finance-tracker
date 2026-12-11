@@ -2426,6 +2426,9 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
               for (j = -qr; j <= qr; j++) for (var k2 = -qr; k2 <= qr; k2++) if (k2 * k2 + j * j <= qr * qr) mix(qx + k2, qy + j, 'é', 0.45 * (1 - q));
             }
             break;
+          case 'shade': // ['shade', цвет, сила] – затемнить или подкрасить всё нарисованное до этого (ночь, сумрак)
+            for (y = 0; y < H; y++) for (x = 0; x < W; x++) mix(x, y, a, b);
+            break;
           case 'snow': // ['snow', n, x0, x1, y0, y1, цвет] – падающий снег
             r = rnd(37);
             for (i = 0; i < a; i++) {
