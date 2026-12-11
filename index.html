@@ -387,17 +387,6 @@ body.ar-on main{visibility:hidden}
 .arov-top .x{flex:none;width:44px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:#C2412D;box-shadow:inset 0 -4px 0 #7E2416,0 0 0 2px #3B1209;cursor:pointer}
 .arov-top .x:active{box-shadow:inset 0 -1px 0 #7E2416,0 0 0 2px #3B1209;transform:translateY(2px)}
 .arov-top .x svg{width:21px;height:21px;fill:#FFF4E6;shape-rendering:crispEdges}
-/* Пометка определённости в задании: {слово+} – с ال, {слово-} – без ال */
-.df{white-space:nowrap}
-.df.y{border-bottom:2px solid var(--sys)}
-.df.n{border-bottom:2px dashed var(--ink2)}
-.df i{font-style:normal;font-size:12px;line-height:1;display:inline-block;padding:3px 5px 4px;margin-inline-start:4px;border-radius:4px;vertical-align:2px}
-.df.y i{background:var(--sys);color:#fff}
-.df.n i{border:1px solid var(--ink2);color:var(--ink2);padding:2px 4px 3px}
-.df i .ar{font-size:14px!important;line-height:1}
-.df-key{font-size:12px;color:var(--ink2);margin-top:6px}
-.df-key .df{border:0;margin-inline-end:4px}
-.df-key .df i{margin:0}
 .prog{flex:1;height:6px;border-radius:3px;background:var(--sunk);overflow:hidden}
 .prog b{display:block;width:100%;height:100%;background:var(--sys);transform-origin:left center;transform:scaleX(0);transition:transform .3s}
 .big-ar{font-size:44px;line-height:1.5;text-align:center;margin:18px 0 6px}
@@ -2037,19 +2026,8 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     return pages.filter(Boolean);
   }
 
-  // Определённость в тексте задания: {слово+} – определённое (с ال), {слово-} – неопределённое (без ال)
-  var DF_RX = /\{([^{}]+?)([+-])\}/g;
-  function arDfPlain(s) { return String(s || '').replace(DF_RX, '$1'); }
-  function arDf(h) {
-    var has = false;
-    h = h.replace(DF_RX, function (m, w, sg) {
-      has = true;
-      return '<span class="df ' + (sg === '+' ? 'y' : 'n') + '">' + w + '<i>' + (sg === '+' ? '<span class="ar">ال</span>' : 'без <span class="ar">ال</span>') + '</i></span>';
-    });
-    return has ? h + '<div class="df-key"><span class="df y"><i><span class="ar">ال</span></i></span>определённое, «тот самый» · <span class="df n"><i>без <span class="ar">ال</span></i></span>неопределённое, «какой-то»</div>' : h;
-  }
   function arExercise(e, i, n, answer, next, lbl) {
-    var head = '<div class="label">' + (lbl || 'Задание') + ' ' + i + ' из ' + n + '</div><div class="rule" style="margin-top:8px">' + arDf(arParas(e.q)) + '</div>';
+    var head = '<div class="label">' + (lbl || 'Задание') + ' ' + i + ' из ' + n + '</div><div class="rule" style="margin-top:8px">' + arParas(e.q) + '</div>';
     function fb(ok, extra) {
       $('ar-fb').innerHTML = '<div class="fb ' + (ok ? 'ok' : 'bad') + '">' + (ok ? 'Верно.' : 'Ошибка.') + (extra || '') + (e.why ? '<div style="margin-top:4px">' + arMark(e.why) + '</div>' : '') + '</div><button class="btn-sys" id="ar-next">Дальше</button>';
       $('ar-next').onclick = next;
@@ -2062,7 +2040,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       if ($('ar-idk')) $('ar-idk').onclick = function () {
         if (done) return;
         done = true; inp.disabled = true; $('ar-check').hidden = true; $('ar-idk').hidden = true;
-        var a0 = [].concat(e.a)[0], m = /«([^»]+)»/.exec(arDfPlain(e.q));
+        var a0 = [].concat(e.a)[0], m = /«([^»]+)»/.exec(e.q);
         arForget({ ar: a0, bare: a0, ru: m ? m[1] : e.q });
         answer(false); fb(false, ' Правильно: <span class="ar">' + esc(a0) + '</span><div style="margin-top:4px">В конце его нужно будет написать 5 раз.</div>');
       };
