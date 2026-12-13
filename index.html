@@ -1471,6 +1471,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     var unitLine = !AR.newAllowed ? 'после повторений' : (more ? 'урок ' + AR.nextUnit : 'сезон пройден');
     q.push({ t: 'Новые слова и правило', n: Math.min(AR.unitsToday, AR.need) + ' / ' + AR.need + (AR.unitsToday >= AR.need ? '' : ' · ' + unitLine), ok: AR.unitsToday >= AR.need || !more });
     if (u && AR.newAllowed && AR.unitsToday < AR.need) q.push({ t: arUnitTitle(u), n: u.words.length + ' сл.', sub: true, ok: false });
+    if (arRecapDay() && arPassedParts().length) q.push({ t: 'Повторение всех правил', n: arRecapDone() ? '1 / 1' : '0 / 1', ok: arRecapDone() || AR.taskDone });
     return q;
   }
   function arUnitTitle(u) {
@@ -1745,7 +1746,10 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     }
     if (AR.due.length) return arCards(AR.due.map(function (k) { return { k: k, kind: 'review' }; }), 'Повторения');
     var more = AR.nextUnit <= ARC.units.length;
-    if (AR.newAllowed && more && AR.unitsToday < AR.need && !AR.taskDone) return arUnit(ARC.units[AR.nextUnit - 1]);
+    if (AR.newAllowed && more && AR.unitsToday < AR.need && !AR.taskDone) {
+      if (arRecapDue() && !ARC.units[AR.nextUnit - 1].review) return arRecap(arStep);
+      return arUnit(ARC.units[AR.nextUnit - 1]);
+    }
     if (AR.taskDone) {
       return arSystem('Задание выполнено', 'Награда получена. Уровень ' + AR.lvl.level + ', опыт ' + AR.xp + '.' + (arNextScene(arStory()) ? '\nСцена открыта.' : ''), 'Закрыть', arClose, true);
     }
@@ -1934,6 +1938,14 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       ARC.R[p.rule].parts.some(function (pp) { pp.ex.forEach(function (e) { pool.push(e); }); return pp.id === p.id; });
       drawRule();
       return;
+    } else if (arRecapDue()) {
+      // в день повторения всех правил урок-повторение берёт задания из всех пройденных правил
+      var rc = arRecapSet();
+      exs = rc.exs;
+      var rpool = rc.pool;
+      arBody(arRecapIntro(rc.rules));
+      $('ar-next').onclick = function () { arRecapMark(); arExercises(exs, 'Упражнения', done, rpool); };
+      return;
     } else {
       var parts = [];
       (u.review || []).forEach(function (rid) { (ARC.R[rid] ? ARC.R[rid].parts : []).forEach(function (pp) { parts.push(pp); }); });
@@ -1945,6 +1957,48 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
         parts.map(function (pp) { return esc(ARC.R[pp.rule].title + ': ' + pp.title); }).join('<br>') + '</p></div><button class="btn-sys" id="ar-next">К упражнениям</button>');
     }
     $('ar-next').onclick = function () { arExercises(exs, 'Упражнения', done, rpool); };
+  }
+  /* --- повторение всех пройденных правил: два раза в неделю (вт и пт), перед первым уроком дня.
+     Отметка – в localStorage по дате, сервер про него не знает; результат на уровень не влияет. --- */
+  var AR_RECAP_DAYS = [1, 4], AR_RECAP_KEY = 'arRecapDay', AR_RECAP_MIN = 10;
+  function arRecapDay() { return !!(AR && AR.today) && AR_RECAP_DAYS.indexOf(dow(AR.today)) >= 0; }
+  function arRecapDone() { try { return localStorage.getItem(AR_RECAP_KEY) === AR.today; } catch (e) { return false; } }
+  function arRecapMark() { try { localStorage.setItem(AR_RECAP_KEY, AR.today); } catch (e) {} }
+  function arRecapDue() { return arRecapDay() && !arRecapDone() && !AR.unitsToday && arPassedParts().length > 0; }
+  // по одному заданию на каждое пройденное правило, затем добор до AR_RECAP_MIN из остальных
+  function arRecapSet() {
+    var by = {}, order = [], pool = [];
+    arPassedParts().forEach(function (pid) {
+      var pp = ARC.P[pid];
+      if (!by[pp.rule]) { by[pp.rule] = []; order.push(pp.rule); }
+      pp.ex.forEach(function (e) { by[pp.rule].push(e); pool.push(e); });
+    });
+    var exs = [], used = [];
+    order.forEach(function (rid) { var e = shuffle(by[rid])[0]; if (e) { exs.push(e); used.push(e); } });
+    shuffle(pool.filter(function (e) { return used.indexOf(e) < 0; })).some(function (e) {
+      if (exs.length >= AR_RECAP_MIN) return true;
+      exs.push(e); return false;
+    });
+    return { exs: shuffle(exs), pool: pool, rules: order };
+  }
+  function arRecapIntro(rules) {
+    return '<div class="card rule"><div class="label">Повторение – вторник и пятница</div><h2 class="sys-title">Все пройденные правила</h2><p>' +
+      rules.map(function (rid) { return esc(ARC.R[rid].title); }).join('<br>') + '</p><p class="label">Правил: ' + rules.length +
+      '. Из каждого – хотя бы одно задание. За ошибку – штрафные задания.</p></div><button class="btn-sys" id="ar-next">К упражнениям</button>';
+  }
+  function arRecap(then) {
+    var rc = arRecapSet();
+    $('ar-ov-title').textContent = 'Повторение правил';
+    arBody(arRecapIntro(rc.rules));
+    $('ar-next').onclick = function () {
+      arExercises(rc.exs, 'Повторение правил', function (right, total) {
+        arRecapMark();
+        arDrill(function () {
+          $('ar-ov-title').textContent = 'Повторение правил';
+          arSystem('Повторение пройдено', 'Верно: ' + right + ' из ' + total + '.\nДальше – урок ' + AR.nextUnit + '.', 'К уроку', then);
+        });
+      }, rc.pool);
+    };
   }
   // Штрафные задания: за каждую ошибку в основных – 2 дополнительных сразу после них.
   // Ошибки в штрафных новых штрафных не дают и в счёт урока не идут.
