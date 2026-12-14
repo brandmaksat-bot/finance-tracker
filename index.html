@@ -409,6 +409,23 @@ body.ar-on main{visibility:hidden}
 .fb.ok{background:var(--ok-soft);color:var(--ok)}
 .fb.bad{background:var(--bad-soft);color:var(--bad)}
 .fb .ar{font-size:24px}
+.rd-ar{font-size:27px;line-height:2.05;text-align:right;background:var(--sunk);border-radius:14px;padding:10px 14px;margin-top:10px}
+.rd-ar .rd-e{background:var(--bad-soft);color:var(--bad);border-radius:6px;padding:0 3px;box-shadow:inset 0 -2px 0 var(--bad)}
+.rd-ar sup{font-family:Onest,system-ui,sans-serif;font-size:11px;font-weight:700;margin-right:2px}
+.rd-names{font-size:13px;color:var(--ink2);margin-top:8px}.rd-names .ar{font-size:18px}
+.rd-ta{display:block;width:100%;box-sizing:border-box;min-height:150px;margin-top:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:16px;line-height:1.5;resize:vertical;outline:none}
+.rd-ta:focus{border-color:var(--sys)}
+.rd-meta{display:flex;justify-content:space-between;font-size:13px;color:var(--ink2);margin-top:10px}
+.rd-ru{font-size:16px;line-height:1.75;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.rd-ru .rd-e{color:var(--bad);background:var(--bad-soft);border-radius:5px;padding:0 3px;text-decoration:line-through;text-decoration-thickness:1.5px}
+.rd-ru sup,.rd-gap sup{font-size:10px;font-weight:700;margin-left:1px;display:inline-block}
+.rd-gap{display:inline-block;font-size:12px;line-height:18px;color:var(--bad);border:1px dashed var(--bad);border-radius:6px;padding:0 5px}
+.rd-ref mark{background:var(--ok-soft);color:var(--ok);border-radius:4px;padding:0 2px}
+.rd-list{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.rd-list li{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:12px;padding:6px 12px;font-size:14px}
+.rd-list b{flex:none;width:22px;height:22px;border-radius:6px;background:var(--bad);color:#fff;font-size:12px;display:grid;place-items:center}
+.rd-list .ar{font-size:22px;min-width:64px;text-align:center}
+.rd-note{font-size:13px;color:var(--ink2);margin-top:8px;text-align:center}
 .rule p{margin:0 0 10px}
 .rule .ar{font-size:22px}
 .scene p{margin:0 0 12px;font-size:16px;line-height:1.55}
@@ -1935,7 +1952,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       shuffle(words).forEach(function (w) { list.push({ k: w.id + ':p', kind: 'new' }); });
       arCards(list, 'Урок ' + u.n + ' – закрепление', rule);
     }
-    function rule() { arFlush().catch(function () {}); arRule(u, finish); }
+    function rule() { arFlush().catch(function () {}); arRule(u, function (right, total) { arRead(u, function () { finish(right, total); }); }); }
     function finish(right, total) { arDrill(function () { save(right, total); }); }
     function save(right, total) {
       arBody('<div class="empty" style="text-align:center;padding:40px 0">Сохраняю…</div>');
@@ -1990,6 +2007,194 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
         parts.map(function (pp) { return esc(ARC.R[pp.rule].title + ': ' + pp.title); }).join('<br>') + '</p></div><button class="btn-sys" id="ar-next">К упражнениям</button>');
     }
     $('ar-next').onclick = function () { arExercises(exs, 'Упражнения', done, rpool); };
+  }
+  /* --- проверка перевода в блоке «Чтение и перевод».
+     Регистр, ё/е и знаки препинания не важны. У каждого смыслового слова текста – список русских основ;
+     слово перевода подходит, если начинается с основы и окончание не длиннее допуска (у коротких основ допуск меньше).
+     Перевод делится на предложения по наибольшему числу совпавших слов (знаки препинания для этого не нужны),
+     внутри предложения порядок слов свободный; прилагательные ищутся рядом со своим словом.
+     Пропущенное слово – ошибка «не переведено», а если на его месте стоит неподходящее слово – «переведено неверно». --- */
+  var RD_STOP = ["и", "а", "но", "это", "эта", "этот", "эти", "ли", "же", "вот", "то", "да", "есть", "был", "была", "было", "были", "в", "во", "на", "с", "со", "у", "к", "ко", "о", "об", "по", "из", "от", "за", "для", "при", "его", "ее", "их", "свой", "своя", "свое", "свои", "своей", "своего", "своих", "свою", "своим", "своем", "мой", "моя", "мое", "мои", "моей", "моего", "мою", "твой", "твоя", "твое", "твою", "наш", "наша", "наше", "нашу", "ваш", "там", "тут", "уже", "еще", "так", "как", "тот", "та", "те", "том", "той", "тому"];
+  function rdWords(text) {
+    var out = [], re = /[A-Za-zА-Яа-яЁё]+(?:-[A-Za-zА-Яа-яЁё]+)*/g, m;
+    while ((m = re.exec(String(text || '')))) out.push({ w: m[0].toLowerCase().replace(/ё/g, 'е'), at: m.index, len: m[0].length });
+    return out;
+  }
+  function rdFits(w, ok) {
+    return ok.some(function (s) { var ex = s.length < 2 ? 0 : s.length < 5 ? s.length - 1 : 4; return w.indexOf(s) === 0 && w.length - s.length <= ex; });
+  }
+  function rdCheck(T, text) {
+    var tk = rdWords(text), N = tk.length, K = T.s.length, i, j, k;
+    // 1) делим перевод на K подряд идущих кусков (предложений) так, чтобы совпало больше всего слов;
+    //    внутри куска порядок слов не важен. Счёт куска ведётся жадно и наращивается по одному слову.
+    function seg(s, i) { // счёт куска [i, j) для всех j >= i
+      // неподходящее слово на месте пропущенного обязательного – полбалла: так ошибка остаётся в своём предложении
+      var taken = s.u.map(function () { return false; }), out = [0], sc = 0, need = 0, stray = 0;
+      s.u.forEach(function (u) { if (!u.o) need++; });
+      for (var j = i; j < N; j++) {
+        var hit = -1;
+        for (var q = 0; q < 2 && hit < 0; q++)
+          s.u.forEach(function (u, k) { if (hit < 0 && !taken[k] && (q ? u.o : !u.o) && rdFits(tk[j].w, u.ok)) hit = k; });
+        if (hit >= 0) { taken[hit] = true; if (s.u[hit].o) sc += 0.1; else { sc += 1; need--; } }
+        else if (RD_STOP.indexOf(tk[j].w) < 0) stray++;
+        out.push(sc + 0.5 * Math.min(stray, need));
+      }
+      return out;
+    }
+    var D = [], B = [];
+    for (k = 0; k <= K; k++) { D.push([]); B.push([]); }
+    for (j = 0; j <= N; j++) D[0][j] = j === 0 ? 0 : -1e9;
+    for (k = 1; k <= K; k++) {
+      for (j = 0; j <= N; j++) { D[k][j] = -1e9; B[k][j] = 0; }
+      for (i = 0; i <= N; i++) {
+        if (D[k - 1][i] < -1e8) continue;
+        var sc = seg(T.s[k - 1], i);
+        for (j = i; j <= N; j++) { var v = D[k - 1][i] + sc[j - i] - 0.001 * (j - i); if (v > D[k][j]) { D[k][j] = v; B[k][j] = i; } }
+      }
+    }
+    // последний кусок забирает хвост: лишние слова в конце тоже видны
+    var bounds = [], end = N;
+    for (k = K; k >= 1; k--) { var st = B[k][end]; bounds[k - 1] = [st, end]; end = st; }
+    if (bounds.length) bounds[0][0] = 0;
+    var errs = [], bad = [];
+    // 2) внутри куска: обязательные, потом зависимые рядом со своим словом, потом необязательные
+    T.s.forEach(function (s, si) {
+      var a = bounds[si][0], b = bounds[si][1] - 1, used = {}, got = [];
+      var rank = function (u) { return u.o ? 2 : u.n != null ? 1 : 0; };
+      var order = s.u.map(function (_, k) { return k; }).sort(function (x, y) { return rank(s.u[x]) - rank(s.u[y]) || x - y; });
+      order.forEach(function (k) {
+        var u = s.u[k], h = u.n != null ? got[u.n] : null, best = null, d = 1e9;
+        for (var j = a; j <= b; j++) if (!used[j] && rdFits(tk[j].w, u.ok)) {
+          var dd = h != null ? Math.abs(j - h) : 0;
+          if (u.n != null && h != null && dd > 3) continue;
+          if (dd < d) { d = dd; best = j; }
+        }
+        if (best != null) { got[k] = best; used[best] = true; }
+      });
+      var stray = [], taken = {};
+      for (j = a; j <= b; j++) if (!used[j] && RD_STOP.indexOf(tk[j].w) < 0) stray.push(j);
+      s.u.forEach(function (u, k) {
+        if (got[k] != null || u.o) return;
+        var exp = u.n != null && got[u.n] != null ? got[u.n] : null;
+        if (exp == null) {
+          var prev = a - 1, next = b + 1, x;
+          for (x = k - 1; x >= 0; x--) if (got[x] != null) { prev = got[x]; break; }
+          for (x = k + 1; x < s.u.length; x++) if (got[x] != null) { next = got[x]; break; }
+          exp = (prev + next) / 2;
+        }
+        var t = null, dd = 1e9;
+        stray.forEach(function (j) { if (!taken[j] && Math.abs(j - exp) < dd && (u.n == null || Math.abs(j - exp) <= 3)) { dd = Math.abs(j - exp); t = j; } });
+        var n = errs.length + 1;
+        if (t != null) { taken[t] = true; bad.push({ j: t, n: n }); errs.push({ n: n, s: si, k: k, kind: 'wrong', at: t }); }
+        else errs.push({ n: n, s: si, k: k, kind: 'miss', at: Math.max(a, Math.min(b + 1, Math.ceil(exp))) });
+      });
+    });
+    return { tk: tk, errs: errs, bad: bad };
+  }
+  /* --- блок «Чтение и перевод»: после упражнений урока. Текст без огласовок из пройденных слов, пересказ прошлой сцены.
+     Три проверки: после каждой ошибки отмечены в тексте и в переводе, перевод переписывается; после третьей
+     показываются верные варианты. Результат на опыт и штрафы не влияет. --- */
+  var RD_KIND = { wrong: 'переведено неверно', miss: 'не переведено' };
+  function rdArHtml(T, errs) {
+    return T.s.map(function (s, si) {
+      var toks = s.ar.split(' '), mark = {};
+      (errs || []).forEach(function (e) { if (e.s === si) { var t = s.u[e.k].t; (mark[t] = mark[t] || []).push(e.n); } });
+      return toks.map(function (w, t) {
+        if (!mark[t]) return esc(w);
+        var m = /^([«(]*)(.*?)([»).،؟!:؛]*)$/.exec(w);
+        return esc(m[1]) + '<span class="rd-e">' + esc(m[2]) + '<sup>' + mark[t].join(',') + '</sup></span>' + esc(m[3]);
+      }).join(' ');
+    }).join(' ');
+  }
+  function rdRuHtml(text, r) {
+    var ins = {}, h = '', c = 0;
+    r.errs.forEach(function (e) {
+      if (e.kind !== 'miss') return;
+      var pos = e.at < r.tk.length ? r.tk[e.at].at : text.length;
+      (ins[pos] = ins[pos] || []).push(e.n);
+    });
+    var spans = r.bad.map(function (b) { return { at: r.tk[b.j].at, len: r.tk[b.j].len, n: b.n }; }).sort(function (a, b) { return a.at - b.at; });
+    function gap(pos) { (ins[pos] || []).forEach(function (n) { h += '<span class="rd-gap">пропуск<sup>' + n + '</sup></span> '; }); delete ins[pos]; }
+    function upto(to) { for (var i = c; i < to; i++) { gap(i); h += esc(text[i]); } c = to; }
+    spans.forEach(function (s) { upto(s.at); gap(s.at); h += '<span class="rd-e">' + esc(text.substr(s.at, s.len)) + '<sup>' + s.n + '</sup></span>'; c = s.at + s.len; });
+    upto(text.length);
+    Object.keys(ins).forEach(function (p) { ins[p].forEach(function (n) { h += ' <span class="rd-gap">пропуск<sup>' + n + '</sup></span>'; }); });
+    return h;
+  }
+  function arRead(u, done) {
+    var T = u.read;
+    if (!T || !T.s || !T.s.length) return done();
+    var tries = 0, draft = '';
+    var names = (T.names || []).length ? '<div class="rd-names">Имена: ' + T.names.map(function (x) { return '<span><span class="ar">' + esc(x[0]) + '</span> – ' + esc(x[1]) + '</span>'; }).join(', ') + '</div>' : '';
+    function head() {
+      $('ar-ov-title').textContent = 'Урок ' + u.n + ' – чтение';
+      arProg(1);
+    }
+    function task() {
+      head();
+      arBody('<div class="card rule"><div class="label">Чтение и перевод</div><h2 class="sys-title">' + esc(T.t) + '</h2>' +
+        '<p>Прочитайте текст без огласовок и переведите его на русский.</p>' +
+        '<div class="rd-ar ar" dir="rtl">' + rdArHtml(T) + '</div>' + names +
+        '<div class="rd-meta"><span>' + T.w + ' ' + plural(T.w, 'слово', 'слова', 'слов') + ', ' + T.s.length + ' ' + plural(T.s.length, 'предложение', 'предложения', 'предложений') + '</span></div></div>' +
+        '<textarea class="rd-ta" id="rd-ta" placeholder="Ваш перевод" autocapitalize="sentences"></textarea>' +
+        '<button class="btn-sys" id="rd-check">Проверить перевод</button>');
+      bind();
+    }
+    function bind() {
+      var ta = $('rd-ta');
+      ta.value = draft;
+      ta.oninput = function () { draft = ta.value; };
+      $('rd-check').onclick = function () {
+        var v = ta.value.trim();
+        if (!v) { shake(ta); return; }
+        draft = ta.value; tries++;
+        var r = rdCheck(T, v);
+        if (!r.errs.length) return ok();
+        haptic('error');
+        if (tries >= 3) return reveal(v, r);
+        fail(v, r);
+      };
+    }
+    function errBlock(v, r, showRight) {
+      return '<div class="card rule" style="margin-top:10px"><div class="label">Текст – слова с ошибкой отмечены</div>' +
+        '<div class="rd-ar ar" dir="rtl">' + rdArHtml(T, r.errs) + '</div>' + names +
+        '<ul class="rd-list">' + r.errs.map(function (e) {
+          var s = T.s[e.s], w = s.ar.split(' ')[s.u[e.k].t].replace(/[«»().،؟!:؛]/g, '');
+          return '<li><b>' + e.n + '</b><span class="ar">' + esc(w) + '</span><span>' + RD_KIND[e.kind] + '</span></li>';
+        }).join('') + '</ul>' +
+        '<div class="label" style="margin-top:14px">Ваш перевод</div><div class="rd-ru">' + rdRuHtml(v, r) + '</div>' +
+        (showRight ? '<div class="label" style="margin-top:14px">Как можно перевести</div><div class="rd-ru rd-ref">' +
+          T.s.map(function (s, si) {
+            var hit = r.errs.some(function (e) { return e.s === si; });
+            return hit ? '<mark>' + esc(s.ru) + '</mark>' : esc(s.ru);
+          }).join(' ') + '</div>' : '') + '</div>';
+    }
+    function fail(v, r) {
+      head();
+      arBody('<div class="fb bad"><b>Ошибок в смысле: ' + r.errs.length + '.</b> Исправьте перевод и проверьте снова.</div>' + errBlock(v, r) +
+        '<div class="label" style="margin-top:4px">Перепишите перевод</div>' +
+        '<textarea class="rd-ta" id="rd-ta" style="min-height:130px" autocapitalize="sentences"></textarea>' +
+        '<button class="btn-sys" id="rd-check">Проверить снова</button>' +
+        '<div class="rd-note">Проверка ' + tries + ' из 3. После третьей покажу верные варианты для оставшихся ошибок.</div>');
+      bind();
+    }
+    function reveal(v, r) {
+      head();
+      arBody('<div class="fb bad"><b>Ошибок в смысле: ' + r.errs.length + '.</b> Предложения с ошибками отмечены в верном варианте.</div>' + errBlock(v, r, true) +
+        '<button class="btn-sys" id="ar-next">Дальше</button>');
+      $('ar-next').onclick = done;
+    }
+    function ok() {
+      haptic('success');
+      head();
+      arBody('<div class="fb ok"><b>Перевод верный.</b>' + (tries > 1 ? ' С попытки ' + tries + '.' : '') + '</div>' +
+        '<div class="card rule" style="margin-top:10px"><div class="label">' + esc(T.t) + '</div>' +
+        '<div class="rd-ar ar" dir="rtl">' + rdArHtml(T) + '</div>' +
+        '<div class="label" style="margin-top:14px">Как можно перевести</div><div class="rd-ru rd-ref">' + T.s.map(function (s) { return esc(s.ru); }).join(' ') + '</div></div>' +
+        '<button class="btn-sys" id="ar-next">Дальше</button>');
+      $('ar-next').onclick = done;
+    }
+    task();
   }
   /* --- повторение всех пройденных правил: два раза в неделю (вт и пт), перед первым уроком дня.
      Отметка – в localStorage по дате, сервер про него не знает; результат на уровень не влияет. --- */
