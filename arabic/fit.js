@@ -43,7 +43,7 @@
     lunge: [
       { name: 'Выпады назад', min: 8, max: 15, side: 1, pose: 'lunge', cues: ['Шаг назад, заднее колено почти касается пола.', 'Корпус прямой, переднее колено над стопой.', 'Норма – на каждую ногу.'] },
       { name: 'Болгарский присед', min: 8, max: 15, side: 1, pose: 'lunge', cues: ['Носок задней ноги на диване, передняя нога в большом шаге от него.', 'Опускаться вниз, пока бедро передней ноги не станет почти параллельно полу.', 'Норма – на каждую ногу.'] },
-      { name: 'Болгарский присед с гантелью', min: 6, max: 12, side: 1, pose: 'lunge', cues: ['Гантель 12 кг у груди двумя руками.', 'Корпус прямой, опускаться медленно.', 'Норма – на каждую ногу.'] }
+      { name: 'Болгарский присед с гантелью', min: 6, max: 12, side: 1, pose: 'lunge', cues: ['Гантель у груди двумя руками.', 'Корпус прямой, опускаться медленно.', 'Норма – на каждую ногу.'] }
     ],
     bridge: [
       { name: 'Ягодичный мост', min: 12, max: 20, pose: 'bridge', cues: ['Лёжа на спине, стопы на полу у ягодиц.', 'Поднять таз до прямой линии колени – плечи, сжать ягодицы.', 'Поясницу не прогибать, пауза 1 секунда наверху.'] },
@@ -386,7 +386,7 @@
     '.ftr .ex{font-family:Tiny5,Onest,sans-serif;font-size:22px;margin:14px 3px 2px}' +
     '.ftr .cue{font-size:13px;line-height:1.45;margin:6px 3px;padding-left:18px}.ftr .cue li{margin-bottom:3px}' +
     '.ftr .set{display:flex;justify-content:space-between;align-items:center;margin:14px 3px 0;font-family:Tiny5,Onest,sans-serif;font-size:16px}' +
-    '.ftr .set b{font-weight:400;font-size:30px;color:var(--px-acc)}.ftr .set b small{font-size:14px;color:var(--px-ink)}' +
+    '.ftr .set b{font-family:Onest,sans-serif;font-weight:600;font-size:30px;color:var(--px-acc)}.ftr .set b small{font-family:Tiny5,Onest,sans-serif;font-weight:400;font-size:14px;color:var(--px-ink)}' +
     '.ftr .note{font-size:12px;opacity:.7;margin:2px 3px 0}' +
     '.ftr .row3{display:flex;gap:6px;margin:8px 3px 0}' +
     '.ftr .row3 button{flex:1;text-align:center;padding:10px 0;border:0;border-radius:0;background:var(--px-btn);color:var(--px-ink);font-family:Tiny5,Onest,sans-serif;font-size:14px;box-shadow:inset 0 -3px 0 var(--px-btn-lo)}' +
@@ -430,8 +430,8 @@
   function ceilings() {
     var out = [];
     if (!ST.bar && atCeil('row')) out.push('Тяга упёрлась в потолок. Пора купить турник и отметить его в настройках.');
-    else if (atCeil('row')) out.push('Тяга упёрлась в потолок: для роста нужна гантель тяжелее 12 кг.');
-    if (atCeil('lunge')) out.push('Присед с гантелью 12 кг упёрся в потолок: нужна гантель тяжелее.');
+    else if (atCeil('row')) out.push('Тяга упёрлась в потолок: для роста нужна гантель тяжелее.');
+    if (atCeil('lunge')) out.push('Присед с гантелью упёрся в потолок: нужна гантель тяжелее.');
     return out;
   }
   function atCeil(id) { var e = ST.ex[id], st = EX[id]; return e.st === st.length - 1 && e.n >= st[e.st].max; }
@@ -523,15 +523,18 @@
         '<div class="note">ступень ' + (e.st + 1) + ' из ' + EX[id].length + '</div>' +
         (lastSet && !minimum ? '<div class="note" style="margin-top:14px">Как далось?</div><div class="row3" id="fit-feel">' +
           ['Легко', 'Норм', 'Тяжело'].map(function (x, q) { return '<button data-q="' + q + '" class="' + (q === f ? 'on' : '') + '">' + x + '</button>'; }).join('') + '</div>' : '') +
-        '<button class="fbtn" id="fit-done">Сделал</button>' +
-        '<div class="timer" id="fit-t">0:00</div><div class="tlab" id="fit-tl"></div>' +
-        '<div class="row3"><button class="go" id="fit-ts">Запустить</button><button id="fit-tp">Пауза</button><button id="fit-tr">Рестарт</button></div></div>';
+        (s.sec ? '<div class="timer" id="fit-t">0:00</div>' +
+        '<div class="row3"><button class="go" id="fit-ts">Запустить</button><button id="fit-tp">Пауза</button><button id="fit-tr">Рестарт</button></div>' : '') +
+        '<button class="fbtn" id="fit-done">Сделал</button></div>';
       D.body(h);
       animate(document.getElementById('fit-pose'), s.pose);
-      if (s.sec) timerSet(e.n, 'удержание'); else timerSet(id === 'pull' ? 60 : REST_SEC, 'отдых после подхода');
-      document.getElementById('fit-ts').onclick = timerStart;
-      document.getElementById('fit-tp').onclick = timerPause;
-      document.getElementById('fit-tr').onclick = timerRestart;
+      clearInterval(tm.id);
+      if (s.sec) {
+        timerSet(e.n, '');
+        document.getElementById('fit-ts').onclick = timerStart;
+        document.getElementById('fit-tp').onclick = timerPause;
+        document.getElementById('fit-tr').onclick = timerRestart;
+      }
       var fb = document.getElementById('fit-feel');
       if (fb) Array.prototype.forEach.call(fb.querySelectorAll('button'), function (b) {
         b.onclick = function () { feel[id] = Number(b.getAttribute('data-q')); Array.prototype.forEach.call(fb.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); }); };
