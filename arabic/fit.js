@@ -1,0 +1,680 @@
+/* Физическая прокачка Мансура: тренировки по 10 минут, характеристики, план недели, замеры.
+   Данные – в облачном хранилище Telegram (CloudStorage) этого бота: ключи fit_s (состояние),
+   fit_l (журнал тренировок), fit_m (замеры). В демо-режиме – только в памяти.
+   Подключается из index.html: FIT.init(deps), затем FIT.load(). */
+(function () {
+  'use strict';
+  var D = null, ST = null, LOG = [], MEAS = [], ready = false, loadErr = '', loadP = null, mem = {};
+  var DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  var CYCLE = ['s', 'n', 'k'];
+  var T = {
+    s: { name: 'Сила', ar: 'قُوَّة', col: '#8f2f3f', short: 'С' },
+    n: { name: 'Ноги', ar: 'رِجْل', col: '#2f4f8f', short: 'Н' },
+    k: { name: 'Стержень', ar: 'ثَبَات', col: '#4f884c', short: 'Ст' }
+  };
+  var REST_SEC = 40, XP_FULL = 20, XP_MIN = 8, DECAY = 5;
+
+  /* ---------- программа ---------- */
+  var EX = {
+    push: [
+      { name: 'Отжимания', min: 8, max: 15, pose: 'push', cues: ['Тело – прямая линия от пяток до макушки, пресс и ягодицы напряжены.', 'Грудь почти касается пола, локти под углом около 45° к корпусу.', 'Вниз 2 секунды, вверх уверенно.'] },
+      { name: 'Отжимания, ноги на диване', min: 8, max: 15, pose: 'push', cues: ['Носки на диване, ладони на полу чуть шире плеч.', 'Поясница не провисает: пресс и ягодицы напряжены.', 'Вниз 2 секунды, вверх уверенно.'] },
+      { name: 'Отжимания с паузой', min: 8, max: 12, pose: 'push', cues: ['Обычные отжимания, но внизу пауза 2 секунды.', 'В паузе грудь в сантиметре от пола, тело прямое.', 'Вверх без рывка.'] },
+      { name: 'Узкие отжимания', min: 8, max: 12, pose: 'push', cues: ['Ладони под плечами, локти идут вдоль корпуса.', 'Тело – прямая линия.', 'Вниз 2 секунды, вверх уверенно.'] },
+      { name: 'Отжимания «лучник»', min: 5, max: 10, side: 1, pose: 'push', cues: ['Ладони широко. Опускаться к одной руке, вторая выпрямляется в сторону.', 'Норма – на каждую сторону.', 'Тело прямое, без перекоса таза.'] }
+    ],
+    row: [
+      { name: 'Тяга гантели в наклоне', min: 8, max: 15, side: 1, pose: 'row', cues: ['Колено и ладонь одной стороны на диване, спина ровная.', 'Тянуть гантель к поясу, локоть идёт назад вдоль корпуса.', 'Наверху сжать лопатку, вниз медленно. Норма – на каждую руку.'] },
+      { name: 'Тяга с паузой наверху', min: 8, max: 12, side: 1, pose: 'row', cues: ['Как обычная тяга, но наверху пауза 2 секунды.', 'Плечо не поднимается к уху.', 'Норма – на каждую руку.'] },
+      { name: 'Медленная тяга', min: 8, max: 12, side: 1, pose: 'row', cues: ['Вверх обычно, вниз 3 секунды.', 'Спина ровная, корпус не разворачивается.', 'Норма – на каждую руку.'] }
+    ],
+    pull: [
+      { name: 'Вис на турнике', min: 20, max: 45, sec: 1, pose: 'hang', cues: ['Хват сверху чуть шире плеч, руки прямые.', 'Плечи слегка опущены от ушей, ноги вместе.', 'Дышать ровно.'] },
+      { name: 'Подъём лопаток в висе', min: 6, max: 12, pose: 'scap', cues: ['Руки остаются прямыми.', 'Тянуть плечи вниз, тело поднимается на пару сантиметров.', 'Пауза 1 секунда наверху, вниз плавно.'] },
+      { name: 'Негативные подтягивания', min: 3, max: 6, pose: 'pull', cues: ['Со стула встать так, чтобы подбородок был над перекладиной.', 'Опускаться как можно медленнее, 3–5 секунд, до прямых рук.', 'Встать на стул и повторить.'] },
+      { name: 'Подтягивания с резиной', min: 5, max: 10, pose: 'pull', cues: ['Петля на перекладине, колено или стопа в петле.', 'Подбородок над перекладиной, вниз до прямых рук.', 'Без раскачки.'] },
+      { name: 'Подтягивания', min: 1, max: 10, pose: 'pull', cues: ['Из виса на прямых руках – подбородок над перекладиной.', 'Вниз до прямых рук, медленно.', 'Без раскачки и рывков ногами.'] }
+    ],
+    dip: [
+      { name: 'Обратные отжимания от дивана', min: 8, max: 15, pose: 'dip', cues: ['Ладони на краю дивана за спиной, пальцы вперёд, ноги согнуты.', 'Опускаться, пока плечо не станет параллельно полу, локти назад.', 'Плечи не поднимаются к ушам, вверх уверенно.'] },
+      { name: 'Обратные отжимания, ноги прямые', min: 8, max: 15, pose: 'dip', cues: ['Ноги выпрямлены, пятки на полу.', 'Опускаться до параллели плеча с полом, локти назад.', 'Вверх без рывка.'] },
+      { name: 'Обратные отжимания с паузой', min: 8, max: 12, pose: 'dip', cues: ['Ноги прямые, внизу пауза 2 секунды.', 'Локти назад, плечи опущены.', 'Вверх уверенно.'] }
+    ],
+    lunge: [
+      { name: 'Выпады назад', min: 8, max: 15, side: 1, pose: 'lunge', cues: ['Шаг назад, заднее колено почти касается пола.', 'Корпус прямой, переднее колено над стопой.', 'Норма – на каждую ногу.'] },
+      { name: 'Болгарский присед', min: 8, max: 15, side: 1, pose: 'lunge', cues: ['Носок задней ноги на диване, передняя нога в большом шаге от него.', 'Опускаться вниз, пока бедро передней ноги не станет почти параллельно полу.', 'Норма – на каждую ногу.'] },
+      { name: 'Болгарский присед с гантелью', min: 6, max: 12, side: 1, pose: 'lunge', cues: ['Гантель 12 кг у груди двумя руками.', 'Корпус прямой, опускаться медленно.', 'Норма – на каждую ногу.'] }
+    ],
+    bridge: [
+      { name: 'Ягодичный мост', min: 12, max: 20, pose: 'bridge', cues: ['Лёжа на спине, стопы на полу у ягодиц.', 'Поднять таз до прямой линии колени – плечи, сжать ягодицы.', 'Поясницу не прогибать, пауза 1 секунда наверху.'] },
+      { name: 'Мост на одной ноге', min: 8, max: 15, side: 1, pose: 'bridge', cues: ['Одна стопа на полу, вторая нога выпрямлена.', 'Таз поднимается ровно, без перекоса.', 'Норма – на каждую ногу.'] },
+      { name: 'Мост на одной ноге с паузой', min: 8, max: 12, side: 1, pose: 'bridge', cues: ['Как мост на одной ноге, но наверху пауза 3 секунды.', 'Ягодица сжата, поясница не прогибается.', 'Норма – на каждую ногу.'] }
+    ],
+    calf: [
+      { name: 'Подъём на носок одной ноги', min: 10, max: 20, side: 1, pose: 'calf', cues: ['Стоя на одной ноге, рукой держаться за стену.', 'Подняться на носок как можно выше, пауза 1 секунда.', 'Вниз медленно. Норма – на каждую ногу.'] },
+      { name: 'Подъём на носок с гантелью', min: 10, max: 20, side: 1, pose: 'calf', cues: ['Гантель в руке той же стороны, другой рукой держаться за стену.', 'Подъём как можно выше, вниз медленно.', 'Норма – на каждую ногу.'] }
+    ],
+    bug: [
+      { name: 'Мёртвый жук', min: 8, max: 12, side: 1, pose: 'bug', cues: ['Поясница прижата к полу всё время – это главное.', 'Медленно опустить противоположные руку и ногу, выдох.', 'Если техника ломается – короткая пауза и добить норму.'] },
+      { name: 'Мёртвый жук с прямыми ногами', min: 6, max: 12, side: 1, pose: 'bug', cues: ['Ноги прямые вверх, опускается одна нога и противоположная рука.', 'Поясница прижата к полу.', 'Медленно, на выдохе.'] },
+      { name: '«Лодочка»', min: 15, max: 40, sec: 1, pose: 'bug', cues: ['Лёжа на спине, поднять плечи и прямые ноги над полом.', 'Поясница прижата к полу, руки вдоль тела или за головой.', 'Если поясница отрывается – согнуть колени.'] }
+    ],
+    side: [
+      { name: 'Боковая планка', min: 20, max: 45, sec: 1, side: 1, pose: 'side', cues: ['Опора на предплечье, локоть под плечом.', 'Тело – прямая линия, таз не провисает.', 'Норма – на каждую сторону.'] },
+      { name: 'Боковая планка с поднятой ногой', min: 15, max: 35, sec: 1, side: 1, pose: 'side', cues: ['Боковая планка, верхняя нога поднята.', 'Таз не опускается.', 'Норма – на каждую сторону.'] }
+    ],
+    bird: [
+      { name: 'Птица-собака', min: 6, max: 12, side: 1, pose: 'bird', cues: ['На четвереньках, спина ровная.', 'Вытянуть противоположные руку и ногу, пауза 3 секунды.', 'Поясница не прогибается. Норма – на каждую сторону.'] }
+    ]
+  };
+  function dayEx(t) { return t === 's' ? (ST.bar ? ['push', 'pull', 'row'] : ['push', 'dip', 'row']) : (t === 'n' ? ['lunge', 'bridge', 'calf'] : ['bug', 'side', 'bird']); }
+
+  /* ---------- сцены: проверки и закрытые сцены ---------- */
+  var TAG = { s2: { c: 'k' }, s16: { a: 'n' }, s19: { c: 'k' }, s23: { a: 'n' }, s29: { c: 'n' }, s30: { c: 'n' }, s31b: { b: 's' }, s35: { a: 's' }, s43: { nw: 'k' }, s43k: { nw: 'k' }, s44: { c: 's' }, s45: { d: 'k' }, s48: { a: 's', c: 'n' } };
+  var GATE = {
+    s35: { t: 's', need: 2, text: 'На чердак медресе ведёт только стена. Чтобы забраться по ней, Мансуру нужны крепкие руки.' },
+    s43: { t: 'k', need: 2, text: 'Всю ночь у стены без сна и движения – на это нужна выдержка.' },
+    s43k: { t: 'k', need: 2, text: 'Всю ночь у стены без сна и движения – на это нужна выдержка.' },
+    s44: { t: 's', need: 3, text: 'Кирпичи старой кладки сидят намертво. Слабыми руками их не вынуть.' },
+    s48: { t: 'n', need: 3, text: 'Сани уходят по снегу. На слабых ногах их не догнать.' }
+  };
+
+  /* ---------- даты ---------- */
+  function today() { return D.today(); }
+  function addDays(ymd, n) { var d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function diff(a, b) { return Math.round((new Date(a + 'T00:00:00Z') - new Date(b + 'T00:00:00Z')) / 864e5); }
+  function dow(ymd) { return (new Date(ymd + 'T00:00:00Z').getUTCDay() + 6) % 7; } // 0 – понедельник
+  function plural(n, a, b, c) { var x = n % 10, y = n % 100; return x === 1 && y !== 11 ? a : (x >= 2 && x <= 4 && (y < 12 || y > 14) ? b : c); }
+  function esc(s) { return D.esc(s); }
+
+  /* ---------- уровни ---------- */
+  function thr(L) { return L <= 1 ? 0 : 10 * (L - 1) * (L + 2); } // 2 → 40, 3 → 100, 4 → 180, 5 → 280
+  function lvl(xp) { var L = 1; while (xp >= thr(L + 1)) L++; return L; }
+  function body() { return Math.floor((lvl(ST.xp.s) + lvl(ST.xp.n) + lvl(ST.xp.k)) / 3); }
+
+  /* ---------- хранилище ---------- */
+  function cloud() {
+    var tg = window.Telegram && window.Telegram.WebApp;
+    return (!D.demo && tg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9')) ? tg.CloudStorage : null;
+  }
+  function getItems(keys) {
+    return new Promise(function (res, rej) {
+      var c = cloud();
+      if (!c) {
+        if (D.demo) { var o = {}; keys.forEach(function (k) { o[k] = mem[k] || ''; }); res(o); return; }
+        var l = {}; try { keys.forEach(function (k) { l[k] = localStorage.getItem('fit:' + k) || ''; }); } catch (e) {}
+        res(l); return;
+      }
+      c.getItems(keys, function (err, vals) { if (err) rej(new Error('Не удалось прочитать данные тренировок из Telegram')); else res(vals || {}); });
+    });
+  }
+  function setItem(k, v) {
+    return new Promise(function (res, rej) {
+      var c = cloud();
+      if (!c) { if (D.demo) mem[k] = v; else { try { localStorage.setItem('fit:' + k, v); } catch (e) {} } res(); return; }
+      c.setItem(k, v, function (err) { if (err) rej(new Error('Не удалось сохранить тренировку в Telegram')); else res(); });
+    });
+  }
+  function packLog() { return LOG.slice(-150).map(function (x) { return x.d.replace(/-/g, '').slice(2) + x.t + (x.f ? '1' : '0'); }).join(','); }
+  function unpackLog(s) {
+    return String(s || '').split(',').filter(Boolean).map(function (x) {
+      return { d: '20' + x.slice(0, 2) + '-' + x.slice(2, 4) + '-' + x.slice(4, 6), t: x.charAt(6), f: x.charAt(7) === '1' };
+    }).filter(function (x) { return T[x.t]; });
+  }
+  function packMeas() { return MEAS.slice(-120).map(function (m) { return m.d.replace(/-/g, '').slice(2) + ':' + m.kg + ':' + m.cm; }).join(','); }
+  function unpackMeas(s) {
+    return String(s || '').split(',').filter(Boolean).map(function (x) {
+      var p = x.split(':'); return { d: '20' + p[0].slice(0, 2) + '-' + p[0].slice(2, 4) + '-' + p[0].slice(4, 6), kg: Number(p[1]), cm: Number(p[2]) };
+    }).filter(function (m) { return m.kg > 0 && m.cm > 0; });
+  }
+  function fresh() {
+    var ex = {};
+    Object.keys(EX).forEach(function (id) { ex[id] = { st: 0, n: EX[id][0].min, h: 0 }; });
+    ex.push.n = 12; // отжиманий сейчас около 20: старт с запасом
+    return { v: 1, start: today(), rest: 6, bar: false, xp: { s: 0, n: 0, k: 0 }, top: { s: 1, n: 1, k: 1 }, next: 's', dec: '', brk: '', ex: ex, rb: {} };
+  }
+  function saveState() { return setItem('fit_s', JSON.stringify(ST)); }
+  function saveAll() { return Promise.all([saveState(), setItem('fit_l', packLog())]); }
+
+  function load() {
+    if (loadP) return loadP;
+    loadP = getItems(['fit_s', 'fit_l', 'fit_m']).then(function (v) {
+      var s = null; try { s = v.fit_s ? JSON.parse(v.fit_s) : null; } catch (e) { s = null; }
+      ST = s && s.v === 1 ? s : fresh();
+      var f = fresh();
+      Object.keys(f.ex).forEach(function (id) { if (!ST.ex[id]) ST.ex[id] = f.ex[id]; });
+      ['rb', 'top'].forEach(function (k) { if (!ST[k]) ST[k] = f[k]; });
+      LOG = unpackLog(v.fit_l); MEAS = unpackMeas(v.fit_m);
+      if (decay()) saveState().catch(function () {});
+      ready = true; loadErr = '';
+    }).catch(function (e) { loadErr = e.message; loadP = null; }).then(function () { if (D.rerender) D.rerender(); });
+    return loadP;
+  }
+
+  /* Пропуск: после 2 дней без тренировок каждая характеристика теряет 5 опыта в день,
+     не ниже начала уровня, на один меньше лучшего */
+  function lastDate() { return LOG.length ? LOG[LOG.length - 1].d : ''; }
+  function decay() {
+    var last = lastDate(), td = today(); if (!last) return false;
+    var from = addDays(last, 3), fromDec = ST.dec ? addDays(ST.dec, 1) : from;
+    if (fromDec > from) from = fromDec;
+    var until = addDays(td, -1), days = 0;
+    if (from <= until) days = diff(until, from) + 1;
+    if (!days) return false;
+    Object.keys(T).forEach(function (t) {
+      var floor = thr(Math.max(1, (ST.top[t] || 1) - 1));
+      ST.xp[t] = Math.max(Math.min(ST.xp[t], floor), ST.xp[t] - DECAY * days);
+    });
+    ST.dec = until;
+    return true;
+  }
+
+  /* ---------- план недели ---------- */
+  function doneOn(d) { return LOG.filter(function (x) { return x.d === d; })[0] || null; }
+  function isRest(d) { return dow(d) === ST.rest; }
+  function todayPlan() {
+    var td = today(), dn = doneOn(td);
+    if (dn) return { t: dn.t, done: true };
+    if (isRest(td)) return { t: 'r', done: false };
+    return { t: ST.next, done: false };
+  }
+  function week() {
+    var td = today(), mon = addDays(td, -dow(td)), out = [], cur = ST.next, tp = todayPlan();
+    if (!tp.done && tp.t !== 'r') cur = CYCLE[(CYCLE.indexOf(cur) + 1) % 3];
+    for (var i = 0; i < 7; i++) {
+      var d = addDays(mon, i), dn = doneOn(d), c;
+      if (d < td) c = dn ? { t: dn.t, done: true } : (isRest(d) ? { t: 'r' } : { t: '', miss: true });
+      else if (d === td) c = tp;
+      else if (isRest(d)) c = { t: 'r' };
+      else { c = { t: cur }; cur = CYCLE[(CYCLE.indexOf(cur) + 1) % 3]; }
+      c.day = DAYS[i]; c.cur = d === td; out.push(c);
+    }
+    return out;
+  }
+  function setsNow() { return diff(today(), ST.start) < 14 ? 2 : 3; }
+  function minutes(t, sets) { var n = dayEx(t).length * sets; return Math.max(3, Math.round(n * (REST_SEC + 32) / 60)); }
+
+  /* ---------- спрайт Мансура (меняется медленно: уровни 5, 10, 15, 20) ---------- */
+  function spriteRows(art, L) {
+    var s = art.spr.shakird, wide = L >= 15 ? 2 : (L >= 5 ? 1 : 0);
+    return s.map(function (row, y) {
+      var r = row;
+      if (L >= 10 && y === 21) r = r.replace(/ä/g, 'å');
+      if (L >= 20 && y === 15) r = r.replace(/à/g, 'D');
+      if (!wide) return r;
+      if (y >= 14 && y <= 29) { // шире плечи и корпус
+        var a = r.split('');
+        if (wide >= 1) { a.splice(14, 0, a[14]); a.splice(3, 0, a[3]); }
+        if (wide >= 2) { a.splice(13, 0, a[13]); a.splice(4, 0, a[4]); }
+        return a.join('');
+      }
+      var pad = new Array(wide + 1).join('.');
+      return pad + r + pad;
+    });
+  }
+  function drawSprite(cv, L) {
+    D.art().then(function (art) {
+      if (!art || !cv) return;
+      var rows = spriteRows(art, L), h = rows.length, w = rows[0].length, k = 5;
+      cv.width = w * k; cv.height = h * k; cv.style.width = (w * k) + 'px'; cv.style.height = (h * k) + 'px';
+      var c = cv.getContext('2d');
+      rows.forEach(function (row, y) { Array.from(row).forEach(function (ch, x) { if (ch === '.') return; c.fillStyle = art.pal[ch] || '#000'; c.fillRect(x * k, y * k, k, k); }); });
+    });
+  }
+
+  /* ---------- позы упражнений: два кадра, голова из спрайта, тот же размер пикселя ---------- */
+  var PC = { R: '#3a5a9a', D: '#283f6f', L: '#5167c1', F: '#22355e', K: '#d9a07a', k: '#b07650', B: '#6b3b1f', b: '#0c0604', W: '#7a4a2a', w: '#5a331c', G: '#3b3a47', M: '#6b6b6b', C: '#a3472f' };
+  // операции: ['c', x1,y1,x2,y2,r,цвет[,тень]] – капсула; ['r', x,y,w,h,цвет] – прямоугольник; ['h', x,y,поворот] – голова
+  var POSE = {
+    push: { h: 30, f: [
+      [['c', 5, 26, 24, 22, 2.4, 'D', 'F'], ['c', 4, 25, 6, 25, 2, 'B', 'b'], ['c', 24, 22, 42, 16, 3.4, 'R', 'D'], ['c', 41, 17, 42, 27, 1.9, 'R', 'D'], ['c', 42, 27, 44, 27, 1.5, 'K'], ['h', 43, 6, 2]],
+      [['c', 5, 26, 24, 24.5, 2.4, 'D', 'F'], ['c', 4, 25, 6, 25, 2, 'B', 'b'], ['c', 24, 24.5, 42, 23, 3.4, 'R', 'D'], ['c', 41, 23, 36, 19.5, 1.9, 'R', 'D'], ['c', 36, 19.5, 41, 27, 1.9, 'R', 'D'], ['c', 41, 27, 43, 27, 1.5, 'K'], ['h', 43, 13, 2]]
+    ] },
+    row: { h: 32, f: [
+      [['r', 22, 20, 30, 4, 'C'], ['r', 23, 24, 3, 6, 'W'], ['r', 48, 24, 3, 6, 'W'], ['c', 16, 14, 12, 29, 2.3, 'D', 'F'], ['c', 11, 29, 9, 29, 2, 'B', 'b'], ['c', 18, 14, 22, 19, 2.3, 'D', 'F'], ['c', 22, 18.5, 30, 18.5, 2, 'D', 'F'], ['c', 16, 13, 36, 12, 3.4, 'R', 'D'], ['c', 36, 13, 38, 19, 1.9, 'R', 'D'], ['c', 38, 19, 38, 19, 1.5, 'K'], ['c', 33, 14, 33, 23, 1.9, 'L', 'R'], ['c', 33, 23.5, 33, 24, 1.5, 'K'], ['r', 30, 24, 7, 2, 'G'], ['r', 29, 23, 2, 4, 'G'], ['r', 36, 23, 2, 4, 'G'], ['h', 38, 3, 2]],
+      [['r', 22, 20, 30, 4, 'C'], ['r', 23, 24, 3, 6, 'W'], ['r', 48, 24, 3, 6, 'W'], ['c', 16, 14, 12, 29, 2.3, 'D', 'F'], ['c', 11, 29, 9, 29, 2, 'B', 'b'], ['c', 18, 14, 22, 19, 2.3, 'D', 'F'], ['c', 22, 18.5, 30, 18.5, 2, 'D', 'F'], ['c', 16, 13, 36, 12, 3.4, 'R', 'D'], ['c', 36, 13, 38, 19, 1.9, 'R', 'D'], ['c', 38, 19, 38, 19, 1.5, 'K'], ['c', 33, 13, 27, 9, 1.9, 'L', 'R'], ['c', 27, 9, 30, 15, 1.9, 'L', 'R'], ['c', 30, 15.5, 30, 16, 1.5, 'K'], ['r', 27, 16, 7, 2, 'G'], ['r', 26, 15, 2, 4, 'G'], ['r', 33, 15, 2, 4, 'G'], ['h', 38, 3, 2]]
+    ] },
+    hang: { h: 58, floor: false, f: [
+      [['r', 8, 2, 48, 2, 'M'], ['c', 24, 21, 21, 4, 1.9, 'R', 'D'], ['c', 40, 21, 43, 4, 1.9, 'R', 'D'], ['c', 21, 3.5, 21, 3.5, 1.6, 'K'], ['c', 43, 3.5, 43, 3.5, 1.6, 'K'], ['r', 25, 19, 14, 15, 'R'], ['r', 25, 32, 14, 2, 'D'], ['r', 31, 26, 2, 8, 'D'], ['c', 28, 34, 28, 40, 2, 'D', 'F'], ['c', 36, 34, 36, 40, 2, 'D', 'F'], ['c', 28, 41, 28, 42, 2, 'B', 'b'], ['c', 36, 41, 36, 42, 2, 'B', 'b'], ['r', 25, 27, 14, 1, 'L'], ['h', 27, 6, 0]],
+      [['r', 8, 2, 48, 2, 'M'], ['c', 24, 21, 21, 4, 1.9, 'R', 'D'], ['c', 40, 21, 43, 4, 1.9, 'R', 'D'], ['c', 21, 3.5, 21, 3.5, 1.6, 'K'], ['c', 43, 3.5, 43, 3.5, 1.6, 'K'], ['r', 25, 19, 14, 15, 'R'], ['r', 25, 32, 14, 2, 'D'], ['r', 31, 26, 2, 8, 'D'], ['c', 28, 34, 28, 40, 2, 'D', 'F'], ['c', 36, 34, 36, 40, 2, 'D', 'F'], ['c', 28, 41, 28, 42, 2, 'B', 'b'], ['c', 36, 41, 36, 42, 2, 'B', 'b'], ['r', 25, 27, 14, 1, 'L'], ['h', 27, 6, 0]]
+    ] },
+    scap: { h: 58, floor: false, f: null },
+    pull: { h: 58, floor: false, f: null },
+    dip: { h: 36, f: [
+      [['r', 2, 24, 17, 4, 'C'], ['r', 3, 28, 3, 5, 'W'], ['r', 15, 28, 3, 5, 'W'], ['c', 21, 15, 16, 23, 1.8, 'F', 'F'], ['c', 28, 26, 53, 31, 2.3, 'D', 'F'], ['c', 54, 30, 56, 30, 1.8, 'B', 'b'], ['r', 20, 14, 11, 12, 'R'], ['r', 20, 24, 11, 2, 'D'], ['r', 20, 20, 11, 1, 'L'], ['c', 22, 15, 17, 23, 1.8, 'R', 'D'], ['c', 17, 24, 16, 24, 1.4, 'K'], ['h', 20, 0, 0]],
+      [['r', 2, 24, 17, 4, 'C'], ['r', 3, 28, 3, 5, 'W'], ['r', 15, 28, 3, 5, 'W'], ['c', 21, 20, 13, 19, 1.8, 'F', 'F'], ['c', 13, 19, 16, 23, 1.8, 'F', 'F'], ['c', 28, 31, 53, 31.5, 2.3, 'D', 'F'], ['c', 54, 30.5, 56, 30.5, 1.8, 'B', 'b'], ['r', 20, 19, 11, 12, 'R'], ['r', 20, 29, 11, 2, 'D'], ['r', 20, 25, 11, 1, 'L'], ['c', 22, 20, 14, 18, 1.8, 'R', 'D'], ['c', 14, 18, 17, 23, 1.8, 'R', 'D'], ['c', 17, 24, 16, 24, 1.4, 'K'], ['h', 20, 5, 0]]
+    ] },
+    lunge: { h: 36, f: [
+      [['c', 30, 26, 30, 32, 2, 'D', 'F'], ['c', 34, 26, 34, 32, 2, 'D', 'F'], ['c', 29, 33, 31, 33, 1.8, 'B', 'b'], ['c', 33, 33, 35, 33, 1.8, 'B', 'b'], ['r', 27, 14, 10, 13, 'R'], ['r', 27, 25, 10, 2, 'D'], ['c', 27, 15, 26, 24, 1.8, 'R', 'D'], ['c', 37, 15, 38, 24, 1.8, 'R', 'D'], ['c', 26, 25, 26, 25, 1.5, 'K'], ['c', 38, 25, 38, 25, 1.5, 'K'], ['r', 27, 21, 10, 1, 'L'], ['h', 27, 1, 0]],
+      [['c', 30, 27, 23, 31, 2, 'F', 'F'], ['c', 23, 31, 16, 31, 2, 'F', 'F'], ['c', 14, 31, 15, 30, 1.6, 'b', 'b'], ['c', 34, 27, 41, 27, 2.2, 'D', 'F'], ['c', 41, 27, 41, 32, 2, 'D', 'F'], ['c', 41, 33, 43, 33, 1.8, 'B', 'b'], ['r', 27, 18, 10, 11, 'R'], ['r', 27, 27, 10, 2, 'D'], ['c', 27, 19, 26, 26, 1.8, 'R', 'D'], ['c', 37, 19, 38, 26, 1.8, 'R', 'D'], ['c', 26, 27, 26, 27, 1.5, 'K'], ['c', 38, 27, 38, 27, 1.5, 'K'], ['r', 27, 24, 10, 1, 'L'], ['h', 27, 5, 0]]
+    ] },
+    bridge: { h: 30, f: [
+      [['h', 1, 19, 1], ['c', 15, 25, 34, 26, 3.4, 'R', 'D'], ['c', 17, 28, 30, 28, 1.6, 'R', 'D'], ['c', 31, 28, 32, 28, 1.4, 'K'], ['c', 34, 25, 42, 18, 2.4, 'D', 'F'], ['c', 42, 18, 46, 26, 2.2, 'D', 'F'], ['c', 46, 27, 49, 27, 1.8, 'B', 'b']],
+      [['h', 1, 19, 1], ['c', 15, 25, 33, 18, 3.4, 'R', 'D'], ['c', 17, 28, 30, 28, 1.6, 'R', 'D'], ['c', 31, 28, 32, 28, 1.4, 'K'], ['c', 33, 18, 43, 16, 2.4, 'D', 'F'], ['c', 43, 16, 46, 26, 2.2, 'D', 'F'], ['c', 46, 27, 49, 27, 1.8, 'B', 'b']]
+    ] },
+    calf: { h: 36, f: [
+      [['r', 52, 0, 6, 36, 'W'], ['c', 30, 26, 30, 32, 2, 'D', 'F'], ['c', 34, 26, 34, 32, 2, 'D', 'F'], ['c', 29, 33, 31, 33, 1.8, 'B', 'b'], ['c', 33, 33, 35, 33, 1.8, 'B', 'b'], ['r', 27, 14, 10, 13, 'R'], ['r', 27, 25, 10, 2, 'D'], ['c', 27, 15, 26, 24, 1.8, 'R', 'D'], ['c', 37, 15, 50, 12, 1.8, 'R', 'D'], ['c', 26, 25, 26, 25, 1.5, 'K'], ['c', 51, 12, 51, 12, 1.5, 'K'], ['r', 27, 21, 10, 1, 'L'], ['h', 27, 1, 0]],
+      [['r', 52, 0, 6, 36, 'W'], ['c', 30, 23, 30, 30, 2, 'D', 'F'], ['c', 34, 23, 34, 30, 2, 'D', 'F'], ['c', 30, 32, 30, 33, 1.5, 'B', 'b'], ['c', 34, 32, 34, 33, 1.5, 'B', 'b'], ['r', 27, 11, 10, 13, 'R'], ['r', 27, 22, 10, 2, 'D'], ['c', 27, 12, 26, 21, 1.8, 'R', 'D'], ['c', 37, 12, 50, 11, 1.8, 'R', 'D'], ['c', 26, 22, 26, 22, 1.5, 'K'], ['c', 51, 11, 51, 11, 1.5, 'K'], ['r', 27, 18, 10, 1, 'L'], ['h', 27, -2, 0]]
+    ] },
+    bug: { h: 30, f: [
+      [['c', 36, 25, 37.5, 15, 2.4, 'F', 'F'], ['c', 37.5, 15, 49, 15, 2.1, 'F', 'F'], ['c', 49.5, 13.5, 51.5, 13.5, 2, 'b', 'b'], ['c', 37, 25, 38.5, 15, 2.4, 'D', 'F'], ['c', 38.5, 15, 50, 15, 2.1, 'D', 'F'], ['c', 50.5, 13.5, 52.5, 13.5, 2, 'B', 'b'], ['r', 15, 24, 25, 8, 'R'], ['r', 15, 30, 25, 2, 'D'], ['r', 15, 24, 25, 1, 'L'], ['c', 21.5, 24, 21.5, 13.5, 2, 'D', 'F'], ['c', 21.5, 12.5, 21.5, 11.5, 1.6, 'k'], ['c', 19, 24, 19, 13.5, 2, 'R', 'D'], ['c', 19, 12.5, 19, 11.5, 1.6, 'K'], ['h', 1, 22, 1]],
+      [['c', 36, 25, 37.5, 15, 2.4, 'F', 'F'], ['c', 37.5, 15, 49, 15, 2.1, 'F', 'F'], ['c', 49.5, 13.5, 51.5, 13.5, 2, 'b', 'b'], ['c', 38, 29.5, 57, 30, 2.2, 'D', 'F'], ['c', 57.5, 28.5, 60.5, 28.5, 2, 'B', 'b'], ['r', 15, 24, 25, 8, 'R'], ['r', 15, 30, 25, 2, 'D'], ['r', 15, 24, 25, 1, 'L'], ['c', 21.5, 24, 21.5, 13.5, 2, 'D', 'F'], ['c', 21.5, 12.5, 21.5, 11.5, 1.6, 'k'], ['c', 17, 24, 8, 16, 2, 'R', 'D'], ['c', 7, 15, 6, 14, 1.6, 'K'], ['h', 1, 22, 1]]
+    ] },
+    side: { h: 34, f: [
+      [['c', 6, 30, 26, 25, 2.4, 'D', 'F'], ['c', 4, 30, 6, 30, 2, 'B', 'b'], ['c', 26, 25, 40, 20, 3.4, 'R', 'D'], ['c', 40, 21, 41, 30, 1.9, 'R', 'D'], ['c', 41, 30, 48, 30, 1.6, 'R', 'D'], ['c', 49, 30, 50, 30, 1.4, 'K'], ['c', 36, 21, 30, 24, 1.8, 'L', 'R'], ['c', 29, 24, 29, 24, 1.4, 'K'], ['h', 37, 6, 0]],
+      [['c', 6, 30, 26, 25, 2.4, 'D', 'F'], ['c', 4, 30, 6, 30, 2, 'B', 'b'], ['c', 26, 25, 40, 20, 3.4, 'R', 'D'], ['c', 40, 21, 41, 30, 1.9, 'R', 'D'], ['c', 41, 30, 48, 30, 1.6, 'R', 'D'], ['c', 49, 30, 50, 30, 1.4, 'K'], ['c', 37, 20, 37, 8, 1.8, 'L', 'R'], ['c', 37, 7, 37, 6, 1.4, 'K'], ['h', 39, 7, 0]]
+    ] },
+    bird: { h: 30, f: [
+      [['c', 20, 16, 20, 26, 2.3, 'F', 'F'], ['c', 20, 26, 11, 26, 2, 'F', 'F'], ['c', 38, 17, 38, 26, 1.8, 'F', 'F'], ['c', 22, 16, 22, 26, 2.3, 'D', 'F'], ['c', 22, 26, 12, 26, 2, 'D', 'F'], ['c', 10, 26, 11, 25, 1.6, 'B', 'b'], ['c', 20, 15, 38, 15, 3.4, 'R', 'D'], ['c', 37, 17, 37, 26, 1.8, 'R', 'D'], ['c', 37, 26.5, 38, 26.5, 1.4, 'K'], ['h', 40, 8, 2]],
+      [['c', 20, 15, 4, 13, 2.2, 'F', 'F'], ['c', 3, 13, 2, 12, 1.8, 'b', 'b'], ['c', 22, 16, 22, 26, 2.3, 'D', 'F'], ['c', 22, 26, 12, 26, 2, 'D', 'F'], ['c', 10, 26, 11, 25, 1.6, 'B', 'b'], ['c', 20, 15, 38, 15, 3.4, 'R', 'D'], ['c', 37, 17, 37, 26, 1.8, 'R', 'D'], ['c', 37, 26.5, 38, 26.5, 1.4, 'K'], ['h', 40, 8, 2], ['c', 38, 14, 57, 7, 1.8, 'L', 'R'], ['c', 58, 6.5, 59, 6, 1.4, 'K']]
+    ] }
+  };
+  // Подтягивания: вис и подбородок над перекладиной; лопатки – подъём на 2 пикселя
+  (function () {
+    POSE.hang.f = POSE.hang.f.map(function (ops) { return ops.map(function (o) { var n = o.slice(); if (o[0] === 'c') { n[2] += 12; n[4] += 12; } else n[2] += 12; return n; }); });
+    var hang = POSE.hang.f[0];
+    function shift(ops, dy, bent) {
+      return ops.map(function (o) {
+        if (o[0] === 'r' && o[5] === 'M') return o; // перекладина
+        if (o[0] === 'c' && o[6] === 'K' && o[2] < 18) return o; // кисти на перекладине
+        if (o[0] === 'c' && o[5] === 1.9 && o[2] === 33) { // руки
+          if (!bent) return ['c', o[1], o[2] + dy, o[3], o[4], o[5], o[6], o[7]];
+          var hx = o[3], sx = o[1], ex = sx < 32 ? sx - 6 : sx + 6;
+          return [['c', sx, o[2] + dy, ex, o[2] + dy + 3, 1.9, 'R', 'D'], ['c', ex, o[2] + dy + 3, hx, o[4], 1.9, 'R', 'D']];
+        }
+        var n = o.slice();
+        if (o[0] === 'c') { n[2] += dy; n[4] += dy; } else if (o[0] === 'r' || o[0] === 'h') n[2] += dy;
+        return n;
+      }).reduce(function (a, o) { return Array.isArray(o[0]) ? a.concat(o) : a.concat([o]); }, []);
+    }
+    POSE.scap.f = [hang, shift(hang, -2, false)];
+    POSE.pull.f = [hang, shift(hang, -16, true)];
+  })();
+
+  function drawPose(cv, name, fr) {
+    return D.art().then(function (art) {
+      var P = POSE[name]; if (!P || !cv || !art) return;
+      var W = 64, H = P.h, g = new Array(W * H).fill(null), pal = art.pal;
+      function set(x, y, c) { if (x >= 0 && y >= 0 && x < W && y < H) g[y * W + x] = c; }
+      function cap(x1, y1, x2, y2, r, fill, shade) {
+        var dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1, len = Math.sqrt(L2) || 1;
+        for (var y = Math.floor(Math.min(y1, y2) - r - 1); y <= Math.max(y1, y2) + r + 1; y++) for (var x = Math.floor(Math.min(x1, x2) - r - 1); x <= Math.max(x1, x2) + r + 1; x++) {
+          var t = Math.max(0, Math.min(1, ((x + .5 - x1) * dx + (y + .5 - y1) * dy) / L2));
+          var px = x1 + t * dx - x - .5, py = y1 + t * dy - y - .5;
+          if (px * px + py * py <= r * r) set(x, y, (shade && (dx * py - dy * px) / len > r * .35) ? PC[shade] : PC[fill]);
+        }
+      }
+      var s = art.spr.shakird;
+      P.f[fr].forEach(function (o) {
+        if (o[0] === 'c') cap(o[1], o[2], o[3], o[4], o[5], o[6], o[7]);
+        else if (o[0] === 'r') { for (var y = o[2]; y < o[2] + o[4]; y++) for (var x = o[1]; x < o[1] + o[3]; x++) set(x, y, PC[o[5]]); }
+        else if (o[0] === 'h') { // голова: строки 0–13, столбцы 4–13 спрайта; 0 – прямо, 1 – макушка влево, 2 – макушка вправо
+          for (var r = 0; r <= 13; r++) for (var c = 4; c <= 13; c++) {
+            var ch = s[r][c]; if (ch === '.') continue;
+            var X, Y;
+            if (o[3] === 0) { X = o[1] + c - 4; Y = o[2] + r; }
+            else if (o[3] === 1) { X = o[1] + r; Y = o[2] + (13 - c); }
+            else { X = o[1] + (13 - r); Y = o[2] + (c - 4); }
+            set(X, Y, pal[ch]);
+          }
+        }
+      });
+      var out = g.slice();
+      for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) if (!g[y * W + x]) {
+        if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(function (q) { var X = x + q[0], Y = y + q[1]; return X >= 0 && Y >= 0 && X < W && Y < H && g[Y * W + X]; })) out[y * W + x] = '#131a28';
+      }
+      var floor = P.floor !== false;
+      cv.width = W; cv.height = H + (floor ? 3 : 0);
+      var c2 = cv.getContext('2d');
+      c2.clearRect(0, 0, cv.width, cv.height);
+      if (floor) { c2.fillStyle = '#2C5DA8'; c2.fillRect(2, H, W - 4, 2); c2.fillStyle = '#1b3d78'; c2.fillRect(2, H + 2, W - 4, 1); }
+      out.forEach(function (v, i) { if (v) { c2.fillStyle = v; c2.fillRect(i % W, Math.floor(i / W), 1, 1); } });
+      cv.style.width = (W * 5) + 'px'; cv.style.height = (cv.height * 5) + 'px';
+    });
+  }
+  var animT = 0;
+  function animate(cv, name) {
+    clearInterval(animT);
+    var fr = 0, frames = [];
+    // оба кадра рисуются в отдельные холсты, затем по очереди копируются
+    var a = document.createElement('canvas'), b = document.createElement('canvas');
+    Promise.all([drawPose(a, name, 0), drawPose(b, name, 1)]).then(function () {
+      frames = [a, b];
+      function show() {
+        if (!document.body.contains(cv)) { clearInterval(animT); return; }
+        var f = frames[fr]; cv.width = f.width; cv.height = f.height; cv.style.width = f.style.width; cv.style.height = f.style.height;
+        cv.getContext('2d').drawImage(f, 0, 0); fr = 1 - fr;
+      }
+      show(); animT = setInterval(show, 900);
+    });
+  }
+
+  /* ---------- CSS ---------- */
+  var css = '' +
+    '.fit .ch{background:var(--px-bg);color:var(--px-ink);padding:12px}' +
+    '.fit .ch-top{display:flex;gap:12px;align-items:stretch}' +
+    '.fit .ch-por{flex:none;width:112px;background:#3b2112;display:flex;align-items:flex-end;justify-content:center;padding:22px 0 0;position:relative;overflow:hidden}' +
+    '.fit .ch-por canvas{image-rendering:pixelated;max-width:104px;height:auto}' +
+    '.fit .ch-por .lv{position:absolute;left:5px;top:4px;font-family:Tiny5,Onest,sans-serif;font-size:13px;color:#E8C060}' +
+    '.fit .ch-st{flex:1;display:flex;flex-direction:column;gap:9px;justify-content:center;min-width:0}' +
+    '.fit .ch-s .t{display:flex;justify-content:space-between;align-items:baseline;font-family:Tiny5,Onest,sans-serif;font-size:15px;gap:4px}' +
+    '.fit .ch-s .t small{font-family:Onest,sans-serif;font-size:11px;opacity:.65;white-space:nowrap}' +
+    '.fit .ar2{font-family:"Noto Naskh Arabic",serif;font-size:14px;opacity:.75;margin-left:4px}' +
+    '.pbar{height:10px;background:var(--px-btn-lo);margin-top:3px;display:flex;gap:2px;padding:2px}' +
+    '.pbar i{flex:1;background:var(--px-btn)}.pbar i.on{background:var(--c)}' +
+    '.fit .wk2{display:flex;gap:4px;margin-top:12px}' +
+    '.fit .wd{flex:1;text-align:center;font-family:Tiny5,Onest,sans-serif;font-size:12px}' +
+    '.fit .wd span{display:block;opacity:.7;margin-bottom:3px}' +
+    '.fit .wd b{display:flex;height:28px;align-items:center;justify-content:center;font-weight:400;font-size:13px}' +
+    '.fit .wd.cur span{opacity:1;color:var(--px-acc)}.fit .wd.cur b{outline:3px solid var(--px-acc);outline-offset:1px}' +
+    '.fit .ch-meas{display:flex;justify-content:space-between;margin-top:10px;font-size:12px;opacity:.85;gap:6px}' +
+    '.fit .tip2,.flock .tip2,.ftr .tip2{font-size:12px;opacity:.75;margin-top:8px}' +
+    '.fit .ceil{font-size:12px;margin-top:8px;color:var(--px-acc)}' +
+    '.fbtn{display:block;width:calc(100% - 6px);margin:14px 3px 3px;border:0;border-radius:0;background:#2C5DA8;color:#fff;font-family:Tiny5,Onest,sans-serif;font-size:17px;padding:11px 12px 14px;text-align:center;' +
+      'box-shadow:0 -3px 0 0 var(--px-line),0 3px 0 0 var(--px-line),-3px 0 0 0 var(--px-line),3px 0 0 0 var(--px-line),inset 0 -4px 0 0 rgba(0,0,0,.3)}' +
+    '.fbtn small{display:block;font-family:Onest,sans-serif;font-size:11px;opacity:.85;margin-top:2px}' +
+    '.fbtn.alt{background:var(--px-btn);color:var(--px-ink);box-shadow:0 -3px 0 0 var(--px-line),0 3px 0 0 var(--px-line),-3px 0 0 0 var(--px-line),3px 0 0 0 var(--px-line),inset 0 -4px 0 0 var(--px-btn-lo)}' +
+    '.fbtn:active{transform:translateY(2px)}.fbtn:disabled{opacity:.5}' +
+    '.flink{display:block;margin:10px auto 0;background:none;border:0;color:var(--ink2);font-size:13px;text-decoration:underline;text-underline-offset:3px}' +
+    '.ftr{background:var(--px-bg);color:var(--px-ink);padding:12px;margin:3px}' +
+    '.ftr .sub{font-size:12px;opacity:.7}' +
+    '.ftr h3{font-family:Tiny5,Onest,sans-serif;font-weight:400;font-size:20px;color:var(--px-acc);margin:4px 0 2px}' +
+    '.ftr .steps{display:flex;gap:4px;margin:12px 0}' +
+    '.ftr .steps i{flex:1;height:8px;background:var(--px-btn-lo)}.ftr .steps i.on{background:var(--px-acc)}.ftr .steps i.cur{background:#E8C060}' +
+    '.ftr .pose{background:#e3d3b0;min-height:150px;display:flex;align-items:center;justify-content:center;margin:3px;padding:8px 0}' +
+    '.ftr .pose canvas{image-rendering:pixelated;max-width:100%;height:auto}' +
+    '.ftr .ex{font-family:Tiny5,Onest,sans-serif;font-size:22px;margin:14px 3px 2px}' +
+    '.ftr .cue{font-size:13px;line-height:1.45;margin:6px 3px;padding-left:18px}.ftr .cue li{margin-bottom:3px}' +
+    '.ftr .set{display:flex;justify-content:space-between;align-items:center;margin:14px 3px 0;font-family:Tiny5,Onest,sans-serif;font-size:16px}' +
+    '.ftr .set b{font-weight:400;font-size:30px;color:var(--px-acc)}.ftr .set b small{font-size:14px;color:var(--px-ink)}' +
+    '.ftr .note{font-size:12px;opacity:.7;margin:2px 3px 0}' +
+    '.ftr .row3{display:flex;gap:6px;margin:8px 3px 0}' +
+    '.ftr .row3 button{flex:1;text-align:center;padding:10px 0;border:0;border-radius:0;background:var(--px-btn);color:var(--px-ink);font-family:Tiny5,Onest,sans-serif;font-size:14px;box-shadow:inset 0 -3px 0 var(--px-btn-lo)}' +
+    '.ftr .row3 button.on{background:#4f884c;color:#fff;box-shadow:none}.ftr .row3 button.go{background:#2C5DA8;color:#fff;box-shadow:none}' +
+    '.ftr .timer{font-family:Tiny5,Onest,sans-serif;font-size:44px;text-align:center;margin:14px 0 0;color:var(--px-acc)}' +
+    '.ftr .tlab{font-size:12px;opacity:.7;text-align:center}' +
+    '.ftr .mrow{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-family:Tiny5,Onest,sans-serif;font-size:16px}' +
+    '.ftr .stp2{display:flex;align-items:center}.ftr .stp2 button{width:40px;height:40px;border:0;border-radius:0;background:var(--px-btn);color:var(--px-ink);font-size:20px;box-shadow:inset 0 -3px 0 var(--px-btn-lo)}' +
+    '.ftr .stp2 input{width:80px;text-align:center;font-family:Tiny5,Onest,sans-serif;font-size:22px;border:0;background:transparent;color:var(--px-ink)}' +
+    '.ftr .mh{font-family:Tiny5,Onest,sans-serif;font-size:14px;margin:16px 0 6px}' +
+    '.ftr canvas.chart{image-rendering:pixelated;width:100%;aspect-ratio:160/56}' +
+    '.ftr .mleg{display:flex;justify-content:space-between;font-size:12px;margin-top:6px;gap:8px}' +
+    '.ftr .chips{display:flex;gap:4px;margin-top:8px}.ftr .chips button{flex:1;padding:9px 0;border:0;border-radius:0;background:var(--px-btn);color:var(--px-ink);font-family:Tiny5,Onest,sans-serif;font-size:13px;box-shadow:inset 0 -3px 0 var(--px-btn-lo)}' +
+    '.ftr .chips button.on{background:var(--px-acc);color:#fff;box-shadow:none}' +
+    '.flock{background:var(--px-bg);color:var(--px-ink);padding:14px;margin:12px 3px 3px}' +
+    '.flock .t{font-family:Tiny5,Onest,sans-serif;font-size:18px;color:#ae394a}' +
+    '.flock .need{display:flex;justify-content:space-between;font-family:Tiny5,Onest,sans-serif;font-size:15px;margin-top:8px}' +
+    '.fdone{font-family:Tiny5,Onest,sans-serif;font-size:22px;color:var(--px-acc);text-align:center;margin:18px 0 4px}' +
+    '.fgain{display:flex;justify-content:center;gap:16px;font-family:Tiny5,Onest,sans-serif;font-size:16px;margin-top:8px}';
+  function injectCss() { if (document.getElementById('fit-css')) return; var s = document.createElement('style'); s.id = 'fit-css'; s.textContent = css; document.head.appendChild(s); }
+
+  /* ---------- карточка «Мансур» ---------- */
+  function bar(n, of, col) { var h = '<div class="pbar" style="--c:' + col + '">'; for (var i = 0; i < of; i++) h += '<i class="' + (i < n ? 'on' : '') + '"></i>'; return h + '</div>'; }
+  function statHtml(t) {
+    var xp = ST.xp[t], L = lvl(xp), a = thr(L), b = thr(L + 1);
+    return '<div class="ch-s"><div class="t"><span>' + T[t].name + ' ' + L + '<span class="ar2">' + T[t].ar + '</span></span><small>' + (xp - a) + ' / ' + (b - a) + '</small></div>' +
+      bar(Math.floor((xp - a) / (b - a) * 10), 10, T[t].col) + '</div>';
+  }
+  function weekHtml() {
+    return '<div class="wk2">' + week().map(function (c) {
+      var st, txt;
+      if (c.t === 'r') { st = 'background:var(--px-btn-lo);color:var(--px-ink);opacity:.7'; txt = '–'; }
+      else if (c.miss) { st = 'background:var(--px-btn);opacity:.45'; txt = ''; }
+      else if (c.done) { st = 'background:' + T[c.t].col + ';color:#fff'; txt = '✓'; }
+      else { st = 'background:var(--px-btn);color:' + T[c.t].col + ';box-shadow:inset 0 0 0 2px ' + T[c.t].col; txt = T[c.t].short; }
+      return '<div class="wd' + (c.cur ? ' cur' : '') + '"><span>' + c.day + '</span><b style="' + st + '">' + txt + '</b></div>';
+    }).join('') + '</div>';
+  }
+  function measDue() { var m = MEAS[MEAS.length - 1]; return !m || diff(today(), m.d) >= 7; }
+  function fmt1(x) { return String(x).replace('.', ','); }
+  function ceilings() {
+    var out = [];
+    if (!ST.bar && atCeil('row')) out.push('Тяга упёрлась в потолок. Пора купить турник и отметить его в настройках.');
+    else if (atCeil('row')) out.push('Тяга упёрлась в потолок: для роста нужна гантель тяжелее 12 кг.');
+    if (atCeil('lunge')) out.push('Присед с гантелью 12 кг упёрся в потолок: нужна гантель тяжелее.');
+    return out;
+  }
+  function atCeil(id) { var e = ST.ex[id], st = EX[id]; return e.st === st.length - 1 && e.n >= st[e.st].max; }
+  function card() {
+    injectCss();
+    if (loadErr) return '<div class="card fit"><h2 class="h">Мансур</h2><div class="empty">' + esc(loadErr) + '</div><button class="ghost" id="fit-retry">Повторить</button></div>';
+    if (!ready) return '<div class="card fit"><h2 class="h">Мансур</h2><div class="empty">Загрузка…</div></div>';
+    var L = body(), tp = todayPlan(), m = MEAS[MEAS.length - 1], due = measDue();
+    var h = '<div class="card fit"><h2 class="h">Мансур</h2><div class="ch pxf">' +
+      '<div class="ch-top"><div class="ch-por"><span class="lv">Тело ' + L + '</span><canvas id="fit-spr"></canvas></div><div class="ch-st">' +
+      statHtml('s') + statHtml('n') + statHtml('k') + '</div></div>' + weekHtml() +
+      '<div class="ch-meas"><span>Вес ' + (m ? fmt1(m.kg) + ' кг' : '–') + '</span><span>Талия ' + (m ? fmt1(m.cm) + ' см' : '–') + '</span>' +
+      (due ? '' : '<span>Замер через ' + (7 - diff(today(), m.d)) + ' ' + plural(7 - diff(today(), m.d), 'день', 'дня', 'дней') + '</span>') + '</div>' +
+      (due ? '<button class="fbtn alt" id="fit-meas" style="margin-top:12px">Замер недели</button>' : '') +
+      ceilings().map(function (t) { return '<div class="ceil">' + esc(t) + '</div>'; }).join('') +
+      '</div>';
+    var sets = setsNow();
+    if (tp.done) h += '<div class="fdone" style="font-size:17px">Сегодня: ' + T[tp.t].name + ' – выполнено</div>';
+    else if (tp.t === 'r') h += '<div class="fdone" style="font-size:17px">Сегодня отдых</div><button class="flink" id="fit-anyway">Всё равно потренироваться</button>';
+    else {
+      var n = dayEx(tp.t).length;
+      h += '<button class="fbtn" id="fit-go">Сегодня: ' + T[tp.t].name + '<small>' + minutes(tp.t, sets) + ' ' + plural(minutes(tp.t, sets), 'минута', 'минуты', 'минут') + ' · ' + n + ' ' + plural(n, 'упражнение', 'упражнения', 'упражнений') + '</small></button>' +
+        '<button class="flink" id="fit-min">Только минимум – по одному подходу</button>';
+    }
+    h += '<button class="flink" id="fit-set">Настройки</button></div>';
+    return h;
+  }
+  function bind() {
+    if (document.getElementById('fit-retry')) document.getElementById('fit-retry').onclick = function () { loadErr = ''; load(); };
+    if (!ready) return;
+    var cv = document.getElementById('fit-spr'); if (cv) drawSprite(cv, body());
+    var tp = todayPlan();
+    function on(id, f) { var b = document.getElementById(id); if (b) b.onclick = f; }
+    on('fit-go', function () { session(tp.t, false); });
+    on('fit-min', function () { session(tp.t, true); });
+    on('fit-anyway', function () { session(ST.next, false); });
+    on('fit-meas', measOpen);
+    on('fit-set', settings);
+  }
+  function quest() {
+    if (!ready) return null;
+    var tp = todayPlan();
+    if (tp.t === 'r' && !tp.done) return { t: 'Тренировка тела', n: 'отдых', ok: true };
+    return { t: 'Тренировка тела', n: tp.done ? '1 / 1' : '0 / 1', ok: tp.done };
+  }
+
+  /* ---------- тренировка ---------- */
+  var tm = { left: 0, run: false, id: 0, total: 0, lab: '' };
+  function timerSet(sec, lab) { clearInterval(tm.id); tm = { left: sec, total: sec, run: false, id: 0, lab: lab }; timerShow(); }
+  function timerShow() {
+    var el = document.getElementById('fit-t'); if (!el) { clearInterval(tm.id); return; }
+    var m = Math.floor(tm.left / 60), s = tm.left % 60;
+    el.textContent = m + ':' + (s < 10 ? '0' : '') + s;
+    var lab = document.getElementById('fit-tl'); if (lab) lab.textContent = tm.lab;
+  }
+  function timerStart() {
+    if (tm.run || tm.left <= 0) return;
+    tm.run = true;
+    tm.id = setInterval(function () {
+      if (!document.getElementById('fit-t')) { clearInterval(tm.id); return; }
+      tm.left = Math.max(0, tm.left - 1); timerShow();
+      if (tm.left === 0) { clearInterval(tm.id); tm.run = false; D.haptic('success'); }
+    }, 1000);
+  }
+  function timerPause() { clearInterval(tm.id); tm.run = false; }
+  function timerRestart() { clearInterval(tm.id); tm.run = false; tm.left = tm.total; timerShow(); }
+
+  function session(t, minimum) {
+    var td = today();
+    // перерыв дольше недели: нормы ниже на 10% (один раз за перерыв)
+    var last = lastDate();
+    if (last && diff(td, last) > 7 && ST.brk !== last) {
+      Object.keys(ST.ex).forEach(function (id) { var e = ST.ex[id], s = EX[id][e.st]; e.n = Math.max(s.min, Math.round(e.n * 0.9)); });
+      ST.brk = last;
+    }
+    var list = dayEx(t), sets = minimum ? 1 : setsNow(), i = 0, k = 1, feel = {};
+    D.open(T[t].name);
+    function render() {
+      var id = list[i], e = ST.ex[id], s = EX[id][e.st];
+      var total = list.length * sets, pos = i * sets + k - 1;
+      D.prog(pos / total);
+      var steps = ''; for (var j = 0; j < total; j++) steps += '<i class="' + (j < pos ? 'on' : (j === pos ? 'cur' : '')) + '"></i>';
+      var unit = s.sec ? 'сек' : '', lastSet = k === sets;
+      var f = feel[id] == null ? 1 : feel[id];
+      var h = '<div class="ftr pxf"><div class="sub">' + T[t].name + ' · упражнение ' + (i + 1) + ' из ' + list.length + '</div><h3>' + esc(s.name) + '</h3>' +
+        '<div class="steps">' + steps + '</div><div class="pose pxf"><canvas id="fit-pose"></canvas></div>' +
+        '<div class="ex">Подход ' + k + ' из ' + sets + '</div><ul class="cue">' + s.cues.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' +
+        '<div class="set"><span>Норма подхода</span><b>' + e.n + (unit || s.side ? ' <small>' + (unit ? 'сек' : '') + (s.side ? (unit ? ' ' : '') + 'на сторону' : '') + '</small>' : '') + '</b></div>' +
+        '<div class="note">ступень ' + (e.st + 1) + ' из ' + EX[id].length + '</div>' +
+        (lastSet && !minimum ? '<div class="note" style="margin-top:14px">Как далось?</div><div class="row3" id="fit-feel">' +
+          ['Легко', 'Норм', 'Тяжело'].map(function (x, q) { return '<button data-q="' + q + '" class="' + (q === f ? 'on' : '') + '">' + x + '</button>'; }).join('') + '</div>' : '') +
+        '<button class="fbtn" id="fit-done">Сделал</button>' +
+        '<div class="timer" id="fit-t">0:00</div><div class="tlab" id="fit-tl"></div>' +
+        '<div class="row3"><button class="go" id="fit-ts">Запустить</button><button id="fit-tp">Пауза</button><button id="fit-tr">Рестарт</button></div></div>';
+      D.body(h);
+      animate(document.getElementById('fit-pose'), s.pose);
+      if (s.sec) timerSet(e.n, 'удержание'); else timerSet(id === 'pull' ? 60 : REST_SEC, 'отдых после подхода');
+      document.getElementById('fit-ts').onclick = timerStart;
+      document.getElementById('fit-tp').onclick = timerPause;
+      document.getElementById('fit-tr').onclick = timerRestart;
+      var fb = document.getElementById('fit-feel');
+      if (fb) Array.prototype.forEach.call(fb.querySelectorAll('button'), function (b) {
+        b.onclick = function () { feel[id] = Number(b.getAttribute('data-q')); Array.prototype.forEach.call(fb.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); }); };
+      });
+      document.getElementById('fit-done').onclick = function () {
+        D.haptic('tap');
+        if (k < sets) { k++; render(); return; }
+        if (!minimum) progress(id, feel[id] == null ? 1 : feel[id]);
+        if (i < list.length - 1) { i++; k = 1; render(); return; }
+        finish(t, minimum);
+      };
+    }
+    render();
+  }
+  function progress(id, f) {
+    var e = ST.ex[id], steps = EX[id], s = steps[e.st];
+    e.n += (s.sec ? [5, 3, 0] : [2, 1, 0])[f];
+    e.h = f === 2 ? (e.h || 0) + 1 : 0;
+    if (e.h >= 4) { e.n = Math.max(s.min, Math.round(e.n * 0.8)); e.h = 0; } // разгрузка после четырёх «Тяжело» подряд
+    if (e.n > s.max) {
+      if (e.st < steps.length - 1) { e.st++; e.n = steps[e.st].min; e.h = 0; }
+      else e.n = s.max;
+    }
+  }
+  function finish(t, minimum) {
+    var td = today(), last = lastDate(), before = lvl(ST.xp[t]);
+    var gap = last ? diff(td, last) : 0;
+    var gain = minimum ? XP_MIN : XP_FULL;
+    if (last && gap >= 3 && !doneOn(td)) gain = Math.round(gain * 1.5);
+    var first = !doneOn(td);
+    if (first) {
+      ST.xp[t] += gain;
+      ST.top[t] = Math.max(ST.top[t] || 1, lvl(ST.xp[t]));
+      LOG.push({ d: td, t: t, f: !minimum });
+      if (t === ST.next) ST.next = CYCLE[(CYCLE.indexOf(t) + 1) % 3];
+      ST.dec = '';
+    }
+    D.prog(1);
+    var after = lvl(ST.xp[t]);
+    D.body('<div class="ftr pxf"><div class="fdone">Тренировка выполнена</div>' +
+      (first ? '<div class="fgain"><span style="color:' + T[t].col + '">' + T[t].name + ' +' + gain + '</span></div>' +
+        (after > before ? '<div class="fdone" style="font-size:17px">' + T[t].name + ': уровень ' + after + '</div>' : '') : '<div class="tlab">Сегодня опыт уже начислен</div>') +
+      '<div class="tlab" id="fit-sv" style="margin-top:10px">Сохраняю…</div><button class="fbtn" id="fit-close">Закрыть</button></div>');
+    document.getElementById('fit-close').onclick = function () { D.close(); };
+    saveAll().then(function () {
+      var sv = document.getElementById('fit-sv'); if (sv) sv.textContent = 'Сохранено';
+      if (first) D.habitDone();
+    }).catch(function (e) { var sv = document.getElementById('fit-sv'); if (sv) sv.textContent = e.message; D.toast(e.message, true); });
+    D.haptic('success');
+  }
+
+  /* ---------- замер ---------- */
+  function measOpen() {
+    var m = MEAS[MEAS.length - 1], kg = m ? m.kg : 82, cm = m ? m.cm : 86;
+    D.open('Замер недели'); D.prog(0);
+    D.body('<div class="ftr pxf"><div class="tip2" style="margin-top:0">Утром, натощак, до еды. Талия – на уровне пупка, на спокойном выдохе, лента без натяжения.</div>' +
+      '<div class="mrow"><span>Вес, кг</span><div class="stp2"><button data-f="kg" data-d="-0.1">–</button><input id="fit-kg" inputmode="decimal" value="' + fmt1(kg) + '"><button data-f="kg" data-d="0.1">+</button></div></div>' +
+      '<div class="mrow"><span>Талия, см</span><div class="stp2"><button data-f="cm" data-d="-0.5">–</button><input id="fit-cm" inputmode="decimal" value="' + fmt1(cm) + '"><button data-f="cm" data-d="0.5">+</button></div></div>' +
+      '<button class="fbtn" id="fit-msave">Записать</button>' + chartHtml() + '</div>');
+    drawChart();
+    Array.prototype.forEach.call(document.querySelectorAll('.stp2 button'), function (b) {
+      b.onclick = function () {
+        var inp = document.getElementById('fit-' + b.getAttribute('data-f'));
+        var v = Number(String(inp.value).replace(',', '.')) || 0;
+        v = Math.round((v + Number(b.getAttribute('data-d'))) * 10) / 10;
+        inp.value = fmt1(v);
+      };
+    });
+    document.getElementById('fit-msave').onclick = function () {
+      var kgv = Number(String(document.getElementById('fit-kg').value).replace(',', '.'));
+      var cmv = Number(String(document.getElementById('fit-cm').value).replace(',', '.'));
+      if (!(kgv >= 30 && kgv <= 250) || !(cmv >= 40 && cmv <= 200)) { D.toast('Проверьте вес и талию', true); return; }
+      var td = today();
+      MEAS = MEAS.filter(function (x) { return x.d !== td; });
+      MEAS.push({ d: td, kg: Math.round(kgv * 10) / 10, cm: Math.round(cmv * 10) / 10 });
+      this.disabled = true;
+      setItem('fit_m', packMeas()).then(function () { D.toast('Замер записан'); D.close(); })
+        .catch(function (e) { D.toast(e.message, true); var b = document.getElementById('fit-msave'); if (b) b.disabled = false; });
+    };
+  }
+  function chartHtml() {
+    if (MEAS.length < 2) return '';
+    var a = MEAS.slice(-6), f = a[0], l = a[a.length - 1];
+    return '<div class="mh">Последние ' + a.length + ' ' + plural(a.length, 'замер', 'замера', 'замеров') + '</div><canvas class="chart" id="fit-ch" width="160" height="56"></canvas>' +
+      '<div class="mleg"><span style="color:#2C5DA8">■ талия ' + fmt1(f.cm) + ' → ' + fmt1(l.cm) + '</span><span style="color:#ae394a">■ вес ' + fmt1(f.kg) + ' → ' + fmt1(l.kg) + '</span></div>';
+  }
+  function drawChart() {
+    var cv = document.getElementById('fit-ch'); if (!cv) return;
+    var a = MEAS.slice(-6), c = cv.getContext('2d'), n = a.length, stepX = 144 / Math.max(1, n - 1);
+    c.clearRect(0, 0, 160, 56);
+    c.fillStyle = 'rgba(128,110,80,.25)'; for (var i = 0; i < n; i++) c.fillRect(8 + Math.round(i * stepX), 4, 1, 48);
+    function line(vals, col) {
+      var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals); if (mx - mn < 1) { mx += .5; mn -= .5; }
+      var pts = vals.map(function (v, i) { return [8 + i * stepX, 50 - (v - mn) / (mx - mn) * 44]; });
+      c.fillStyle = col;
+      for (var q = 0; q < pts.length - 1; q++) { var p = pts[q], r = pts[q + 1]; for (var t = 0; t <= 1; t += .02) c.fillRect(Math.round(p[0] + (r[0] - p[0]) * t), Math.round(p[1] + (r[1] - p[1]) * t), 1, 2); }
+      pts.forEach(function (p) { c.fillRect(Math.round(p[0]) - 2, Math.round(p[1]) - 2, 4, 4); });
+    }
+    line(a.map(function (m) { return m.cm; }), '#2C5DA8');
+    line(a.map(function (m) { return m.kg; }), '#ae394a');
+  }
+
+  /* ---------- настройки ---------- */
+  function settings() {
+    D.open('Настройки тренировок'); D.prog(0);
+    function draw() {
+      D.body('<div class="ftr pxf"><div class="mh" style="margin-top:0">День отдыха</div><div class="chips" id="fit-rest">' +
+        DAYS.map(function (d, i) { return '<button data-i="' + i + '" class="' + (i === ST.rest ? 'on' : '') + '">' + d + '</button>'; }).join('') + '</div>' +
+        '<div class="mh">Турник</div><div class="chips" id="fit-bar"><button data-v="0" class="' + (!ST.bar ? 'on' : '') + '">Нет</button><button data-v="1" class="' + (ST.bar ? 'on' : '') + '">Есть</button></div>' +
+        '<div class="tip2">С турником в дни «Сила» добавляются подтягивания: вис, подъём лопаток, негативы, с резиной, полные.</div>' +
+        '<button class="fbtn" id="fit-sclose">Готово</button></div>');
+      Array.prototype.forEach.call(document.querySelectorAll('#fit-rest button'), function (b) { b.onclick = function () { ST.rest = Number(b.getAttribute('data-i')); draw(); }; });
+      Array.prototype.forEach.call(document.querySelectorAll('#fit-bar button'), function (b) { b.onclick = function () { ST.bar = b.getAttribute('data-v') === '1'; draw(); }; });
+      document.getElementById('fit-sclose').onclick = function () {
+        saveState().then(function () { D.close(); }).catch(function (e) { D.toast(e.message, true); });
+      };
+    }
+    draw();
+  }
+
+  /* ---------- сцены ---------- */
+  function tagOf(scene, choice) { return TAG[scene] && TAG[scene][choice] || ''; }
+  function liveBonus(scene, choice) { var t = tagOf(scene, choice); return t && ready ? Math.floor(lvl(ST.xp[t]) / 2) : 0; }
+  function keepBonus(scene, choice, b) {
+    if (!ready || !tagOf(scene, choice)) return;
+    ST.rb[scene] = b; saveState().catch(function () {});
+  }
+  function pastBonus(scene, choice) { return ready && tagOf(scene, choice) && ST.rb[scene] ? ST.rb[scene] : 0; }
+  function gate(scene) {
+    var g = GATE[scene]; if (!g || !ready) return null;
+    var L = lvl(ST.xp[g.t]); if (L >= g.need) return null;
+    var a = thr(L), b = thr(L + 1), xp = ST.xp[g.t], left = thr(g.need) - xp, n = Math.ceil(left / XP_FULL);
+    return { html: '<div class="flock pxf"><div class="t">Сцена закрыта</div><div style="font-size:13px;margin-top:6px">' + esc(g.text) + '</div>' +
+      '<div class="need"><span>' + T[g.t].name + ' ' + g.need + '</span><span style="color:#ae394a">сейчас ' + L + ' · ' + (xp - a) + '/' + (b - a) + '</span></div>' +
+      bar(Math.floor((xp - a) / (b - a) * 10), 10, T[g.t].col) +
+      '<div class="tip2">Примерно ' + n + ' ' + plural(n, 'тренировка', 'тренировки', 'тренировок') + ' «' + T[g.t].name + '».</div></div>' };
+  }
+  function tname(scene, choice) { var t = tagOf(scene, choice); return t ? T[t].name : ''; }
+
+  window.FIT = {
+    init: function (deps) { D = deps; injectCss(); },
+    _pose: drawPose, load: load, card: card, bind: bind, quest: quest,
+    gate: gate, liveBonus: liveBonus, keepBonus: keepBonus, pastBonus: pastBonus, tname: tname,
+    ready: function () { return ready; }
+  };
+})();
