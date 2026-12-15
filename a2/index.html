@@ -1,0 +1,1147 @@
+<!doctype html>
+<!--
+  Арабский A2+ – мини-приложение Telegram для повторения литературного арабского.
+  Уроки – season.json рядом со страницей (собирается из a2-src, см. README там).
+  Прогресс – CloudStorage Telegram (https://core.telegram.org/bots/webapps#cloudstorage), копия в localStorage.
+  Без Telegram страница работает как демо, прогресс в браузере.
+-->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Арабский · повторение</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;600&family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F4F2ED;--card:#FFFFFF;--sunk:#EDEAE3;--sunk-press:#E2DED5;
+  --ink:#1C1B19;--ink2:#5E5A53;--ink3:#736E66;--line:rgba(28,27,25,.09);
+  --seg-on:#FFFFFF;--ok:#2F6B57;--ok-soft:#E1EEE7;--warn:#875810;--warn-soft:#F5EAD5;--bad:#A0461F;--bad-soft:#F7E4DA;--blue:#335E99;
+  --scrim:rgba(28,27,25,.18);
+  --r:22px;
+}
+html[data-theme="dark"]{
+  --bg:#121211;--card:#1C1B19;--sunk:#272623;--sunk-press:#33312D;
+  --ink:#F1EEE7;--ink2:#B6B1A7;--ink3:#8F8A81;--line:rgba(255,255,255,.08);
+  --seg-on:#3A3834;--ok:#7DB89F;--ok-soft:#1E2F28;--warn:#E3A857;--warn-soft:#352A18;--bad:#E58566;--bad-soft:#3A231B;--blue:#86A9DB;
+  --scrim:rgba(0,0,0,.35);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font-family:Onest,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.4;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+input{font:inherit;color:inherit}
+.num{font-variant-numeric:tabular-nums}
+main{max-width:480px;margin:0 auto;padding:12px 16px calc(28px + env(safe-area-inset-bottom))}
+.card{background:var(--card);border-radius:var(--r);padding:16px;margin-bottom:10px}
+.label{font-size:13px;color:var(--ink2)}
+.shake{animation:shake .32s}
+@keyframes shake{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+.ghost{width:100%;height:46px;border-radius:14px;border:1px solid var(--line);font-weight:500;margin-top:12px}
+.empty{padding:6px 0 2px;color:var(--ink3)}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:14px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:calc(100% - 32px);text-align:center;z-index:40}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#toast.err{background:var(--bad);color:#fff}
+:root{--sys:#1F6F6B;--sys-soft:#DDEEEC;--sys-ink:#0F3A38;--gold:#9A6B12}
+html[data-theme="dark"]{--sys:#6FC0B8;--sys-soft:#16302E;--sys-ink:#CFF0EC;--gold:#E3B45A}
+.ar{font-family:"Noto Naskh Arabic","Geeza Pro","Arabic Typesetting",serif;direction:rtl;unicode-bidi:isolate}
+.sys{border:1.5px solid var(--sys);background:var(--card);box-shadow:0 0 0 4px var(--sys-soft)}
+.sys-h{font-size:12px;font-weight:600;letter-spacing:.14em;color:var(--sys);text-transform:uppercase}
+.sys-title{font-size:19px;font-weight:600;margin:4px 0 10px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
+.stat{background:var(--sunk);border-radius:12px;padding:8px 10px}
+.stat b{display:block;font-size:19px;font-weight:600}
+.stat span{font-size:12px;color:var(--ink2)}
+.rx-h{font-size:17px;margin:18px 0 6px}
+.rx-box{border-radius:12px;padding:10px 12px;margin:12px 0}
+.rx-box p{margin:4px 0}
+.rx-tip{background:rgba(70,120,220,.10);border-left:4px solid #4678DC}
+.rx-err{background:rgba(220,80,70,.10);border-left:4px solid #DC5046}
+.rx-lbl{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;opacity:.75;margin-bottom:4px}
+.c1{--cc:#4678DC}.c2{--cc:#D9822B}.c3{--cc:#2E9E6A}.c4{--cc:#A25BC8}.c5{--cc:#C94F7C}
+.rx-anat,.rx-flow{margin:14px 0;text-align:center}
+.rx-parts{display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap}
+.rx-seg{display:inline-flex;flex-direction:column;align-items:center;border:2px solid var(--cc);border-radius:10px;padding:4px 10px;background:color-mix(in srgb,var(--cc) 12%,transparent)}
+.rx-seg b{font-size:26px;font-weight:400;color:var(--cc)}
+.rx-seg i{font-style:normal;font-size:11px;color:var(--ink2)}
+.rx-plus{font-size:20px;color:var(--ink3)}
+.rx-arrow{font-size:18px;color:var(--ink3);margin:4px 0}
+.rx-arrow i{font-style:normal;font-size:12px;color:var(--ink2)}
+.rx-res b,.rx-step b{display:block;font-size:30px;font-weight:400}
+.rx-res span,.rx-step span{font-size:13px;color:var(--ink2)}
+.rx-step{border:1px solid var(--line);border-radius:12px;padding:6px 10px;background:var(--sunk)}
+.rx-step.last{border:2px solid #2E9E6A}
+.rx-cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.rx-c{border-radius:12px;padding:8px;text-align:center;position:relative;border:2px solid}
+.rx-c.ok{border-color:#2E9E6A;background:rgba(46,158,106,.08)}
+.rx-c.bad{border-color:#DC5046;background:rgba(220,80,70,.08)}
+.rx-c b{display:block;font-size:24px;font-weight:400}
+.rx-c span{font-size:13px}
+.rx-c i{display:block;font-style:normal;font-size:12px;color:var(--ink2);margin-top:4px}
+.rx-mark{position:absolute;top:4px;left:8px;font-weight:700}
+.rx-c.ok .rx-mark{color:#2E9E6A}.rx-c.bad .rx-mark{color:#DC5046}
+.rx-groups{display:grid;gap:8px;margin:12px 0}
+.rx-g{border-left:4px solid var(--cc);background:color-mix(in srgb,var(--cc) 8%,transparent);border-radius:10px;padding:8px 10px}
+.rx-g i{display:block;font-style:normal;font-size:12px;color:var(--ink2);margin-top:4px}
+.rx-chips{display:flex;flex-wrap:wrap;gap:6px}
+.rx-chips span{font-size:22px;min-width:34px;text-align:center;border-radius:8px;background:var(--card,rgba(255,255,255,.5));padding:2px 6px;color:var(--cc)}
+.rx-ex{margin:10px 0}
+.rx-e{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px dashed var(--line)}
+.rx-e b{font-size:22px;font-weight:400;order:2;text-align:right}
+.rx-e span{font-size:14px;color:var(--ink2)}
+.rx-grid-w{overflow-x:auto;margin:12px 0}
+.rx-grid{border-collapse:collapse;width:100%;font-size:14px}
+.rx-grid th{font-size:12px;color:var(--ink2);font-weight:600;padding:4px 6px;text-align:center}
+.rx-grid td{border-top:1px solid var(--line);padding:6px;text-align:center}
+.rx-grid td.c1,.rx-grid td.c2,.rx-grid td.c3,.rx-grid td.c4,.rx-grid td.c5{color:var(--cc)}
+.rx-grid .ar{font-size:20px}
+.rx-pos{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0;text-align:center}
+.rx-p b{display:block;font-size:22px;font-weight:400}
+.rx-p span{font-size:12px;color:var(--ink2)}
+.rx-pic{position:relative;height:64px;margin:0 auto 4px;width:84px}
+.rx-pic .box{position:absolute;left:26px;top:22px;width:32px;height:24px;border:2px solid var(--ink3);border-radius:4px}
+.rx-pic .dot{position:absolute;width:12px;height:12px;border-radius:50%;background:#D9822B}
+.p-over .dot{left:36px;top:2px}.p-under .dot{left:36px;top:52px}.p-in .dot{left:36px;top:29px}
+.p-on .dot{left:36px;top:9px}.p-at .dot{left:62px;top:34px}
+.p-between .box{left:6px}.p-between .b2{left:50px}.p-between .dot{left:37px;top:30px}
+.p-from .dot{left:66px;top:12px}.p-from .box::after{content:'→';position:absolute;right:-22px;top:-12px;color:#D9822B}
+.p-to .dot{left:4px;top:30px}.p-to .box::before{content:'→';position:absolute;left:-16px;top:-2px;color:#D9822B}
+.p-with .dot{left:62px;top:28px}.p-with .box::after{content:'';position:absolute;right:-14px;top:9px;width:12px;height:2px;background:#D9822B}
+.rx-nav{display:flex;gap:8px}.rx-nav button{flex:1}
+.bld-ans{min-height:56px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:2px dashed var(--line);border-radius:12px;padding:8px;margin:10px 0}
+.bld-pool,.tap-s{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.tile{font-size:22px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--sunk);color:var(--ink);cursor:pointer}
+.tile:disabled{opacity:.35}
+.tile.right{border-color:#2E9E6A;background:rgba(46,158,106,.15);opacity:1}
+.tile.wrong{border-color:#DC5046;background:rgba(220,80,70,.15);opacity:1}
+.stat-btn{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%}
+.rx-ref{background:rgba(162,91,200,.10);border-left:4px solid #A25BC8}
+.rx-ref-t{font-weight:600;margin-bottom:2px}
+.rx-ri-w{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-top:8px}
+.rx-ri{background:var(--card);border-radius:10px;padding:6px 8px;text-align:center}
+.rx-ri b{display:block;font-size:24px;font-weight:400;line-height:1.5}
+.rx-ri>span{display:block;font-size:12px;color:var(--ink2)}
+.rx-ri i{display:block;font-style:normal;font-size:12px}
+.rx-ref-go{margin-top:8px;padding:0;border:0;background:none;color:#A25BC8;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.rl-r{margin:16px 0 4px;font-size:13px;font-weight:600;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em}
+.rl-p{display:flex;align-items:baseline;gap:10px;width:100%;padding:12px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.rl-p span{flex:1}
+.idk{margin-top:8px}
+.dr-l{display:flex;align-items:center;gap:8px}
+.dr-l .ar-input{margin-top:8px;height:50px;font-size:24px}
+.dr-l .ar-input.ok{border-color:var(--ok);background:var(--ok-soft)}
+.dr-l .ar-input.bad{border-color:var(--bad);background:var(--bad-soft)}
+.dr-n{width:18px;font-size:13px;color:var(--ink3);text-align:right}
+.btn-sys{width:100%;height:50px;margin-top:12px;border-radius:16px;background:var(--sys);color:#fff;font-size:16px;font-weight:600}
+.btn-sys:active{transform:scale(.98)}
+.btn-sys:disabled{opacity:.45}
+.arov{position:fixed;inset:0;z-index:35;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
+/* Под открытым окном страница не рисуется: на iOS слои карты и страницы под окном вызывали чёрные пятна при листании */
+body.ar-on main{visibility:hidden}
+.arov-in{max-width:480px;margin:0 auto;padding:14px 16px calc(28px + env(safe-area-inset-bottom))}
+.arov-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+/* Закрытие окна – справа, подальше от системного крестика Telegram слева вверху; красный пиксельный квадрат */
+.arov-top .x{flex:none;width:44px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:#C2412D;box-shadow:inset 0 -4px 0 #7E2416,0 0 0 2px #3B1209;cursor:pointer}
+.arov-top .x:active{box-shadow:inset 0 -1px 0 #7E2416,0 0 0 2px #3B1209;transform:translateY(2px)}
+.arov-top .x svg{width:21px;height:21px;fill:#FFF4E6;shape-rendering:crispEdges}
+.prog{flex:1;height:6px;border-radius:3px;background:var(--sunk);overflow:hidden}
+.prog b{display:block;width:100%;height:100%;background:var(--sys);transform-origin:left center;transform:scaleX(0);transition:transform .3s}
+.big-ar{font-size:44px;line-height:1.5;text-align:center;margin:18px 0 6px}
+.mid-ar{font-size:26px;line-height:1.7}
+.sub-c{text-align:center;color:var(--ink2)}
+.opts{display:grid;gap:8px;margin-top:16px}
+.opt{min-height:50px;border-radius:14px;border:1px solid var(--line);background:var(--card);padding:10px 14px;text-align:left;font-size:16px}
+.opt.right{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.opt.wrong{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.opt:disabled{cursor:default}
+.ar-input{width:100%;height:58px;border-radius:14px;border:1px solid var(--line);background:var(--card);padding:0 14px;font-size:28px;text-align:center;outline:none;margin-top:16px}
+.ar-input:focus{border-color:var(--sys)}
+.fb{margin-top:12px;padding:12px 14px;border-radius:14px;font-size:15px}
+.fb.ok{background:var(--ok-soft);color:var(--ok)}
+.fb.bad{background:var(--bad-soft);color:var(--bad)}
+.fb .ar{font-size:24px}
+.rd-ar{font-size:27px;line-height:2.05;text-align:right;background:var(--sunk);border-radius:14px;padding:10px 14px;margin-top:10px}
+.rd-ar .rd-e{background:var(--bad-soft);color:var(--bad);border-radius:6px;padding:0 3px;box-shadow:inset 0 -2px 0 var(--bad)}
+.rd-ar sup{font-family:Onest,system-ui,sans-serif;font-size:11px;font-weight:700;margin-right:2px}
+.rd-names{font-size:13px;color:var(--ink2);margin-top:8px}.rd-names .ar{font-size:18px}
+.rd-ta{display:block;width:100%;box-sizing:border-box;min-height:150px;margin-top:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:16px;line-height:1.5;resize:vertical;outline:none}
+.rd-ta:focus{border-color:var(--sys)}
+.rd-meta{display:flex;justify-content:space-between;font-size:13px;color:var(--ink2);margin-top:10px}
+.rd-ru{font-size:16px;line-height:1.75;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.rd-ru .rd-e{color:var(--bad);background:var(--bad-soft);border-radius:5px;padding:0 3px;text-decoration:line-through;text-decoration-thickness:1.5px}
+.rd-ru sup,.rd-gap sup{font-size:10px;font-weight:700;margin-left:1px;display:inline-block}
+.rd-gap{display:inline-block;font-size:12px;line-height:18px;color:var(--bad);border:1px dashed var(--bad);border-radius:6px;padding:0 5px}
+.rd-ref mark{background:var(--ok-soft);color:var(--ok);border-radius:4px;padding:0 2px}
+.rd-list{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.rd-list li{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:12px;padding:6px 12px;font-size:14px}
+.rd-list b{flex:none;width:22px;height:22px;border-radius:6px;background:var(--bad);color:#fff;font-size:12px;display:grid;place-items:center}
+.rd-list .ar{font-size:22px;min-width:64px;text-align:center}
+.rd-note{font-size:13px;color:var(--ink2);margin-top:8px;text-align:center}
+.rule p{margin:0 0 10px}
+.rule .ar{font-size:22px}
+.reward{text-align:center;padding:26px 16px}
+.reward .sys-title{font-size:22px}
+.tip{font-size:13px;color:var(--ink2)}
+[hidden]{display:none!important}
+.arov-top .x{width:40px;height:40px;border-radius:50%;background:var(--sunk);box-shadow:none}
+.arov-top .x:active{box-shadow:none;transform:scale(.94)}
+.arov-top .x svg{width:16px;height:16px;fill:var(--ink2);shape-rendering:auto}
+h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
+.home-ar{font-size:30px;line-height:1.6;margin-top:2px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.stat{background:var(--card);border-radius:16px;padding:10px 12px}
+.stat b{display:block;font-size:22px;font-weight:600}
+.stat span{font-size:12px;color:var(--ink2)}
+.plan{list-style:none;margin:8px 0 0;padding:0}
+.plan li{display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.plan li:first-child{border-top:0}
+.plan li i{flex:0 0 18px;height:18px;border-radius:5px;border:1.5px solid var(--line);margin-top:1px}
+.plan li.ok i{background:var(--ok);border-color:var(--ok)}
+.plan li.ok{color:var(--ink2)}
+.links{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.links button{background:var(--card);border-radius:16px;padding:14px;text-align:left;font-weight:500}
+.links button span{display:block;font-size:12px;color:var(--ink2);font-weight:400;margin-top:2px}
+.kw{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.kw-ar{font-size:22px;min-width:90px;text-align:right}
+.kw-ru{flex:1;font-size:14px}
+.kw-u{font-size:12px;color:var(--ink3);white-space:nowrap}
+.kw-q{width:100%;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px;margin:10px 0;outline:none}
+.fatal{padding:40px 16px;text-align:center;color:var(--bad)}
+.ar-ru{font-size:13px;color:var(--ink2)}
+.rd-ar p+p{margin-top:14px}
+
+.px-pg{text-align:center;font-size:12px;color:var(--ink3);margin-top:4px}
+</style>
+</head>
+<body>
+<main id="app"><div class="empty" style="text-align:center;padding:40px 0">Загрузка…</div></main>
+<div class="arov" id="ar-ov" hidden>
+  <div class="arov-in">
+    <div class="arov-top"><div class="prog"><b id="ar-prog"></b></div><button class="x" id="ar-x" aria-label="Закрыть"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.3 2 2 3.3 6.7 8 2 12.7 3.3 14 8 9.3l4.7 4.7 1.3-1.3L9.3 8 14 3.3 12.7 2 8 6.7z"/></svg></button></div>
+    <div class="label" id="ar-ov-title"></div>
+    <div id="ar-body"></div>
+  </div>
+</div>
+<div id="toast"></div>
+<script>
+(function () {
+  'use strict';
+  /* Повторение литературного арабского, уровень A2+. Мини-приложение Telegram.
+     Содержание сезона – season.json рядом со страницей. Прогресс – в CloudStorage Telegram
+     (Bot API 6.9+), копия – в localStorage; без Telegram страница работает на localStorage. */
+  var tg = window.Telegram && window.Telegram.WebApp;
+  var inTg = !!(tg && tg.initData);
+  var SEASON_URL = 'season.json';
+  var $ = function (id) { return document.getElementById(id); };
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function plural(n, a, b, c) { var x = n % 10, y = n % 100; return x === 1 && y !== 11 ? a : (x >= 2 && x <= 4 && (y < 12 || y > 14) ? b : c); }
+  function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function today() { return ymd(new Date()); }
+  function addDays(s, n) { var p = s.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]); d.setDate(d.getDate() + n); return ymd(d); }
+  function dow(s) { var p = s.split('-'); return (new Date(+p[0], +p[1] - 1, +p[2]).getDay() + 6) % 7; }
+  function shake(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+  function haptic(kind) { try { if (!tg || !tg.HapticFeedback) return; if (kind === 'tap') tg.HapticFeedback.impactOccurred('light'); else tg.HapticFeedback.notificationOccurred(kind); } catch (e) {} }
+  var toastTimer;
+  function toast(text, isErr) { var t = $('toast'); t.textContent = text; t.classList.toggle('err', !!isErr); t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, isErr ? 4000 : 1800); }
+  function applyTheme() {
+    var dark = inTg ? tg.colorScheme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var bg = dark ? '#121211' : '#F4F2ED';
+    try { if (inTg && tg.isVersionAtLeast('6.9')) { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); } } catch (e) {}
+  }
+
+  /* ---------- арабский текст ---------- */
+  function arBare(s) {
+    return String(s || '').normalize('NFC')
+      .replace(/[ً-ٰٟـۖ-ۭ​-‏؜⁦-⁩]/g, '')
+      .replace(/ٱ/g, 'ا').replace(/\s+/g, ' ').trim();
+  }
+  // при проверке ответа формы алифа с хамзой, мадда и ى/ي в конце слова считаются одной буквой
+  function arLoose(s) { return arBare(s).replace(/[أإآ]/g, 'ا').replace(/ى(?=\s|$)/g, 'ي').replace(/[.,،؟?!«»]/g, '').trim(); }
+  // [[арабский]], **жирный**; арабские вставки без [[ ]] изолируются автоматически
+  function arMark(s) {
+    s = String(s || '').split(/(\[\[.+?\]\])/).map(function (part, i) {
+      return i % 2 ? part : part.replace(/[؀-ۿ]+(?:[ ؀-ۿ]*[؀-ۿ])?/g, '[[$&]]');
+    }).join('');
+    return esc(s).replace(/\[\[(.+?)\]\]/g, function (m, x) { return '<span class="ar">' + x + '</span>'; })
+      .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  }
+  function arParas(s) { return String(s || '').split(/\n+/).map(function (p) { return '<p>' + arMark(p) + '</p>'; }).join(''); }
+  function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+  /* ---------- содержание ---------- */
+  var C = null;
+  function index(c) {
+    c.W = {}; c.words.forEach(function (w) { c.W[w.id] = w; });
+    c.R = {}; c.P = {};
+    c.rules.forEach(function (r) { c.R[r.id] = r; r.parts.forEach(function (p) { p.rule = r.id; c.P[p.id] = p; }); });
+    return c;
+  }
+
+  /* ---------- прогресс ----------
+     ST.next – номер следующего урока; ST.hist[n] = [дата, верно, всего]; ST.recap – дата последнего повторения правил.
+     Карточки слов: ключ «id:r» (с арабского) и «id:p» (на арабский), значение [ступень, дата следующего показа].
+     В CloudStorage значение не длиннее 4096 знаков, поэтому карточки лежат по урокам: c1, c2, … */
+  var ST = null, CARDS = {}, dirty = {};
+  var LS = 'a2-state';
+  var INT = [1, 1, 3, 7, 14, 30, 60, 120];
+  function cloudOk() { try { return inTg && tg.isVersionAtLeast('6.9') && tg.CloudStorage; } catch (e) { return false; } }
+  function lsLoad() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
+  function lsSave() { try { localStorage.setItem(LS, JSON.stringify({ st: ST, cards: CARDS })); } catch (e) {} }
+  function unitOfKey(k) { var w = C.W[k.split(':')[0]]; return w ? w.unit : 0; }
+  function cloudGet(keys) {
+    return new Promise(function (res, rej) { tg.CloudStorage.getItems(keys, function (err, v) { if (err) rej(new Error(String(err))); else res(v || {}); }); });
+  }
+  function cloudSet(k, v) {
+    return new Promise(function (res, rej) { tg.CloudStorage.setItem(k, v, function (err) { if (err) rej(new Error(String(err))); else res(); }); });
+  }
+  function load() {
+    var local = lsLoad();
+    function fromLocal() { ST = (local && local.st) || null; CARDS = (local && local.cards) || {}; }
+    if (!cloudOk()) { fromLocal(); return Promise.resolve(); }
+    var keys = ['st']; for (var n = 1; n <= C.units.length; n++) keys.push('c' + n);
+    return cloudGet(keys).then(function (v) {
+      if (!v.st) { fromLocal(); if (ST) { for (var n = 1; n <= C.units.length; n++) dirty[n] = true; return save(); } return; }
+      ST = JSON.parse(v.st); CARDS = {};
+      keys.slice(1).forEach(function (k) { if (v[k]) { var o = JSON.parse(v[k]); for (var x in o) CARDS[x] = o[x]; } });
+      lsSave();
+    }).catch(function () { fromLocal(); });
+  }
+  var saveChain = Promise.resolve();
+  function save() {
+    lsSave();
+    if (!cloudOk()) return Promise.resolve();
+    var st = JSON.stringify(ST), chunks = Object.keys(dirty);
+    dirty = {};
+    saveChain = saveChain.catch(function () {}).then(function () {
+      var jobs = [cloudSet('st', st)];
+      chunks.forEach(function (n) {
+        var o = {};
+        Object.keys(CARDS).forEach(function (k) { if (String(unitOfKey(k)) === String(n)) o[k] = CARDS[k]; });
+        jobs.push(cloudSet('c' + n, JSON.stringify(o)));
+      });
+      return Promise.all(jobs);
+    });
+    return saveChain.catch(function (e) { toast('Не сохранилось в облако Telegram: ' + e.message, true); });
+  }
+  function fresh() { return { v: 1, next: 1, hist: {}, recap: '', start: today() }; }
+  function cardSet(k, step) {
+    CARDS[k] = [step, addDays(today(), INT[Math.min(step, INT.length - 1)])];
+    dirty[unitOfKey(k)] = true;
+  }
+  // ответ на карточку: верно – ступень выше, ошибка – снова завтра с первой ступени
+  function cardAnswer(k, ok) {
+    var c = CARDS[k];
+    if (!c) return cardSet(k, ok ? 1 : 0);
+    cardSet(k, ok ? c[0] + 1 : 0);
+  }
+  function dueKeys() {
+    var t = today();
+    return Object.keys(CARDS).filter(function (k) { return CARDS[k][1] <= t && C.W[k.split(':')[0]]; })
+      .sort(function (a, b) { return (CARDS[a][1] < CARDS[b][1] ? -1 : CARDS[a][1] > CARDS[b][1] ? 1 : 0) || (CARDS[a][0] - CARDS[b][0]); });
+  }
+  function knownIds() {
+    var by = {};
+    Object.keys(CARDS).forEach(function (k) { var p = k.split(':'); (by[p[0]] = by[p[0]] || {})[p[1]] = CARDS[k][0]; });
+    return Object.keys(by).filter(function (w) { return by[w].r >= 2 && by[w].p >= 2 && C.W[w]; });
+  }
+  function introduced() { return Object.keys(CARDS); }
+  function doneToday() { return Object.keys(ST.hist).some(function (n) { return ST.hist[n][0] === today(); }); }
+  function streak() {
+    var days = {}; Object.keys(ST.hist).forEach(function (n) { days[ST.hist[n][0]] = 1; });
+    var d = today(), s = 0;
+    if (!days[d]) d = addDays(d, -1);
+    while (days[d]) { s++; d = addDays(d, -1); }
+    return s;
+  }
+
+  /* ---------- окно урока ---------- */
+  var sess = { forgot: [] };
+  function back(on) {
+    try {
+      if (!inTg || !tg.isVersionAtLeast('6.1')) return;
+      if (on) { tg.BackButton.offClick(close); tg.BackButton.onClick(close); tg.BackButton.show(); }
+      else tg.BackButton.hide();
+    } catch (e) {}
+  }
+  function open(title) {
+    back(true);
+    var ov = $('ar-ov'); ov.hidden = false; document.body.style.overflow = 'hidden'; document.body.classList.add('ar-on');
+    $('ar-ov-title').textContent = title || '';
+    ov.scrollTop = 0;
+  }
+  function close() {
+    back(false);
+    $('ar-ov').hidden = true; document.body.style.overflow = ''; document.body.classList.remove('ar-on');
+    sess = { forgot: [] };
+    save(); home();
+  }
+  function prog(x) { $('ar-prog').style.transform = 'scaleX(' + Math.max(0, Math.min(1, x)) + ')'; }
+  function body(html) {
+    var ov = $('ar-ov');
+    ov.style.overflowY = 'hidden'; ov.scrollTop = 0;
+    $('ar-body').innerHTML = html;
+    ov.scrollTop = 0;
+    requestAnimationFrame(function () { requestAnimationFrame(function () { ov.style.overflowY = ''; ov.scrollTop = 0; }); });
+  }
+  function title(t) { $('ar-ov-title').textContent = t; }
+  function msg(head, text, btn, fn) {
+    body('<div class="card sys reward"><div class="sys-title">' + esc(head) + '</div>' + arParas(text) + '<button class="btn-sys" id="ar-next">' + esc(btn) + '</button></div>');
+    $('ar-next').onclick = fn;
+  }
+
+  /* ---------- карточки слов ---------- */
+  function wordOf(k) { return C.W[k.split(':')[0]]; }
+  // две стороны одного слова не идут подряд: между ними не меньше GAP других карточек, если очередь позволяет
+  var GAP = 3;
+  function spread(list, recent) {
+    var hist = (recent || []).slice(-GAP), out = [], late = [];
+    function wd(it) { return it.k.split(':')[0]; }
+    function seq() { return hist.concat(out.map(wd)); }
+    list.forEach(function (it) { if (seq().slice(-GAP).indexOf(wd(it)) >= 0) late.push(it); else out.push(it); });
+    late.forEach(function (it) {
+      var w = wd(it), s = seq(), h = hist.length, bestP = out.length, bestD = -1;
+      for (var p = 0; p <= out.length; p++) {
+        var d = Infinity;
+        for (var j = 0; j < s.length; j++) if (s[j] === w) d = Math.min(d, Math.abs((h + p) - j) - (j < h + p ? 1 : 0));
+        d = Math.min(d, GAP);
+        if (d >= bestD) { bestD = d; bestP = p; }
+      }
+      out.splice(bestP, 0, it);
+    });
+    return out;
+  }
+  // kind: 'new' – проверка новых слов (ошибка – пропись сразу), 'review' – повторение (ошибка – пропись в конце)
+  function cards(list, head, onDone) {
+    list = spread(list.filter(function (it) { return wordOf(it.k); }));
+    var i = 0, again = [], total = list.length;
+    title(head);
+    function next() {
+      if (i >= list.length && again.length) {
+        list = list.concat(spread(again.map(function (it) { return { k: it.k, kind: it.kind, practice: true }; }), list.map(function (it) { return it.k.split(':')[0]; })));
+        again = [];
+      }
+      if (i >= list.length) { save(); return onDone(); }
+      prog(Math.min(i, total) / Math.max(1, total));
+      var it = list[i++];
+      (it.k.slice(-1) === 'r' ? cardR : cardP)(it, function (ok) {
+        if (!it.practice) { cardAnswer(it.k, ok); if (!ok) again.push(it); }
+        haptic(ok ? 'success' : 'error');
+      }, next);
+    }
+    next();
+  }
+  function cardR(it, answer, next) {
+    var w = wordOf(it.k);
+    var pool = shuffle(C.words.filter(function (x) { return x.id !== w.id && x.ru !== w.ru && x.bare !== w.bare && x.unit <= ST.next; })).slice(0, 3);
+    var opts = shuffle(pool.concat([w]));
+    body('<div class="label" style="text-align:center">' + (it.practice ? 'Ещё раз' : 'Что значит') + '</div><div class="big-ar ar">' + esc(w.bare) + '</div>' +
+      '<div class="opts">' + opts.map(function (o, j) { return '<button class="opt" data-j="' + j + '">' + esc(o.ru) + '</button>'; }).join('') + '</div><div id="ar-fb"></div>');
+    var done = false;
+    Array.prototype.forEach.call(document.querySelectorAll('#ar-body .opt'), function (b) {
+      b.onclick = function () {
+        if (done) return; done = true;
+        var o = opts[Number(b.getAttribute('data-j'))], ok = o.id === w.id;
+        Array.prototype.forEach.call(document.querySelectorAll('#ar-body .opt'), function (x) {
+          x.disabled = true; var oo = opts[Number(x.getAttribute('data-j'))];
+          if (oo.id === w.id) x.classList.add('right'); else if (x === b) x.classList.add('wrong');
+        });
+        answer(ok);
+        feedback(ok, w, next);
+      };
+    });
+  }
+  function cardP(it, answer, next) {
+    var w = wordOf(it.k);
+    body('<div class="label" style="text-align:center">' + (it.practice ? 'Ещё раз' : 'Напишите по-арабски, без огласовок') + '</div>' +
+      '<div class="sys-title" style="text-align:center;margin-top:14px">' + esc(w.ru) + '</div>' + (w.hint ? '<div class="sub-c tip">' + esc(w.hint) + '</div>' : '') +
+      '<input class="ar-input ar" id="ar-in" lang="ar" dir="rtl" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">' +
+      '<button class="btn-sys" id="ar-check">Проверить</button><button class="ghost idk" id="ar-idk">Не помню</button><div id="ar-fb"></div>');
+    var inp = $('ar-in'), done = false, here = it.kind === 'new';
+    setTimeout(function () { try { inp.focus(); } catch (e) {} }, 50);
+    $('ar-idk').onclick = function () {
+      if (done) return;
+      done = true; inp.disabled = true; $('ar-check').hidden = true; $('ar-idk').hidden = true;
+      if (!here) forget({ ar: w.ar, bare: w.bare, ru: w.ru });
+      answer(false);
+      feedback(false, w, next, '', here ? 'here' : true);
+    };
+    function check() {
+      if (done) return;
+      var v = arBare(inp.value);
+      if (!v) { shake(inp); return; }
+      done = true; inp.disabled = true; $('ar-check').hidden = true; $('ar-idk').hidden = true;
+      var ok = [w.bare].concat(w.alt || []).some(function (x) { return arLoose(x) === arLoose(v); });
+      answer(ok);
+      feedback(ok, w, next, v, !ok && here ? 'here' : false);
+    }
+    $('ar-check').onclick = check;
+    inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); check(); } });
+  }
+  function feedback(ok, w, next, typed, idk) {
+    $('ar-fb').innerHTML = '<div class="fb ' + (ok ? 'ok' : 'bad') + '">' + (ok ? 'Верно. ' : idk && !typed ? 'Запомните написание. ' : (typed ? 'Ошибка. Вы написали <span class="ar">' + esc(typed) + '</span>. ' : 'Ошибка. ')) +
+      '<span class="ar">' + esc(w.ar) + '</span> – ' + esc(w.ru) + (w.note ? '<div class="tip" style="margin-top:4px">' + arMark(w.note) + '</div>' : '') +
+      (idk === 'here' ? '<div style="margin-top:4px">Напишите <span class="ar">' + esc(w.bare) + '</span> ' + DRILL + ' раз, без огласовок.</div>' : idk ? '<div style="margin-top:4px">В конце урока его нужно будет написать ' + DRILL + ' раз.</div>' : '') + '</div>' +
+      (idk === 'here' ? '<div id="ar-dr"></div>' : '<button class="btn-sys" id="ar-next">Дальше</button>');
+    if (idk === 'here') {
+      drillLines(w.bare, $('ar-dr'), function (box) {
+        box.innerHTML = '<div class="fb ok">Готово.</div><button class="btn-sys" id="ar-next">Дальше</button>';
+        $('ar-next').onclick = next;
+      });
+      return;
+    }
+    $('ar-next').onclick = next;
+    try { $('ar-next').scrollIntoView({ block: 'nearest' }); } catch (e) {}
+  }
+
+  /* ---------- «Не помню» и пропись ---------- */
+  var DRILL = 5;
+  function forget(x) {
+    var b = arLoose(x.bare);
+    if (!b || sess.forgot.some(function (y) { return arLoose(y.bare) === b; })) return;
+    sess.forgot.push(x);
+  }
+  function drillLines(want, host, onOk) {
+    var lines = '';
+    for (var k = 0; k < DRILL; k++) lines += '<div class="dr-l"><span class="dr-n num">' + (k + 1) + '</span><input class="ar-input ar" lang="ar" dir="rtl" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"></div>';
+    host.innerHTML = lines + '<button class="btn-sys dr-check">Проверить</button><div class="dr-fb"></div>';
+    var ins = Array.prototype.slice.call(host.querySelectorAll('.dr-l input')), btn = host.querySelector('.dr-check'), fbx = host.querySelector('.dr-fb');
+    want = arLoose(want);
+    setTimeout(function () { try { ins[0].focus({ preventScroll: true }); } catch (e) {} }, 50);
+    ins.forEach(function (inp, k) {
+      inp.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'Enter') return; ev.preventDefault();
+        var nx = ins.filter(function (y, j) { return j > k && !y.disabled; })[0];
+        if (nx) nx.focus(); else check();
+      });
+    });
+    function check() {
+      if (btn.hidden) return;
+      var bad = 0;
+      ins.forEach(function (inp) {
+        if (inp.disabled) return;
+        var ok = arLoose(inp.value) === want;
+        inp.classList.toggle('ok', ok); inp.classList.toggle('bad', !ok);
+        if (ok) inp.disabled = true; else bad++;
+      });
+      haptic(bad ? 'error' : 'success');
+      if (bad) {
+        fbx.innerHTML = '<div class="fb bad">' + (bad === 1 ? 'Исправьте строку, отмеченную' : 'Исправьте строки, отмеченные') + ' красным.</div>';
+        var f = ins.filter(function (y) { return !y.disabled; })[0]; if (f) try { f.focus(); } catch (e) {}
+        return;
+      }
+      btn.hidden = true; fbx.innerHTML = '';
+      onOk(fbx);
+      var nb = fbx.querySelector('button'); if (nb) try { nb.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    }
+    btn.onclick = check;
+  }
+  function drill(then) {
+    if (!sess.forgot.length) return then();
+    var list = sess.forgot.splice(0), i = 0;
+    title('Пропись');
+    function one() {
+      if (i >= list.length) return then();
+      prog(i / list.length);
+      var x = list[i++];
+      body('<div class="label" style="text-align:center">Пропись' + (list.length > 1 ? ' · ' + i + ' из ' + list.length : '') + '</div>' +
+        '<div class="big-ar ar">' + esc(x.ar) + '</div>' + (arBare(x.ar) !== x.ar ? '<div class="sub-c mid-ar ar">' + esc(arBare(x.bare)) + '</div>' : '') +
+        '<div class="sys-title" style="text-align:center">' + arMark(x.ru) + '</div>' +
+        '<div class="tip" style="text-align:center">Напишите ' + DRILL + ' раз, без огласовок.</div><div id="ar-dr"></div>');
+      drillLines(x.bare, $('ar-dr'), function (box) {
+        box.insertAdjacentHTML('beforeend', '<div class="fb ok">Готово.</div><button class="btn-sys" id="ar-next">Дальше</button>');
+        $('ar-next').onclick = one;
+      });
+    }
+    one();
+  }
+
+  /* ---------- правило: страницы из блоков ---------- */
+  function partUnit(pid) { var n = 0; C.units.some(function (u) { if (u.part === pid) { n = u.n; return true; } }); return n; }
+  function block(b) {
+    if (typeof b === 'string') return arParas(b);
+    if (b.h) return '<h3 class="rx-h">' + arMark(b.h) + '</h3>';
+    if (b.tip) return '<div class="rx-box rx-tip"><div class="rx-lbl">Запомнить</div>' + arParas(b.tip) + '</div>';
+    if (b.ref) {
+      var rp = C.P[b.ref], ru = partUnit(b.ref);
+      return '<div class="rx-box rx-ref"><div class="rx-lbl">Напоминание' + (ru ? ' · урок ' + ru : '') + '</div>' +
+        (rp ? '<div class="rx-ref-t">' + esc(rp.title) + '</div>' : '') + (b.t ? arParas(b.t) : '') +
+        '<div class="rx-ri-w">' + (b.items || []).map(function (x) {
+          return '<div class="rx-ri"><b class="ar">' + esc(x.ar) + '</b>' + (x.how ? '<span>' + esc(x.how) + '</span>' : '') + (x.ru ? '<i>' + arMark(x.ru) + '</i>' : '') + '</div>';
+        }).join('') + '</div>' + (rp ? '<button class="rx-ref-go" data-ref="' + esc(b.ref) + '">Открыть это правило ›</button>' : '') + '</div>';
+    }
+    if (b.err) return '<div class="rx-box rx-err"><div class="rx-lbl">Частая ошибка</div>' + arParas(b.err) + '</div>';
+    if (b.anat) {
+      var a = b.anat;
+      return '<div class="rx-anat"><div class="rx-parts" dir="rtl">' + a.parts.map(function (x, j) {
+        return (j ? '<span class="rx-plus">+</span>' : '') + '<span class="rx-seg c' + (x.c || 1) + '"><b class="ar">' + esc(x.t) + '</b><i dir="ltr">' + esc(x.l || '') + '</i></span>';
+      }).join('') + '</div><div class="rx-arrow">↓</div><div class="rx-res"><b class="ar">' + esc(a.res) + '</b>' + (a.ru ? '<span>' + arMark(a.ru) + '</span>' : '') + '</div></div>';
+    }
+    if (b.flow) return '<div class="rx-flow">' + b.flow.map(function (x, j) {
+      return (j ? '<div class="rx-arrow">↓ ' + (x.how ? '<i>' + arMark(x.how) + '</i>' : '') + '</div>' : '') + '<div class="rx-step' + (j === b.flow.length - 1 ? ' last' : '') + '"><b class="ar">' + esc(x.ar) + '</b><span>' + arMark(x.l || '') + '</span></div>';
+    }).join('') + '</div>';
+    if (b.cmp) return '<div class="rx-cmp">' + b.cmp.map(function (x) {
+      return '<div class="rx-c ' + (x.ok ? 'ok' : 'bad') + '"><span class="rx-mark">' + (x.ok ? '✓' : '✗') + '</span><b class="ar">' + esc(x.ar) + '</b><span>' + arMark(x.ru || '') + '</span>' + (x.note ? '<i>' + arMark(x.note) + '</i>' : '') + '</div>';
+    }).join('') + '</div>';
+    if (b.groups) return '<div class="rx-groups">' + b.groups.map(function (g) {
+      return '<div class="rx-g c' + (g.c || 1) + '"><div class="rx-lbl">' + arMark(g.name) + '</div><div class="rx-chips" dir="rtl">' + g.items.map(function (t) { return '<span class="ar">' + esc(t) + '</span>'; }).join('') + '</div>' + (g.note ? '<i>' + arMark(g.note) + '</i>' : '') + '</div>';
+    }).join('') + '</div>';
+    if (b.ex) return '<div class="rx-ex">' + b.ex.map(function (x) {
+      return '<div class="rx-e"><b class="ar">' + esc(x.ar) + '</b><span>' + arMark(x.ru) + '</span></div>';
+    }).join('') + '</div>';
+    if (b.grid) {
+      var g = b.grid;
+      return '<div class="rx-grid-w"><table class="rx-grid"><tr>' + g.head.map(function (h) { return '<th>' + arMark(h) + '</th>'; }).join('') + '</tr>' +
+        g.rows.map(function (r) { return '<tr>' + r.map(function (c, j) { return '<td' + (g.c && g.c[j] ? ' class="c' + g.c[j] + '"' : '') + '>' + arMark(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></div>';
+    }
+    return '';
+  }
+  function explain(x) {
+    if (!Array.isArray(x)) return [arParas(x)];
+    var pages = [''];
+    x.forEach(function (b) { if (b && b.page) { if (pages[pages.length - 1]) pages.push(''); } else pages[pages.length - 1] += block(b); });
+    return pages.filter(Boolean);
+  }
+  function bindRefs(back) {
+    Array.prototype.forEach.call(document.querySelectorAll('#ar-body [data-ref]'), function (bt) {
+      bt.onclick = function () { var t = $('ar-ov-title').textContent; ruleRead(bt.getAttribute('data-ref'), function () { title(t); back(); }); };
+    });
+  }
+
+  /* ---------- упражнения ---------- */
+  function exercise(e, i, n, answer, next, lbl) {
+    var head = '<div class="label">' + (lbl || 'Задание') + ' ' + i + ' из ' + n + '</div><div class="rule" style="margin-top:8px">' + arParas(e.q) + '</div>';
+    function fb(ok, extra) {
+      $('ar-fb').innerHTML = '<div class="fb ' + (ok ? 'ok' : 'bad') + '">' + (ok ? 'Верно.' : 'Ошибка.') + (extra || '') + (e.why ? '<div style="margin-top:4px">' + arMark(e.why) + '</div>' : '') + '</div><button class="btn-sys" id="ar-next">Дальше</button>';
+      $('ar-next').onclick = next;
+      try { $('ar-next').scrollIntoView({ block: 'nearest' }); } catch (x) {}
+    }
+    if (e.t === 'type') {
+      body(head + '<input class="ar-input ar" id="ar-in" lang="ar" dir="rtl" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button class="btn-sys" id="ar-check">Проверить</button><button class="ghost idk" id="ar-idk">Не помню</button><div id="ar-fb"></div>');
+      var inp = $('ar-in'), done = false;
+      setTimeout(function () { try { inp.focus(); } catch (x) {} }, 50);
+      $('ar-idk').onclick = function () {
+        if (done) return;
+        done = true; inp.disabled = true; $('ar-check').hidden = true; $('ar-idk').hidden = true;
+        var a0 = [].concat(e.a)[0], m = /«([^»]+)»/.exec(e.q);
+        forget({ ar: a0, bare: arBare(a0), ru: m ? m[1] : e.q });
+        answer(false); fb(false, ' Правильно: <span class="ar">' + esc(a0) + '</span><div style="margin-top:4px">В конце урока это нужно будет написать ' + DRILL + ' раз.</div>');
+      };
+      var check = function () {
+        if (done) return;
+        var v = arBare(inp.value); if (!v) { shake(inp); return; }
+        done = true; inp.disabled = true; $('ar-check').hidden = true; $('ar-idk').hidden = true;
+        var ok = [].concat(e.a).some(function (x) { return arLoose(x) === arLoose(v); });
+        answer(ok); fb(ok, ok ? '' : ' Правильно: <span class="ar">' + esc([].concat(e.a)[0]) + '</span>');
+      };
+      $('ar-check').onclick = check;
+      inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); check(); } });
+      return;
+    }
+    if (e.t === 'build') {
+      var pool = shuffle(e.tiles.concat(e.x || []).map(function (t, j) { return { t: t, j: j }; })), got = [], over = false;
+      var drawB = function () {
+        body(head + '<div class="bld-ans" dir="rtl">' + (got.length ? got.map(function (x, k) { return '<button class="tile ar" data-k="' + k + '">' + esc(x.t) + '</button>'; }).join('') : '<span class="label">Нажимайте на плитки по порядку</span>') + '</div>' +
+          '<div class="bld-pool" dir="rtl">' + pool.map(function (x, k) { return '<button class="tile ar" data-p="' + k + '"' + (x.used ? ' disabled' : '') + '>' + esc(x.t) + '</button>'; }).join('') + '</div>' +
+          '<button class="btn-sys" id="ar-check"' + (got.length ? '' : ' disabled') + '>Проверить</button><div id="ar-fb"></div>');
+        Array.prototype.forEach.call(document.querySelectorAll('#ar-body [data-p]'), function (bt) {
+          bt.onclick = function () { if (over) return; var x = pool[Number(bt.getAttribute('data-p'))]; if (x.used) return; x.used = true; got.push(x); drawB(); };
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('#ar-body [data-k]'), function (bt) {
+          bt.onclick = function () { if (over) return; var x = got.splice(Number(bt.getAttribute('data-k')), 1)[0]; x.used = false; drawB(); };
+        });
+        $('ar-check').onclick = function () {
+          if (over || !got.length) return; over = true;
+          var v = arLoose(got.map(function (x) { return x.t; }).join(' '));
+          var ok = [].concat(e.a).some(function (x) { return arLoose(x) === v; });
+          $('ar-check').hidden = true;
+          answer(ok); fb(ok, ok ? '' : ' Правильно: <span class="ar">' + esc([].concat(e.a)[0]) + '</span>');
+        };
+      };
+      drawB();
+      return;
+    }
+    var order = shuffle(e.opts.map(function (_, j) { return j; }));
+    body(head + '<div class="opts">' + order.map(function (j) { return '<button class="opt" data-j="' + j + '">' + arMark(e.opts[j]) + '</button>'; }).join('') + '</div><div id="ar-fb"></div>');
+    var answered = false;
+    Array.prototype.forEach.call(document.querySelectorAll('#ar-body .opt'), function (b) {
+      b.onclick = function () {
+        if (answered) return; answered = true;
+        var j = Number(b.getAttribute('data-j')), ok = j === e.a;
+        Array.prototype.forEach.call(document.querySelectorAll('#ar-body .opt'), function (x) {
+          x.disabled = true; var jj = Number(x.getAttribute('data-j'));
+          if (jj === e.a) x.classList.add('right'); else if (x === b) x.classList.add('wrong');
+        });
+        answer(ok); fb(ok);
+      };
+    });
+  }
+  // штрафные: за каждую ошибку – 2 дополнительных задания; ошибки в штрафных новых штрафных не дают
+  var PEN = 2;
+  function penaltyList(wrong, pool, n) {
+    var out = [], used = [];
+    shuffle(wrong).forEach(function (e) { if (out.length < n) { out.push(e); used.push(e); } });
+    var rest = shuffle((pool || []).filter(function (e) { return used.indexOf(e) < 0; }));
+    var src = rest.length ? rest : shuffle(wrong), k = 0;
+    while (out.length < n && src.length) {
+      var e = src[k % src.length]; k++;
+      if (out.length && out[out.length - 1] === e && src.length > 1) continue;
+      out.push(e);
+      if (k % src.length === 0) src = shuffle(rest.length ? rest.concat(wrong) : wrong);
+    }
+    return out;
+  }
+  function exercises(exs, head, done, pool) {
+    var i = 0, right = 0, wrong = [];
+    title(head);
+    function next() {
+      if (i >= exs.length) {
+        if (!pool || !wrong.length) return done(right, exs.length);
+        var pen = penaltyList(wrong, pool, wrong.length * PEN);
+        return msg('Штрафные задания', 'Ошибок: ' + wrong.length + '.\nЗа каждую – ' + PEN + ' дополнительных задания. Всего: ' + pen.length + '.\nОшибки в штрафных заданиях новых штрафных не дают.', 'Начать', function () { penalty(pen, 0); });
+      }
+      prog(i / exs.length);
+      var e = exs[i++];
+      exercise(e, i, exs.length, function (ok) { if (ok) right++; else wrong.push(e); haptic(ok ? 'success' : 'error'); }, next);
+    }
+    function penalty(pen, j) {
+      if (j >= pen.length) return done(right, exs.length);
+      title('Штрафные задания');
+      prog(j / pen.length);
+      exercise(pen[j], j + 1, pen.length, function (ok) { haptic(ok ? 'success' : 'error'); }, function () { penalty(pen, j + 1); }, 'Штрафное задание');
+    }
+    next();
+  }
+
+  /* ---------- пройденные правила ---------- */
+  function passedParts() {
+    return C.units.filter(function (u) { return u.part && ST.hist[u.n]; }).map(function (u) { return u.part; });
+  }
+  function partsBefore(n) {
+    return C.units.filter(function (u) { return u.part && u.n < n; }).map(function (u) { return u.part; });
+  }
+  function rulesList() {
+    var ids = passedParts();
+    open('Пройденные правила');
+    prog(1);
+    var html = '<div class="label">' + ids.length + ' ' + plural(ids.length, 'правило', 'правила', 'правил') + '</div>';
+    ids.forEach(function (pid) {
+      html += '<button class="rl-p" data-p="' + esc(pid) + '"><span>' + esc(C.P[pid].title) + '</span><span class="label num" style="flex:0">ур.&nbsp;' + partUnit(pid) + '</span></button>';
+    });
+    if (!ids.length) html += '<div class="empty">Пока нет пройденных правил. Правило появится здесь после урока.</div>';
+    body(html + '<button class="btn-sys" id="rl-close">Закрыть</button>');
+    Array.prototype.forEach.call(document.querySelectorAll('#ar-body [data-p]'), function (bt) {
+      bt.onclick = function () { ruleRead(bt.getAttribute('data-p'), rulesList); };
+    });
+    $('rl-close').onclick = close;
+  }
+  function ruleRead(pid, backFn) {
+    var p = C.P[pid], pages = explain(p.explain), pg = 0;
+    function draw() {
+      title('Правило · урок ' + partUnit(pid));
+      prog((pg + 1) / pages.length);
+      body('<div class="card rule">' + (pg === 0 ? '<h2 class="sys-title">' + esc(p.title) + '</h2>' : '<div class="label">' + esc(p.title) + '</div>') + pages[pg] + '</div>' +
+        (pages.length > 1 ? '<div class="px-pg">' + (pg + 1) + ' / ' + pages.length + '</div>' : '') +
+        '<div class="rx-nav">' + (pg > 0 ? '<button class="ghost" id="rr-prev">Назад</button>' : '') + (pg < pages.length - 1 ? '<button class="btn-sys" id="rr-next">Дальше</button>' : '<button class="btn-sys" id="rr-ex">Упражнения</button>') + '</div>' +
+        '<button class="ghost" id="rr-back">Вернуться</button>');
+      bindRefs(draw);
+      if ($('rr-prev')) $('rr-prev').onclick = function () { pg--; draw(); };
+      if ($('rr-next')) $('rr-next').onclick = function () { pg++; draw(); };
+      if ($('rr-ex')) $('rr-ex').onclick = function () {
+        exercises(shuffle(p.ex).slice(0, 8), 'Повторение правила', function (right, total) {
+          drill(function () {
+            msg('Повторение: ' + p.title, 'Верно: ' + right + ' из ' + total + '.\nНа прогресс это не влияет.', 'Вернуться к правилу', function () { pg = 0; draw(); });
+          });
+        });
+      };
+      $('rr-back').onclick = backFn;
+    }
+    draw();
+  }
+
+  /* ---------- повторение всех правил: вт и пт перед уроком ---------- */
+  var RECAP_DAYS = [1, 4], RECAP_MIN = 10;
+  function recapDue() { return RECAP_DAYS.indexOf(dow(today())) >= 0 && ST.recap !== today() && !doneToday() && passedParts().length >= 2; }
+  function recapSet(parts) {
+    var exs = [], pool = [];
+    parts.forEach(function (pid) { var ex = shuffle(C.P[pid].ex); if (ex[0]) exs.push(ex[0]); ex.slice(1).forEach(function (e) { pool.push(e); }); });
+    shuffle(pool).some(function (e) { if (exs.length >= RECAP_MIN) return true; exs.push(e); return false; });
+    return { exs: shuffle(exs), pool: pool };
+  }
+  function recap(then) {
+    var parts = passedParts(), rc = recapSet(parts);
+    title('Повторение правил');
+    body('<div class="card rule"><div class="label">Вторник и пятница</div><h2 class="sys-title">Повторение пройденных правил</h2><p>' +
+      parts.map(function (pid) { return esc(C.P[pid].title); }).join('<br>') + '</p><p class="label">Из каждого правила – хотя бы одно задание. За ошибку – штрафные задания.</p></div><button class="btn-sys" id="ar-next">К упражнениям</button>');
+    $('ar-next').onclick = function () {
+      exercises(rc.exs, 'Повторение правил', function (right, total) {
+        ST.recap = today(); save();
+        drill(function () { title('Повторение правил'); msg('Повторение пройдено', 'Верно: ' + right + ' из ' + total + '.', 'К уроку', then); });
+      }, rc.pool);
+    };
+  }
+
+  /* ---------- чтение и перевод ----------
+     Регистр, ё/е и знаки препинания не важны. У каждого смыслового слова текста – список русских основ;
+     слово перевода подходит, если начинается с основы и окончание не длиннее допуска.
+     Перевод делится на предложения по наибольшему числу совпавших слов, внутри предложения порядок свободный. */
+  var RD_STOP = ["и", "а", "но", "это", "эта", "этот", "эти", "ли", "же", "вот", "то", "да", "есть", "был", "была", "было", "были", "в", "во", "на", "с", "со", "у", "к", "ко", "о", "об", "по", "из", "от", "за", "для", "при", "его", "ее", "их", "свой", "своя", "свое", "свои", "своей", "своего", "своих", "свою", "своим", "своем", "мой", "моя", "мое", "мои", "моей", "моего", "мою", "твой", "твоя", "твое", "твою", "наш", "наша", "наше", "нашу", "ваш", "там", "тут", "уже", "еще", "так", "как", "тот", "та", "те", "том", "той", "тому", "она", "он", "оно", "они", "ей", "ему", "им", "ее", "него", "нее", "них", "я", "мне", "меня", "ты", "тебе", "тебя", "мы", "нас", "нам", "вы", "вас", "вам", "который", "которая", "которое", "которые", "что", "чтобы", "очень", "тоже", "также", "себя", "себе", "сама", "сам", "самой"];
+  function rdWords(text) {
+    var out = [], re = /[A-Za-zА-Яа-яЁё0-9]+(?:-[A-Za-zА-Яа-яЁё]+)*/g, m;
+    while ((m = re.exec(String(text || '')))) out.push({ w: m[0].toLowerCase().replace(/ё/g, 'е'), at: m.index, len: m[0].length });
+    return out;
+  }
+  function rdFits(w, ok) {
+    return ok.some(function (s) { var ex = s.length < 2 ? 0 : s.length < 3 ? 1 : s.length < 6 ? 4 : 5; return w.indexOf(s) === 0 && w.length - s.length <= ex; });
+  }
+  function rdCheck(T, text) {
+    var tk = rdWords(text), N = tk.length, K = T.s.length, i, j, k;
+    function seg(s, i) {
+      var taken = s.u.map(function () { return false; }), out = [0], sc = 0, need = 0, stray = 0;
+      s.u.forEach(function (u) { if (!u.o) need++; });
+      for (var j = i; j < N; j++) {
+        var hit = -1;
+        for (var q = 0; q < 2 && hit < 0; q++)
+          s.u.forEach(function (u, k) { if (hit < 0 && !taken[k] && (q ? u.o : !u.o) && rdFits(tk[j].w, u.ok)) hit = k; });
+        if (hit >= 0) { taken[hit] = true; if (s.u[hit].o) sc += 0.1; else { sc += 1; need--; } }
+        else if (RD_STOP.indexOf(tk[j].w) < 0) stray++;
+        out.push(sc + 0.5 * Math.min(stray, need));
+      }
+      return out;
+    }
+    var D = [], B = [];
+    for (k = 0; k <= K; k++) { D.push([]); B.push([]); }
+    for (j = 0; j <= N; j++) D[0][j] = j === 0 ? 0 : -1e9;
+    for (k = 1; k <= K; k++) {
+      for (j = 0; j <= N; j++) { D[k][j] = -1e9; B[k][j] = 0; }
+      for (i = 0; i <= N; i++) {
+        if (D[k - 1][i] < -1e8) continue;
+        var sc = seg(T.s[k - 1], i);
+        for (j = i; j <= N; j++) { var v = D[k - 1][i] + sc[j - i] - 0.001 * (j - i); if (v > D[k][j]) { D[k][j] = v; B[k][j] = i; } }
+      }
+    }
+    var bounds = [], end = N;
+    for (k = K; k >= 1; k--) { var st = B[k][end]; bounds[k - 1] = [st, end]; end = st; }
+    if (bounds.length) bounds[0][0] = 0;
+    var errs = [], bad = [];
+    T.s.forEach(function (s, si) {
+      var a = bounds[si][0], b = bounds[si][1] - 1, used = {}, got = [];
+      var rank = function (u) { return u.o ? 2 : u.n != null ? 1 : 0; };
+      var order = s.u.map(function (_, k) { return k; }).sort(function (x, y) { return rank(s.u[x]) - rank(s.u[y]) || x - y; });
+      order.forEach(function (k) {
+        var u = s.u[k], h = u.n != null ? got[u.n] : null, best = null, d = 1e9;
+        for (var j = a; j <= b; j++) if (!used[j] && rdFits(tk[j].w, u.ok)) {
+          var dd = h != null ? Math.abs(j - h) : 0;
+          if (u.n != null && h != null && dd > 3) continue;
+          if (dd < d) { d = dd; best = j; }
+        }
+        if (best != null) { got[k] = best; used[best] = true; }
+      });
+      var stray = [], taken = {};
+      for (j = a; j <= b; j++) if (!used[j] && RD_STOP.indexOf(tk[j].w) < 0) stray.push(j);
+      s.u.forEach(function (u, k) {
+        if (got[k] != null || u.o) return;
+        var exp = u.n != null && got[u.n] != null ? got[u.n] : null;
+        if (exp == null) {
+          var prev = a - 1, next = b + 1, x;
+          for (x = k - 1; x >= 0; x--) if (got[x] != null) { prev = got[x]; break; }
+          for (x = k + 1; x < s.u.length; x++) if (got[x] != null) { next = got[x]; break; }
+          exp = (prev + next) / 2;
+        }
+        var t = null, dd = 1e9;
+        stray.forEach(function (j) { if (!taken[j] && Math.abs(j - exp) < dd && (u.n == null || Math.abs(j - exp) <= 3)) { dd = Math.abs(j - exp); t = j; } });
+        var n = errs.length + 1;
+        if (t != null) { taken[t] = true; bad.push({ j: t, n: n }); errs.push({ n: n, s: si, k: k, kind: 'wrong', at: t }); }
+        else errs.push({ n: n, s: si, k: k, kind: 'miss', at: Math.max(a, Math.min(b + 1, Math.ceil(exp))) });
+      });
+    });
+    return { tk: tk, errs: errs, bad: bad };
+  }
+  window.__rdCheck = rdCheck;
+  var RD_KIND = { wrong: 'переведено неверно', miss: 'не переведено' };
+  function rdArHtml(T, errs) {
+    return T.s.map(function (s, si) {
+      var toks = s.ar.split(' '), mark = {};
+      (errs || []).forEach(function (e) { if (e.s === si) { var t = s.u[e.k].t; (mark[t] = mark[t] || []).push(e.n); } });
+      var html = toks.map(function (w, t) {
+        if (!mark[t]) return esc(w);
+        var m = /^([«(]*)(.*?)([»).،؟!:؛]*)$/.exec(w);
+        return esc(m[1]) + '<span class="rd-e">' + esc(m[2]) + '<sup>' + mark[t].join(',') + '</sup></span>' + esc(m[3]);
+      }).join(' ');
+      return (s.p && si ? '</p><p>' : '') + html;
+    }).join(' ');
+  }
+  function rdRuHtml(text, r) {
+    var ins = {}, h = '', c = 0;
+    r.errs.forEach(function (e) {
+      if (e.kind !== 'miss') return;
+      var pos = e.at < r.tk.length ? r.tk[e.at].at : text.length;
+      (ins[pos] = ins[pos] || []).push(e.n);
+    });
+    var spans = r.bad.map(function (b) { return { at: r.tk[b.j].at, len: r.tk[b.j].len, n: b.n }; }).sort(function (a, b) { return a.at - b.at; });
+    function gap(pos) { (ins[pos] || []).forEach(function (n) { h += '<span class="rd-gap">пропуск<sup>' + n + '</sup></span> '; }); delete ins[pos]; }
+    function upto(to) { for (var i = c; i < to; i++) { gap(i); h += esc(text[i]); } c = to; }
+    spans.forEach(function (s) { upto(s.at); gap(s.at); h += '<span class="rd-e">' + esc(text.substr(s.at, s.len)) + '<sup>' + s.n + '</sup></span>'; c = s.at + s.len; });
+    upto(text.length);
+    Object.keys(ins).forEach(function (p) { ins[p].forEach(function (n) { h += ' <span class="rd-gap">пропуск<sup>' + n + '</sup></span>'; }); });
+    return h.replace(/\n/g, '<br>');
+  }
+  function read(u, done) {
+    var T = u.read;
+    if (!T || !T.s || !T.s.length) return done();
+    var tries = 0, draft = '';
+    var names = (T.names || []).length ? '<div class="rd-names">Имена: ' + T.names.map(function (x) { return '<span><span class="ar">' + esc(x[0]) + '</span> – ' + esc(x[1]) + '</span>'; }).join(', ') + '</div>' : '';
+    var arText = function (errs) { return '<div class="rd-ar ar" dir="rtl"><p style="margin:0">' + rdArHtml(T, errs) + '</p></div>'; };
+    function head() { title('Урок ' + u.n + ' – чтение'); prog(1); }
+    function task() {
+      head();
+      body('<div class="card rule"><div class="label">Чтение и перевод</div><h2 class="sys-title">' + esc(T.t) + '</h2>' +
+        '<p>Прочитайте текст без огласовок и переведите его на русский.</p>' + arText() + names +
+        '<div class="rd-meta"><span>' + T.w + ' ' + plural(T.w, 'слово', 'слова', 'слов') + ', ' + T.s.length + ' ' + plural(T.s.length, 'предложение', 'предложения', 'предложений') + '</span></div></div>' +
+        '<textarea class="rd-ta" id="rd-ta" placeholder="Ваш перевод" autocapitalize="sentences"></textarea>' +
+        '<button class="btn-sys" id="rd-check">Проверить перевод</button>');
+      bind();
+    }
+    function bind() {
+      var ta = $('rd-ta');
+      ta.value = draft;
+      ta.oninput = function () { draft = ta.value; };
+      $('rd-check').onclick = function () {
+        var v = ta.value.trim();
+        if (!v) { shake(ta); return; }
+        draft = ta.value; tries++;
+        var r = rdCheck(T, v);
+        if (!r.errs.length) return ok();
+        haptic('error');
+        if (tries >= 3) return reveal(v, r);
+        fail(v, r);
+      };
+    }
+    function errBlock(v, r, showRight) {
+      return '<div class="card rule" style="margin-top:10px"><div class="label">Текст – слова с ошибкой отмечены</div>' + arText(r.errs) + names +
+        '<ul class="rd-list">' + r.errs.map(function (e) {
+          var s = T.s[e.s], w = s.ar.split(' ')[s.u[e.k].t].replace(/[«»().،؟!:؛]/g, '');
+          return '<li><b>' + e.n + '</b><span class="ar">' + esc(w) + '</span><span>' + RD_KIND[e.kind] + '</span></li>';
+        }).join('') + '</ul>' +
+        '<div class="label" style="margin-top:14px">Ваш перевод</div><div class="rd-ru">' + rdRuHtml(v, r) + '</div>' +
+        (showRight ? '<div class="label" style="margin-top:14px">Как можно перевести</div><div class="rd-ru rd-ref">' +
+          T.s.map(function (s, si) {
+            var hit = r.errs.some(function (e) { return e.s === si; });
+            return (s.p && si ? '<br><br>' : '') + (hit ? '<mark>' + esc(s.ru) + '</mark>' : esc(s.ru));
+          }).join(' ') + '</div>' : '') + '</div>';
+    }
+    function fail(v, r) {
+      head();
+      body('<div class="fb bad"><b>Ошибок в смысле: ' + r.errs.length + '.</b> Исправьте перевод и проверьте снова.</div>' + errBlock(v, r) +
+        '<div class="label" style="margin-top:4px">Перепишите перевод</div>' +
+        '<textarea class="rd-ta" id="rd-ta" style="min-height:130px" autocapitalize="sentences"></textarea>' +
+        '<button class="btn-sys" id="rd-check">Проверить снова</button>' +
+        '<div class="rd-note">Проверка ' + tries + ' из 3. После третьей покажу верные варианты для оставшихся ошибок.</div>');
+      bind();
+    }
+    function reveal(v, r) {
+      head();
+      body('<div class="fb bad"><b>Ошибок в смысле: ' + r.errs.length + '.</b> Предложения с ошибками отмечены в верном варианте.</div>' + errBlock(v, r, true) +
+        '<button class="btn-sys" id="ar-next">Дальше</button>');
+      $('ar-next').onclick = done;
+    }
+    function ok() {
+      haptic('success');
+      head();
+      body('<div class="fb ok"><b>Перевод верный.</b>' + (tries > 1 ? ' С попытки ' + tries + '.' : '') + '</div>' +
+        '<div class="card rule" style="margin-top:10px"><div class="label">' + esc(T.t) + '</div>' + arText() +
+        '<div class="label" style="margin-top:14px">Как можно перевести</div><div class="rd-ru rd-ref">' + T.s.map(function (s, si) { return (s.p && si ? '<br><br>' : '') + esc(s.ru); }).join(' ') + '</div></div>' +
+        '<button class="btn-sys" id="ar-next">Дальше</button>');
+      $('ar-next').onclick = done;
+    }
+    task();
+  }
+
+  /* ---------- урок ----------
+     новые слова → проверка (пропись на месте) → повторение старых слов → правило → упражнения на новое →
+     упражнения на старые правила → чтение и перевод → пропись забытых → сохранение */
+  var OLD_MAX = 20, NEW_EX = 8, OLD_EX = 4, REVIEW_EX = 12;
+  function lesson(u) {
+    title('Урок ' + u.n);
+    var words = u.words.map(function (id) { return C.W[id]; }).filter(Boolean);
+    var i = 0, score = [0, 0];
+    var steps = words.length * 3 + 10;
+    function intro() {
+      if (i >= words.length) return quiz();
+      prog(i / steps);
+      var w = words[i++];
+      body('<div class="label" style="text-align:center">Новое слово ' + i + ' из ' + words.length + '</div>' +
+        '<div class="big-ar ar">' + esc(w.ar) + '</div>' + (w.ar !== w.bare ? '<div class="sub-c mid-ar ar">' + esc(w.bare) + '</div>' : '') +
+        '<div class="sys-title" style="text-align:center">' + esc(w.ru) + '</div>' + (w.note ? '<div class="card" style="background:var(--sunk)">' + arParas(w.note) + '</div>' : '') +
+        '<div class="rx-nav">' + (i > 1 ? '<button class="ghost" id="ar-prev">Назад</button>' : '') + '<button class="btn-sys" id="ar-next">Дальше</button></div>');
+      $('ar-next').onclick = intro;
+      if ($('ar-prev')) $('ar-prev').onclick = function () { i -= 2; intro(); };
+    }
+    function quiz() {
+      var list = [];
+      words.forEach(function (w) { list.push({ k: w.id + ':r', kind: 'new' }); });
+      shuffle(words).forEach(function (w) { list.push({ k: w.id + ':p', kind: 'new' }); });
+      cards(list, 'Урок ' + u.n + ' – новые слова', old);
+    }
+    function old() {
+      var mine = {}; words.forEach(function (w) { mine[w.id] = 1; });
+      var keys = dueKeys().filter(function (k) { return !mine[k.split(':')[0]]; }).slice(0, OLD_MAX);
+      if (!keys.length) return rule();
+      msg('Повторение слов', 'Слова прошлых уроков: ' + keys.length + ' ' + plural(keys.length, 'карточка', 'карточки', 'карточек') + '.', 'Начать', function () {
+        cards(keys.map(function (k) { return { k: k, kind: 'review' }; }), 'Урок ' + u.n + ' – повторение слов', rule);
+      });
+    }
+    function rule() {
+      if (!u.part) return reviewRules();
+      var p = C.P[u.part], pages = explain(p.explain), pg = 0;
+      function draw() {
+        title('Урок ' + u.n + ' – правило');
+        prog((words.length * 3 + pg) / steps);
+        body('<div class="card rule">' + (pg === 0 ? '<h2 class="sys-title">' + esc(p.title) + '</h2>' : '<div class="label">' + esc(p.title) + '</div>') + pages[pg] + '</div>' +
+          (pages.length > 1 ? '<div class="px-pg">' + (pg + 1) + ' / ' + pages.length + '</div>' : '') +
+          '<div class="rx-nav">' + (pg > 0 ? '<button class="ghost" id="ar-back">Назад</button>' : '') +
+          '<button class="btn-sys" id="' + (pg < pages.length - 1 ? 'ar-fwd">Дальше' : 'ar-next">К упражнениям') + '</button></div>');
+        bindRefs(draw);
+        if ($('ar-back')) $('ar-back').onclick = function () { pg--; draw(); };
+        if ($('ar-fwd')) $('ar-fwd').onclick = function () { pg++; draw(); };
+        if ($('ar-next')) $('ar-next').onclick = function () {
+          var exs = p.ex.slice(0, NEW_EX);
+          exercises(exs, 'Упражнения на новое правило', function (r, t) { score[0] += r; score[1] += t; oldRules(); }, p.ex);
+        };
+      }
+      draw();
+    }
+    function oldRules() {
+      var parts = partsBefore(u.n);
+      if (!parts.length) return reading();
+      var pool = [];
+      parts.forEach(function (pid) { C.P[pid].ex.forEach(function (e) { pool.push(e); }); });
+      var picked = [], used = {};
+      shuffle(parts).forEach(function (pid) { if (picked.length < OLD_EX) { picked.push(shuffle(C.P[pid].ex)[0]); used[pid] = 1; } });
+      msg('Старые правила', 'Задания на правила прошлых уроков: ' + picked.length + '.', 'Начать', function () {
+        exercises(shuffle(picked), 'Упражнения на старые правила', function (r, t) { score[0] += r; score[1] += t; reading(); }, pool);
+      });
+    }
+    function reviewRules() {
+      var parts = (u.review || []).map(function (rid) { return C.R[rid] ? C.R[rid].parts[0].id : null; }).filter(Boolean);
+      var pool = [];
+      parts.forEach(function (pid) { C.P[pid].ex.forEach(function (e) { pool.push(e); }); });
+      var picked = [];
+      shuffle(parts).forEach(function (pid) { picked.push(shuffle(C.P[pid].ex)[0]); });
+      shuffle(pool).some(function (e) { if (picked.length >= REVIEW_EX) return true; if (picked.indexOf(e) < 0) picked.push(e); return false; });
+      title('Урок ' + u.n + ' – повторение');
+      body('<div class="card rule"><h2 class="sys-title">' + esc(u.title) + '</h2><p>Правила этого блока:</p><p>' +
+        parts.map(function (pid) { return esc(C.P[pid].title) + ' <span class="label">· ур. ' + partUnit(pid) + '</span>'; }).join('<br>') +
+        '</p><p class="label">Любое правило можно перечитать в разделе «Правила» на главном экране.</p></div><button class="btn-sys" id="ar-next">К упражнениям</button>');
+      $('ar-next').onclick = function () {
+        exercises(shuffle(picked), 'Упражнения', function (r, t) { score[0] += r; score[1] += t; reading(); }, pool);
+      };
+    }
+    function reading() { read(u, function () { drill(finish); }); }
+    function finish() {
+      ST.hist[u.n] = [today(), score[0], score[1]];
+      if (ST.next === u.n) ST.next = u.n + 1;
+      words.forEach(function (w) { ['r', 'p'].forEach(function (s) { var k = w.id + ':' + s; if (!CARDS[k]) cardSet(k, 1); }); });
+      save();
+      title('Урок ' + u.n);
+      prog(1);
+      var last = u.n >= C.units.length;
+      msg('Урок ' + u.n + ' пройден', 'Упражнения: ' + score[0] + ' из ' + score[1] + '.\n' + (last ? 'Сезон пройден. Повторение слов продолжается каждый день.' : 'Следующий урок – завтра.'), 'Готово', close);
+    }
+    if (!words.length) old(); else intro();
+  }
+  function start() {
+    var u = C.units[ST.next - 1];
+    open(u ? 'Урок ' + u.n : 'Повторение');
+    if (u && recapDue()) return recap(function () { lesson(u); });
+    if (u) return lesson(u);
+    reviewWords();
+  }
+  function reviewWords() {
+    var keys = dueKeys().slice(0, 30);
+    open('Повторение слов');
+    if (!keys.length) return msg('Повторять нечего', 'Все карточки на сегодня пройдены.', 'Закрыть', close);
+    cards(keys.map(function (k) { return { k: k, kind: 'review' }; }), 'Повторение слов', function () {
+      drill(function () { save(); msg('Повторение пройдено', 'Карточек: ' + keys.length + '.', 'Закрыть', close); });
+    });
+  }
+
+  /* ---------- слова ---------- */
+  function wordsList() {
+    var ids = Object.keys(C.W).filter(function (id) { return CARDS[id + ':r'] || CARDS[id + ':p']; });
+    var known = {}; knownIds().forEach(function (id) { known[id] = 1; });
+    open('Слова');
+    prog(1);
+    function draw(q) {
+      q = (q || '').trim().toLowerCase();
+      var bq = arLoose(q);
+      var list = ids.filter(function (id) { var w = C.W[id]; return !q || w.ru.toLowerCase().indexOf(q) >= 0 || (bq && arLoose(w.bare).indexOf(bq) >= 0); });
+      $('kw-list').innerHTML = list.map(function (id) {
+        var w = C.W[id];
+        return '<div class="kw"><span class="kw-ar ar">' + esc(w.ar) + '</span><span class="kw-ru">' + esc(w.ru) + '</span><span class="kw-u num">' + (known[id] ? '✓ ' : '') + 'ур. ' + w.unit + '</span></div>';
+      }).join('') || '<div class="empty">' + (ids.length ? 'Ничего не найдено' : 'Слова появятся после первого урока.') + '</div>';
+    }
+    body('<div class="label">' + ids.length + ' ' + plural(ids.length, 'слово', 'слова', 'слов') + ', выучено ' + Object.keys(known).length + '. Выученное – обе карточки слова дважды подряд отвечены верно.</div>' +
+      '<input class="kw-q" id="kw-q" placeholder="Поиск по-русски или по-арабски" autocomplete="off"><div id="kw-list"></div><button class="btn-sys" id="kw-close">Закрыть</button>');
+    $('kw-q').oninput = function () { draw(this.value); };
+    $('kw-close').onclick = close;
+    draw('');
+  }
+
+  /* ---------- главный экран ---------- */
+  function home() {
+    var n = ST.next, total = C.units.length, u = C.units[n - 1], due = dueKeys().length, dt = doneToday();
+    var plan = '';
+    if (u) {
+      var items = [];
+      if (!dt && recapDue()) items.push('Повторение всех правил (вт и пт)');
+      items.push(u.words.length + ' новых слов и проверка');
+      if (due) items.push('Повторение слов: ' + Math.min(due, OLD_MAX));
+      items.push(u.part ? 'Правило: ' + C.P[u.part].title : u.title);
+      items.push('Упражнения');
+      if (u.read) items.push('Текст: ' + u.read.t);
+      plan = '<ul class="plan">' + items.map(function (x) { return '<li><i></i><span>' + esc(x) + '</span></li>'; }).join('') + '</ul>';
+    }
+    var main;
+    if (!u) main = '<div class="card"><div class="label">Сезон пройден</div><div class="sys-title">Все ' + total + ' уроков позади</div>' +
+      '<p class="tip">Карточки слов продолжают приходить на повторение.</p>' + (due ? '<button class="btn-sys" id="go-rev">Повторить слова · ' + due + '</button>' : '') + '</div>';
+    else if (dt) main = '<div class="card"><div class="label">Сегодня</div><div class="sys-title">Урок пройден</div><p class="tip">Следующий – урок ' + n + ', завтра.</p>' +
+      (due ? '<button class="btn-sys" id="go-rev">Повторить слова · ' + due + '</button>' : '') +
+      '<button class="ghost" id="go-next">Пройти урок ' + n + ' сегодня</button></div>';
+    else main = '<div class="card"><div class="label">Урок ' + n + ' из ' + total + '</div><div class="sys-title">' + esc(u.title) + '</div>' + plan +
+      '<button class="btn-sys" id="go">' + (n === 1 ? 'Начать первый урок' : 'Начать урок') + '</button></div>';
+    var words = Object.keys(C.W).filter(function (id) { return CARDS[id + ':r']; }).length;
+    $('app').innerHTML = '<div class="label">Литературный арабский · повторение</div><h1>Урок дня</h1>' + main +
+      '<div class="stats"><div class="stat"><b class="num">' + (n - 1) + '/' + total + '</b><span>уроков</span></div>' +
+      '<div class="stat"><b class="num">' + words + '</b><span>слов</span></div>' +
+      '<div class="stat"><b class="num">' + streak() + '</b><span>' + plural(streak(), 'день', 'дня', 'дней') + ' подряд</span></div></div>' +
+      '<div class="links"><button id="go-rules">Правила<span>перечитать и потренировать</span></button><button id="go-words">Слова<span>все пройденные</span></button></div>' +
+      (cloudOk() ? '' : '<p class="tip" style="margin-top:14px">' + (inTg ? 'Эта версия Telegram не хранит прогресс в облаке – он сохраняется только на этом устройстве.' : 'Демо без Telegram: прогресс хранится в этом браузере.') + '</p>');
+    if ($('go')) $('go').onclick = start;
+    if ($('go-next')) $('go-next').onclick = start;
+    if ($('go-rev')) $('go-rev').onclick = reviewWords;
+    $('go-rules').onclick = rulesList;
+    $('go-words').onclick = wordsList;
+  }
+
+  /* ---------- запуск ---------- */
+  function boot() {
+    if (tg) { try { tg.ready(); tg.expand(); tg.onEvent('themeChanged', applyTheme); } catch (e) {} }
+    applyTheme();
+    $('ar-x').onclick = close;
+    fetch(SEASON_URL, { cache: 'no-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('Не загрузились уроки (' + r.status + ')'); return r.json(); })
+      .then(function (c) { C = index(c); return load(); })
+      .then(function () { if (!ST) { ST = fresh(); save(); } home(); })
+      .catch(function (e) { $('app').innerHTML = '<div class="fatal">' + esc(e.message) + '</div>'; });
+  }
+  window.__A2 = { get C() { return C; }, get ST() { return ST; }, set ST(v) { ST = v; }, CARDS: function () { return CARDS; }, home: function () { home(); } };
+  boot();
+})();
+
+</script>
+</body>
+</html>

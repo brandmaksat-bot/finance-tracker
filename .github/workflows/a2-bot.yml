@@ -1,0 +1,65 @@
+# Бот «Арабский A2+»: кнопка меню с мини-приложением (папка a2/) и ежедневное напоминание.
+# Токен бота – секрет репозитория A2_BOT_TOKEN. Номера чатов хранятся в кэше Actions, в лог не выводятся.
+# Bot API: https://core.telegram.org/bots/api (getUpdates, setChatMenuButton, sendMessage)
+name: a2-bot
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/a2-bot.yml']
+  workflow_dispatch:
+    inputs:
+      remind:
+        description: 'Отправить напоминание сейчас'
+        type: boolean
+        default: false
+  schedule:
+    - cron: '0 6 * * *'   # 09:00 по Москве
+concurrency: a2-bot
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.A2_BOT_TOKEN }}
+      APP_URL: https://brandmaksat-bot.github.io/finance-tracker/a2/
+      REMIND: ${{ github.event_name == 'schedule' || inputs.remind == true }}
+    steps:
+      - name: Проверка токена
+        id: tok
+        run: |
+          if [ -z "$TOKEN" ]; then echo "Нет секрета A2_BOT_TOKEN – добавьте его в Settings → Secrets → Actions"; echo "ok=0" >> "$GITHUB_OUTPUT"; else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Чаты из кэша
+        if: steps.tok.outputs.ok == '1'
+        uses: actions/cache/restore@v4
+        with:
+          path: a2-chats.txt
+          key: a2-chats-${{ github.run_id }}
+          restore-keys: a2-chats-
+      - name: Кнопка, новые чаты, напоминание
+        if: steps.tok.outputs.ok == '1'
+        run: |
+          set -e
+          API="https://api.telegram.org/bot$TOKEN"
+          touch a2-chats.txt
+          curl -sf "$API/getMe" > /dev/null || { echo "Токен не принят Telegram"; exit 1; }
+          curl -sf "$API/getUpdates?timeout=0" > upd.json
+          jq -r '.result[] | (.message // .edited_message // .my_chat_member // empty) | select(.chat.type=="private") | .chat.id' upd.json | sort -u > seen.txt
+          LAST=$(jq -r '[.result[].update_id] | max // empty' upd.json)
+          [ -n "$LAST" ] && curl -sf "$API/getUpdates?offset=$((LAST+1))&timeout=0" > /dev/null
+          comm -13 <(sort -u a2-chats.txt) seen.txt > new.txt || true
+          cat a2-chats.txt seen.txt | sort -u > all.txt && mv all.txt a2-chats.txt
+          while read -r id; do echo "::add-mask::$id"; done < a2-chats.txt
+          BTN=$(jq -nc --arg u "$APP_URL" '{type:"web_app",text:"Урок",web_app:{url:$u}}')
+          curl -sf "$API/setChatMenuButton" -H 'Content-Type: application/json' -d "{\"menu_button\":$BTN}" > /dev/null
+          KB=$(jq -nc --arg u "$APP_URL" '{inline_keyboard:[[{text:"Открыть урок",web_app:{url:$u}}]]}')
+          send() { jq -nc --arg c "$1" --arg t "$2" --argjson k "$KB" '{chat_id:$c,text:$t,reply_markup:$k}' | curl -s "$API/sendMessage" -H 'Content-Type: application/json' -d @- > /dev/null; }
+          while read -r id; do [ -n "$id" ] && send "$id" "Ассаляму алейкум! Здесь уроки повторения литературного арабского: 20 уроков, по одному в день, около 15 минут. Кнопка «Урок» слева от поля ввода открывает урок дня. Прогресс сохраняется в Telegram."; done < new.txt
+          if [ "$REMIND" = "true" ]; then
+            while read -r id; do [ -n "$id" ] && send "$id" "Урок арабского на сегодня ждёт вас."; done < a2-chats.txt
+          fi
+          echo "Чатов: $(grep -c . a2-chats.txt || true), новых: $(grep -c . new.txt || true)"
+      - name: Сохранить чаты
+        if: steps.tok.outputs.ok == '1'
+        uses: actions/cache/save@v4
+        with:
+          path: a2-chats.txt
+          key: a2-chats-${{ github.run_id }}
