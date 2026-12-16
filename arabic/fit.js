@@ -12,7 +12,13 @@
     n: { name: 'Ноги', ar: 'رِجْل', col: '#2f4f8f', short: 'Н' },
     k: { name: 'Стержень', ar: 'ثَبَات', col: '#4f884c', short: 'Ст' }
   };
-  var REST_SEC = 40, XP_FULL = 20, XP_MIN = 8, DECAY = 5;
+  var XP_FULL = 20, XP_MIN = 8, DECAY = 5;
+  /* Отдых после подхода, сек. Тренировка идёт кругами: подход каждого упражнения по очереди,
+     поэтому до следующего подхода на ту же мышцу проходит 2–3 минуты – больше 90 с, после которых
+     дальнейший отдых уже не даёт заметного прироста мышц (Singer 2024, PMC11349676).
+     Короткая пауза – только на переход между разными упражнениями (суперсеты/круги как способ
+     сэкономить время без потерь: Iversen 2021). */
+  var REST = { push: 30, dip: 30, row: 30, pull: 45, lunge: 30, bridge: 20, calf: 20, bug: 20, side: 20, bird: 20 };
 
   /* ---------- программа ---------- */
   var EX = {
@@ -67,7 +73,7 @@
       { name: 'Птица-собака', min: 6, max: 12, side: 1, pose: 'bird', cues: ['На четвереньках, спина ровная.', 'Вытянуть противоположные руку и ногу, пауза 3 секунды.', 'Поясница не прогибается. Норма – на каждую сторону.'] }
     ]
   };
-  function dayEx(t) { return t === 's' ? (ST.bar ? ['push', 'pull', 'row'] : ['push', 'dip', 'row']) : (t === 'n' ? ['lunge', 'bridge', 'calf'] : ['bug', 'side', 'bird']); }
+  function dayEx(t) { return t === 's' ? (ST.bar ? ['pull', 'push', 'row'] : ['push', 'row', 'dip']) : (t === 'n' ? ['lunge', 'calf', 'bridge'] : ['bug', 'side', 'bird']); }
 
   /* ---------- сцены: проверки и закрытые сцены ---------- */
   var TAG = { s2: { c: 'k' }, s16: { a: 'n' }, s19: { c: 'k' }, s23: { a: 'n' }, s29: { c: 'n' }, s30: { c: 'n' }, s31b: { b: 's' }, s35: { a: 's' }, s43: { nw: 'k' }, s43k: { nw: 'k' }, s44: { c: 's' }, s45: { d: 'k' }, s48: { a: 's', c: 'n' } };
@@ -192,7 +198,14 @@
     return out;
   }
   function setsNow() { return diff(today(), ST.start) < 14 ? 2 : 3; }
-  function minutes(t, sets) { var n = dayEx(t).length * sets; return Math.max(3, Math.round(n * (REST_SEC + 32) / 60)); }
+  function minutes(t, sets) {
+    var list = dayEx(t), sec = 0;
+    list.forEach(function (id) {
+      var e = ST.ex[id], s = EX[id][e.st];
+      sec += sets * ((s.sec ? e.n : e.n * 3) * (s.side ? 2 : 1) + 15 + REST[id]);
+    });
+    return Math.max(3, Math.round((sec - REST[list[list.length - 1]]) / 60));
+  }
 
   /* ---------- спрайт Мансура (меняется медленно: уровни 5, 10, 15, 20) ---------- */
   function spriteRows(art, L) {
@@ -389,9 +402,15 @@
     '.ftr .set b{font-family:Onest,sans-serif;font-weight:600;font-size:30px;color:var(--px-acc)}.ftr .set b small{font-family:Tiny5,Onest,sans-serif;font-weight:400;font-size:14px;color:var(--px-ink)}' +
     '.ftr .note{font-size:12px;opacity:.7;margin:2px 3px 0}' +
     '.ftr .row3{display:flex;gap:6px;margin:8px 3px 0}' +
+    '.ftr .tbig{display:block;width:calc(100% - 6px);margin:10px 3px 0;min-height:84px;border:0;border-radius:0;background:#2C5DA8;color:#fff;font-family:Tiny5,Onest,sans-serif;font-size:26px}' +
+    '.ftr .tbig:active,.ftr .row3 button:active{transform:translateY(2px)}' +
+    '.ftr .row3.tc button{min-height:68px;font-size:20px}' +
+    '.fbtn.big{font-size:24px;padding:24px 12px 26px;margin-top:18px}' +
+    '.ftr .timer.rest{font-size:72px;margin:22px 0 4px}.ftr .timer.end{color:#4f884c}' +
+    '.ftr .nx{text-align:center;font-size:14px;margin:6px 3px 0}.ftr .nx b{display:block;font-family:Tiny5,Onest,sans-serif;font-weight:400;font-size:18px;color:var(--px-acc);margin-top:4px}' +
     '.ftr .row3 button{flex:1;text-align:center;padding:10px 0;border:0;border-radius:0;background:var(--px-btn);color:var(--px-ink);font-family:Tiny5,Onest,sans-serif;font-size:14px;box-shadow:inset 0 -3px 0 var(--px-btn-lo)}' +
     '.ftr .row3 button.on{background:#4f884c;color:#fff;box-shadow:none}.ftr .row3 button.go{background:#2C5DA8;color:#fff;box-shadow:none}' +
-    '.ftr .timer{font-family:Tiny5,Onest,sans-serif;font-size:44px;text-align:center;margin:14px 0 0;color:var(--px-acc)}' +
+    '.ftr .timer{font-family:Tiny5,Onest,sans-serif;font-size:56px;text-align:center;margin:14px 0 0;color:var(--px-acc);cursor:pointer;user-select:none}' +
     '.ftr .tlab{font-size:12px;opacity:.7;text-align:center}' +
     '.ftr .mrow{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-family:Tiny5,Onest,sans-serif;font-size:16px}' +
     '.ftr .stp2{display:flex;align-items:center}.ftr .stp2 button{width:40px;height:40px;border:0;border-radius:0;background:var(--px-btn);color:var(--px-ink);font-size:20px;box-shadow:inset 0 -3px 0 var(--px-btn-lo)}' +
@@ -479,25 +498,45 @@
   }
 
   /* ---------- тренировка ---------- */
-  var tm = { left: 0, run: false, id: 0, total: 0, lab: '' };
-  function timerSet(sec, lab) { clearInterval(tm.id); tm = { left: sec, total: sec, run: false, id: 0, lab: lab }; timerShow(); }
+  var tm = { left: 0, run: false, id: 0, total: 0, lab: '', end: 0, done: null };
+  var actx = null;
+  function audioUnlock() {
+    try { var A = window.AudioContext || window.webkitAudioContext; if (!A) return; if (!actx) actx = new A(); if (actx.state === 'suspended') actx.resume(); } catch (e) { actx = null; }
+  }
+  function beep() {
+    try {
+      if (!actx) return;
+      [0, 0.28].forEach(function (d) {
+        var o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + d;
+        o.type = 'sine'; o.frequency.value = 880; o.connect(g); g.connect(actx.destination);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.2);
+        o.start(t0); o.stop(t0 + 0.22);
+      });
+    } catch (e) {}
+  }
+  function timerSet(sec, lab, done) { clearInterval(tm.id); tm = { left: sec, total: sec, run: false, id: 0, lab: lab, end: 0, done: done || null }; timerShow(); }
   function timerShow() {
     var el = document.getElementById('fit-t'); if (!el) { clearInterval(tm.id); return; }
     var m = Math.floor(tm.left / 60), s = tm.left % 60;
     el.textContent = m + ':' + (s < 10 ? '0' : '') + s;
+    el.classList.toggle('end', tm.left === 0);
     var lab = document.getElementById('fit-tl'); if (lab) lab.textContent = tm.lab;
   }
   function timerStart() {
     if (tm.run || tm.left <= 0) return;
-    tm.run = true;
-    tm.id = setInterval(function () {
-      if (!document.getElementById('fit-t')) { clearInterval(tm.id); return; }
-      tm.left = Math.max(0, tm.left - 1); timerShow();
-      if (tm.left === 0) { clearInterval(tm.id); tm.run = false; D.haptic('success'); }
-    }, 1000);
+    audioUnlock();
+    tm.run = true; tm.end = Date.now() + tm.left * 1000;
+    var tick = function () {
+      if (!document.getElementById('fit-t')) { clearInterval(tm.id); tm.run = false; return; }
+      var left = Math.max(0, Math.ceil((tm.end - Date.now()) / 1000));
+      if (left !== tm.left) { tm.left = left; timerShow(); }
+      if (left === 0) { clearInterval(tm.id); tm.run = false; D.haptic('success'); beep(); if (tm.done) tm.done(); }
+    };
+    tm.id = setInterval(tick, 250);
   }
-  function timerPause() { clearInterval(tm.id); tm.run = false; }
+  function timerPause() { if (!tm.run) return; clearInterval(tm.id); tm.run = false; tm.left = Math.max(0, Math.ceil((tm.end - Date.now()) / 1000)); timerShow(); }
   function timerRestart() { clearInterval(tm.id); tm.run = false; tm.left = tm.total; timerShow(); }
+  function timerToggle() { if (tm.run) timerPause(); else timerStart(); }
 
   function session(t, minimum) {
     var td = today();
@@ -507,25 +546,28 @@
       Object.keys(ST.ex).forEach(function (id) { var e = ST.ex[id], s = EX[id][e.st]; e.n = Math.max(s.min, Math.round(e.n * 0.9)); });
       ST.brk = last;
     }
+    // круговая схема: k-й подход каждого упражнения по очереди, затем следующий круг
     var list = dayEx(t), sets = minimum ? 1 : setsNow(), i = 0, k = 1, feel = {};
+    var total = list.length * sets;
     D.open(T[t].name);
+    function stepsHtml(pos) { var h = ''; for (var j = 0; j < total; j++) h += '<i class="' + (j < pos ? 'on' : (j === pos ? 'cur' : '')) + '"></i>'; return h; }
     function render() {
       var id = list[i], e = ST.ex[id], s = EX[id][e.st];
-      var total = list.length * sets, pos = i * sets + k - 1;
+      var pos = (k - 1) * list.length + i;
       D.prog(pos / total);
-      var steps = ''; for (var j = 0; j < total; j++) steps += '<i class="' + (j < pos ? 'on' : (j === pos ? 'cur' : '')) + '"></i>';
       var unit = s.sec ? 'сек' : '', lastSet = k === sets;
       var f = feel[id] == null ? 1 : feel[id];
       var h = '<div class="ftr pxf"><div class="sub">' + T[t].name + ' · упражнение ' + (i + 1) + ' из ' + list.length + '</div><h3>' + esc(s.name) + '</h3>' +
-        '<div class="steps">' + steps + '</div><div class="pose pxf"><canvas id="fit-pose"></canvas></div>' +
+        '<div class="steps">' + stepsHtml(pos) + '</div><div class="pose pxf"><canvas id="fit-pose"></canvas></div>' +
         '<div class="ex">Подход ' + k + ' из ' + sets + '</div><ul class="cue">' + s.cues.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' +
         '<div class="set"><span>Норма подхода</span><b>' + e.n + (unit || s.side ? ' <small>' + (unit ? 'сек' : '') + (s.side ? (unit ? ' ' : '') + 'на сторону' : '') + '</small>' : '') + '</b></div>' +
         '<div class="note">ступень ' + (e.st + 1) + ' из ' + EX[id].length + '</div>' +
+        (s.sec ? '<div class="timer" id="fit-t">0:00</div>' +
+        '<button class="tbig" id="fit-ts">Запустить</button>' +
+        '<div class="row3 tc"><button id="fit-tp">Пауза</button><button id="fit-tr">Рестарт</button></div>' : '') +
         (lastSet && !minimum ? '<div class="note" style="margin-top:14px">Как далось?</div><div class="row3" id="fit-feel">' +
           ['Легко', 'Норм', 'Тяжело'].map(function (x, q) { return '<button data-q="' + q + '" class="' + (q === f ? 'on' : '') + '">' + x + '</button>'; }).join('') + '</div>' : '') +
-        (s.sec ? '<div class="timer" id="fit-t">0:00</div>' +
-        '<div class="row3"><button class="go" id="fit-ts">Запустить</button><button id="fit-tp">Пауза</button><button id="fit-tr">Рестарт</button></div>' : '') +
-        '<button class="fbtn" id="fit-done">Сделал</button></div>';
+        '<button class="fbtn big" id="fit-done">Сделал</button></div>';
       D.body(h);
       animate(document.getElementById('fit-pose'), s.pose);
       clearInterval(tm.id);
@@ -534,6 +576,7 @@
         document.getElementById('fit-ts').onclick = timerStart;
         document.getElementById('fit-tp').onclick = timerPause;
         document.getElementById('fit-tr').onclick = timerRestart;
+        document.getElementById('fit-t').onclick = timerToggle;
       }
       var fb = document.getElementById('fit-feel');
       if (fb) Array.prototype.forEach.call(fb.querySelectorAll('button'), function (b) {
@@ -541,11 +584,29 @@
       });
       document.getElementById('fit-done').onclick = function () {
         D.haptic('tap');
-        if (k < sets) { k++; render(); return; }
-        if (!minimum) progress(id, feel[id] == null ? 1 : feel[id]);
-        if (i < list.length - 1) { i++; k = 1; render(); return; }
-        finish(t, minimum);
+        audioUnlock();
+        if (lastSet && !minimum) progress(id, feel[id] == null ? 1 : feel[id]);
+        var restSec = REST[id];
+        if (i < list.length - 1) i++;
+        else if (k < sets) { i = 0; k++; }
+        else { finish(t, minimum); return; }
+        rest(restSec);
       };
+    }
+    function rest(sec) {
+      var id = list[i], e = ST.ex[id], s = EX[id][e.st], pos = (k - 1) * list.length + i;
+      D.prog(pos / total);
+      var norm = e.n + (s.sec ? ' сек' : '') + (s.side ? ' на сторону' : '');
+      D.body('<div class="ftr pxf"><div class="sub">' + T[t].name + '</div><h3>Отдых</h3>' +
+        '<div class="steps">' + stepsHtml(pos) + '</div>' +
+        '<div class="timer rest" id="fit-t">0:00</div><div class="tlab" id="fit-tl"></div>' +
+        '<div class="nx">Дальше, подход ' + k + ' из ' + sets + '<b>' + esc(s.name) + '</b>' + esc(norm) + '</div>' +
+        '<div class="pose pxf" style="margin-top:14px"><canvas id="fit-pose"></canvas></div>' +
+        '<button class="fbtn big" id="fit-next">К подходу</button></div>');
+      animate(document.getElementById('fit-pose'), s.pose);
+      timerSet(sec, '', function () { var l = document.getElementById('fit-tl'); if (l) l.textContent = 'Пора к подходу'; });
+      timerStart();
+      document.getElementById('fit-next').onclick = function () { D.haptic('tap'); clearInterval(tm.id); tm.run = false; render(); };
     }
     render();
   }
