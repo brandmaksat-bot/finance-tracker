@@ -1,0 +1,21 @@
+# Разовая проверка: видят ли сайты магазинов раннер GitHub. Запускается пушем в ветку grocery-probe.
+name: grocery-probe
+on:
+  push:
+    branches: [grocery-probe]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Где раннер
+        run: curl -s https://ipinfo.io/json | grep -E '"(city|region|country|org)"' || true
+      - name: Простой запрос (curl)
+        run: |
+          for u in https://5ka.ru/ https://lenta.com/ https://chizhik.club/ https://www.ozon.ru/ https://magnit.ru/ https://www.auchan.ru/; do
+            echo "$u -> $(curl -s -o /dev/null -w '%{http_code}' -m 25 -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' -H 'Accept-Language: ru-RU' "$u")"
+          done
+      - name: Браузер (Playwright)
+        run: |
+          cd probe && npm init -y >/dev/null && npm i playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+          node probe.js
