@@ -490,7 +490,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   <nav class="tabs" role="tablist">
     <button id="tab-add" class="on" role="tab">Ввод</button>
     <button id="tab-sum" role="tab">Сводка</button>
-    <button id="tab-ar" role="tab">Занятия</button>
+    <button id="tab-ar" role="tab">Другое</button>
   </nav>
 
   <section id="view-add">
@@ -586,8 +586,20 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     </div>
   </section>
 
+  <section id="view-other" hidden>
+    <div class="dash">
+      <button class="dtile" id="dash-ar"><span class="dico a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v15H5.5c-.8 0-1.5.7-1.5 1.5V5.5zM20 5.5c0-.8-.7-1.5-1.5-1.5H13v15h5.5c.8 0 1.5.7 1.5 1.5V5.5z"/></svg></span><span class="dt"><b>Занятия</b><span>Арабский и тренировка</span></span><span class="gr-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
+      <button class="dtile" id="dash-gr"><span class="dico g"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.2 10.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.2"/><circle cx="9.5" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/></svg></span><span class="dt"><b>Подборка продуктов</b><span id="dash-gr-sub">Где корзина дешевле сейчас</span></span><span class="gr-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
+    </div>
+  </section>
+
   <section id="view-ar" hidden>
+    <div class="gr-top"><button class="gr-back" id="ar-back" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><h2 class="h">Занятия</h2></div>
     <div id="ar-main"></div>
+  </section>
+
+  <section id="view-groc" hidden>
+    <div id="groc-main"></div>
   </section>
 </main>
 
@@ -626,6 +638,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
 <div id="toast"></div>
 
 <script src="arabic/fit.js"></script>
+<script src="grocery/grocery.js"></script>
 <script>
 (function () {
   'use strict';
@@ -3186,17 +3199,19 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   })();
 
   /* ---------- вкладки, уведомления ---------- */
-  var VIEWS = { add: ['view-add', 'tab-add'], summary: ['view-sum', 'tab-sum'], arabic: ['view-ar', 'tab-ar'] };
+  // «Другое» – дашборд с двумя плитками: «Занятия» (арабский и тренировка) и «Подборка продуктов» (grocery/grocery.js)
+  var VIEWS = { add: ['view-add', 'tab-add'], summary: ['view-sum', 'tab-sum'], other: ['view-other', 'tab-ar'], arabic: ['view-ar', 'tab-ar'], grocery: ['view-groc', 'tab-ar'] };
   function show(view) {
     if (!VIEWS[view]) view = 'add';
-    Object.keys(VIEWS).forEach(function (k) {
-      $(VIEWS[k][0]).hidden = k !== view;
-      $(VIEWS[k][1]).classList.toggle('on', k === view);
-    });
+    Object.keys(VIEWS).forEach(function (k) { $(VIEWS[k][0]).hidden = k !== view; });
+    ['tab-add', 'tab-sum', 'tab-ar'].forEach(function (t) { $(t).classList.toggle('on', VIEWS[view][1] === t); });
+    if (view === 'other') dashSub();
+    if (view === 'grocery' && window.GROC) GROC.open();
     if (view === 'summary' && S) { selDay = S.dayIndex; monthIdx = 0; renderWeek(); renderMonth(false); }
     if (view === 'arabic') { if (AR && ARC) arRender(); else arLoad(); }
     window.scrollTo(0, 0);
   }
+  function dashSub() { var t = window.GROC && GROC.summary(); $('dash-gr-sub').textContent = t || 'Где корзина дешевле сейчас'; }
   var toastTimer;
   function toast(text, isErr) {
     var t = $('toast'); t.textContent = text; t.classList.toggle('err', !!isErr); t.classList.add('show');
@@ -3284,7 +3299,11 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     bindHabits();
     $('tab-add').addEventListener('click', function () { show('add'); });
     $('tab-sum').addEventListener('click', function () { show('summary'); });
-    $('tab-ar').addEventListener('click', function () { show('arabic'); });
+    $('tab-ar').addEventListener('click', function () { show('other'); });
+    $('dash-ar').addEventListener('click', function () { show('arabic'); });
+    $('dash-gr').addEventListener('click', function () { show('grocery'); });
+    $('ar-back').addEventListener('click', function () { show('other'); });
+    if (window.GROC) GROC.init({ demo: DEMO, esc: esc, toast: toast, haptic: haptic, back: function () { show('other'); }, onLast: dashSub });
     $('ar-x').addEventListener('click', arClose);
     document.addEventListener('visibilitychange', function () { if (document.hidden) arFlush().catch(function () {}); });
 
