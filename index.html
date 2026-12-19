@@ -263,7 +263,7 @@ html[data-theme="dark"]{--sys:#7FA8E6;--sys-soft:#16233A;--sys-ink:#CFE0FA;--gol
 .p-from .dot{left:66px;top:12px}.p-from .box::after{content:'→';position:absolute;right:-22px;top:-12px;color:#D9822B}
 .p-to .dot{left:4px;top:30px}.p-to .box::before{content:'→';position:absolute;left:-16px;top:-2px;color:#D9822B}
 .p-with .dot{left:62px;top:28px}.p-with .box::after{content:'';position:absolute;right:-14px;top:9px;width:12px;height:2px;background:#D9822B}
-.rx-nav{display:flex;gap:8px}.rx-nav button{flex:1}
+.rx-nav{display:flex;gap:8px}.rx-nav button{flex:1}.rx-nav .ghost{height:50px}
 .bld-ans{min-height:56px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:2px dashed var(--line);border-radius:12px;padding:8px;margin:10px 0}
 .bld-pool,.tap-s{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .tile{font-size:22px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--sunk);color:var(--ink);cursor:pointer}
@@ -397,6 +397,12 @@ body.ar-on main{visibility:hidden}
 .prog b{display:block;width:100%;height:100%;background:var(--sys);transform-origin:left center;transform:scaleX(0);transition:transform .3s}
 .big-ar{font-size:44px;line-height:1.5;text-align:center;margin:18px 0 6px}
 .mid-ar{font-size:26px;line-height:1.7}
+.wf{display:flex;direction:rtl;justify-content:center;align-items:flex-start;flex-wrap:wrap;gap:0 10px;margin:18px 0 4px}
+.wf-i{text-align:center;min-width:0}.wf-i .big-ar{margin:0;height:72px;line-height:72px}.wf-i .mid-ar{font-size:22px;line-height:40px}
+.wf-i.f .big-ar{font-size:36px;color:var(--blue)}.wf.n3 .big-ar{font-size:34px}.wf.n3 .wf-i.f .big-ar{font-size:28px}
+.wf-s{font-size:34px;line-height:72px;color:var(--ink3)}
+.wf-l{font-size:12px;color:var(--ink3);margin-top:2px;direction:ltr}
+.wf-ru{text-align:center}.wf-ru span{color:var(--blue);font-weight:500}
 .sub-c{text-align:center;color:var(--ink2)}
 .opts{display:grid;gap:8px;margin-top:16px}
 .opt{min-height:50px;border-radius:14px;border:1px solid var(--line);background:var(--card);padding:10px 14px;text-align:left;font-size:16px}
@@ -1932,6 +1938,37 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   }
 
   /* --- урок: слова, правило, упражнения --- */
+  // Форма слова из начала комментария («Настоящее время: يَهْرُبُ – бежит.») выносится к слову через дробь;
+  // в комментарии остаётся только остальной текст. Если начало комментария не разобрать – всё как раньше.
+  var AR_FORMS = [['Настоящее время', 'прош. вр.', 'наст. вр.'], ['Мн. ч. ломаное', 'ед. ч.', 'мн. ч.'], ['Мн. ч.', 'ед. ч.', 'мн. ч.'],
+    ['Ж. р.', 'м. р.', 'ж. р.'], ['Сравнительная степень', '', 'сравн. ст.']];
+  function arForms(w) {
+    var n = String(w.note || ''), res = null;
+    AR_FORMS.some(function (f) {
+      if (n.indexOf(f[0] + ':') !== 0) return false;
+      var m = n.slice(f[0].length + 1).match(/^\s*([^.]+?)\.(?:\s+([\s\S]*))?$/);
+      if (!m) return true;
+      var k = m[1].indexOf(' – '), arp = k < 0 ? m[1] : m[1].slice(0, k), ru = k < 0 ? '' : m[1].slice(k + 3).trim();
+      var forms = arp.match(/[\u0600-\u06FF]+/g);
+      if (!forms || forms.length > 2 || arp.replace(/[\u0600-\u06FF]+|[\s,()]|и ломаное/g, '')) return true;
+      res = { main: f[1], form: f[2], forms: forms, ru: ru, rest: (m[2] || '').trim(), broken: /ломаное/.test(arp) };
+      return true;
+    });
+    return res;
+  }
+  function arWordHead(w) {
+    var F = arForms(w);
+    if (!F) return { html: '<div class="big-ar ar">' + esc(w.ar) + '</div><div class="sub-c mid-ar ar">' + esc(w.bare) + '</div>' +
+      '<div class="sys-title" style="text-align:center">' + esc(w.ru) + '</div>', note: w.note };
+    var item = function (ar, lab, cls) {
+      return '<div class="wf-i' + cls + '"><div class="big-ar ar">' + esc(ar) + '</div><div class="sub-c mid-ar ar">' + esc(arBare(ar)) + '</div>' +
+        '<div class="wf-l">' + (lab || '&nbsp;') + '</div></div>';
+    };
+    var h = item(w.ar, F.main, '');
+    F.forms.forEach(function (x, j) { h += '<div class="wf-s">/</div>' + item(x, j && F.broken ? 'мн. ч. ломаное' : F.form, ' f'); });
+    return { html: '<div class="wf' + (F.forms.length > 1 ? ' n3' : '') + '">' + h + '</div>' +
+      '<div class="sys-title wf-ru">' + esc(w.ru) + (F.ru ? ' / <span>' + esc(F.ru) + '</span>' : '') + '</div>', note: F.rest };
+  }
   function arUnit(u) {
     $('ar-ov-title').textContent = 'Урок ' + u.n;
     var words = u.words.map(function (id) { return ARC.W[id]; }).filter(Boolean);
@@ -1940,11 +1977,13 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       if (i >= words.length) return quiz();
       arProg(i / (words.length * 3 + 6));
       var w = words[i++];
-      arBody('<div class="label" style="text-align:center">Новое слово ' + i + ' из ' + words.length + '</div>' +
-        '<div class="big-ar ar">' + esc(w.ar) + '</div><div class="sub-c mid-ar ar">' + esc(w.bare) + '</div>' +
-        '<div class="sys-title" style="text-align:center">' + esc(w.ru) + '</div>' + (w.note ? '<div class="card" style="background:var(--sunk)">' + arParas(w.note) + '</div>' : '') +
-        '<button class="btn-sys" id="ar-next">Дальше</button>');
+      var hd = arWordHead(w);
+      arBody('<div class="label" style="text-align:center">Новое слово ' + i + ' из ' + words.length + '</div>' + hd.html +
+        (hd.note ? '<div class="card" style="background:var(--sunk)">' + arParas(hd.note) + '</div>' : '') +
+        '<div class="rx-nav">' + (i > 1 ? '<button class="ghost" id="ar-back">Назад</button>' : '') + '<button class="btn-sys" id="ar-next">Дальше</button></div>');
       $('ar-next').onclick = intro;
+      // «Назад» – к предыдущему новому слову, если не успели его запомнить или нажали «Дальше» случайно
+      if ($('ar-back')) $('ar-back').onclick = function () { i -= 2; intro(); };
     }
     function quiz() {
       var list = [];
