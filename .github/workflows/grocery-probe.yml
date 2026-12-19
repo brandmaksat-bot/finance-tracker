@@ -17,10 +17,15 @@ jobs:
         run: |
           curl -sL -o x.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
           unzip -q x.zip -d xray
-          printf '%s' "$CFG" | jq 'del(.log)' > /tmp/x.json
+          M='s/[0-9a-f-]{36}/<id>/g; s/[A-Za-z0-9.-]+\.(com|net|ru)/<host>/g; s/[0-9]{1,3}(\.[0-9]{1,3}){3}/<ip>/g'
+          if printf '%s' "$CFG" | jq -e . >/dev/null 2>/tmp/jq.err; then echo "JSON верный"; else echo "JSON с ошибкой:"; sed -E "$M" /tmp/jq.err; exit 1; fi
+          printf '%s' "$CFG" | jq 'del(.log) | .log={loglevel:"warning"}' > /tmp/x.json
+          ./xray/xray version | head -1
+          ./xray/xray run -test -c /tmp/x.json 2>&1 | sed -E "$M" | tail -5
           ./xray/xray run -c /tmp/x.json > /tmp/xray.log 2>&1 &
-          sleep 4
-          echo "Выход через VPN:"; curl -s -m 20 --socks5-hostname 127.0.0.1:10808 https://ipinfo.io/json | grep -E '"(city|region|country|org)"' || { echo "VPN не поднялся"; grep -iE 'error|fail' /tmp/xray.log | sed -E 's/[0-9a-f-]{36}/***/g' | head; exit 1; }
+          sleep 6
+          trap 'echo "--- журнал xray:"; sed -E "$M" /tmp/xray.log | tail -15' EXIT
+          echo "Выход через VPN:"; curl -s -m 20 --socks5-hostname 127.0.0.1:10808 https://ipinfo.io/json | grep -E '"(city|region|country|org)"' || { echo "VPN не поднялся"; curl -s -m 20 -o /dev/null -w 'код %{http_code}, ошибка %{errormsg}\n' --socks5-hostname 127.0.0.1:10808 https://ipinfo.io/json | sed -E "$M"; exit 1; }
       - name: Простой запрос через VPN
         run: |
           for u in https://5ka.ru/ https://lenta.com/ https://chizhik.club/ https://www.ozon.ru/ https://magnit.ru/ https://www.auchan.ru/; do
