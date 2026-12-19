@@ -28,7 +28,7 @@ jobs:
           ./xray/xray run -c /tmp/x.json > /tmp/xray.log 2>&1 &
           sleep 6
           trap 'echo "--- журнал xray:"; sed -E "$M" /tmp/xray.log | grep -iE "fail|error|timeout|reject|reality|dial" | tail -20' EXIT
-          for k in 1 2 3; do c=$(curl -s -m 25 --socks5-hostname 127.0.0.1:10808 https://ifconfig.co/country); [ -n "$c" ] && break; done
+          for k in 1 2 3; do c=$(curl -s -m 25 --socks5-hostname 127.0.0.1:10808 https://ifconfig.co/country || true); [ -n "$c" ] && break; done
           echo "Выход через VPN, страна: ${c:-не определилась}"
       - name: Простой запрос через VPN
         run: |
