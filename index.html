@@ -291,6 +291,13 @@ html[data-theme="dark"]{--sys:#7FA8E6;--sys-soft:#16233A;--sys-ink:#CFE0FA;--gol
 .rl-r{margin:16px 0 4px;font-size:13px;font-weight:600;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em}
 .rl-p{display:flex;align-items:baseline;gap:10px;width:100%;padding:12px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .rl-p span{flex:1}
+.bk-top{display:flex;gap:8px;margin-bottom:12px}.bk-top button{flex:1;margin-top:0}
+.bk-title{text-align:center;padding:28px 0 18px}.bk-title h1{font-size:26px;margin:0 0 6px}.bk-title div{color:var(--ink2);font-size:14px}
+.bk-toc{margin:0 0 18px}.bk-toc .bk-tc{font-weight:600;margin:12px 0 2px}.bk-toc a{display:flex;gap:8px;padding:5px 0;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}
+.bk-toc a span:first-child{min-width:34px;color:var(--ink3)}.bk-toc a span:nth-child(2){flex:1}.bk-toc a span:last-child{color:var(--ink3);font-size:13px}
+.bk-ch{margin-top:26px}.bk-ch>h2{font-size:22px;margin:0 0 4px}.bk-ch>.bk-n{color:var(--ink3);font-size:13px;text-transform:uppercase;letter-spacing:.05em}
+.bk-sec{margin-top:18px}.bk-sec>h3{font-size:18px;margin:0 0 2px}.bk-sec>.bk-u{color:var(--ink3);font-size:13px;margin-bottom:6px}
+a.bk-see{display:inline-block;margin-top:8px;color:#A25BC8;font-size:13px;font-weight:600;text-decoration:none}
 .idk{margin-top:8px}
 .dr-l{display:flex;align-items:center;gap:8px}
 .dr-l .ar-input{margin-top:8px;height:50px;font-size:24px}
@@ -3047,6 +3054,54 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       bt.onclick = function () { var t = $('ar-ov-title').textContent; arRuleRead(bt.getAttribute('data-ref'), function () { $('ar-ov-title').textContent = t; back(); }); };
     });
   }
+  // Учебник: пройденные части правил подряд, по главам (правило = глава, часть = параграф), без упражнений.
+  // Текст берётся из правил как есть. PDF собран заранее для каждого числа пройденных частей: arabic/book/rules-<k>.pdf
+  function arBookHtml(ids) {
+    var ch = [], at = {}, num = {};
+    ids.forEach(function (pid) {
+      var p = ARC.P[pid];
+      if (!(p.rule in at)) { at[p.rule] = ch.length; ch.push({ r: ARC.R[p.rule], parts: [] }); }
+      var c = ch[at[p.rule]]; c.parts.push(pid); num[pid] = (at[p.rule] + 1) + '.' + c.parts.length;
+    });
+    var last = ids.length ? arPartUnit(ids[ids.length - 1]) : 0;
+    var html = '<div class="bk-title"><h1>Арабский язык</h1><div>Правила уроков 1–' + last + '</div></div><div class="bk-toc">';
+    ch.forEach(function (c, i) {
+      html += '<div class="bk-tc">Глава ' + (i + 1) + '. ' + esc(c.r.title) + '</div>';
+      c.parts.forEach(function (pid) { html += '<a href="#bk-' + esc(pid) + '" data-go="' + esc(pid) + '"><span>' + num[pid] + '</span><span>' + esc(ARC.P[pid].title) + '</span><span>ур. ' + arPartUnit(pid) + '</span></a>'; });
+    });
+    html += '</div>';
+    ch.forEach(function (c, i) {
+      html += '<div class="bk-ch"><div class="bk-n">Глава ' + (i + 1) + '</div><h2>' + esc(c.r.title) + '</h2>';
+      c.parts.forEach(function (pid) {
+        var p = ARC.P[pid], body = arExplain(p.explain).join('');
+        body = body.replace(/<button class="rx-ref-go" data-ref="([^"]+)">[^<]*<\/button>/g, function (m, rid) {
+          return num[rid] ? '<a class="bk-see" href="#bk-' + rid + '" data-go="' + rid + '">См. § ' + num[rid] + '</a>' : '';
+        });
+        html += '<div class="bk-sec" id="bk-' + esc(pid) + '"><h3>§ ' + num[pid] + '. ' + esc(p.title) + '</h3><div class="bk-u">Урок ' + arPartUnit(pid) + '</div><div class="rule">' + body + '</div></div>';
+      });
+      html += '</div>';
+    });
+    return html;
+  }
+  function arBook() {
+    var ids = arPassedParts(), k = ids.length, last = k ? arPartUnit(ids[k - 1]) : 0;
+    arOpen('Учебник');
+    arProg(1);
+    arBody('<div class="bk-top"><button class="btn-sys" id="bk-pdf">Скачать PDF</button><button class="ghost" id="bk-back">Вернуться</button></div>' +
+      '<div class="card bk">' + arBookHtml(ids) + '</div><button class="ghost" id="bk-back2">Вернуться</button>');
+    Array.prototype.forEach.call(document.querySelectorAll('#ar-body [data-go]'), function (a) {
+      a.onclick = function (ev) { ev.preventDefault(); var t = $('bk-' + a.getAttribute('data-go')); if (t) t.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+    });
+    $('bk-back').onclick = $('bk-back2').onclick = arRulesList;
+    $('bk-pdf').onclick = function () {
+      var url = new URL('arabic/book/rules-' + k + '.pdf', location.href).href, name = 'Арабский – правила уроков 1–' + last + '.pdf';
+      try {
+        if (tg && tg.downloadFile && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0')) return tg.downloadFile({ url: url, file_name: name });
+        if (tg && tg.openLink) return tg.openLink(url);
+      } catch (e) {}
+      window.open(url, '_blank');
+    };
+  }
   function arRulesList() {
     var ids = arPassedParts();
     arOpen('Пройденные правила');
@@ -3058,7 +3113,9 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       html += '<button class="rl-p" data-p="' + esc(pid) + '"><span>' + esc(p.title) + '</span><span class="label num" style="flex:0">ур.&nbsp;' + arPartUnit(pid) + '</span></button>';
     });
     if (!ids.length) html += '<div class="empty">Пока нет пройденных правил. Правило появится здесь после урока.</div>';
+    else html = '<button class="btn-sys" id="rl-book" style="margin:0 0 6px">Учебник</button>' + html;
     arBody(html + '<button class="btn-sys" id="rl-close">Закрыть</button>');
+    if ($('rl-book')) $('rl-book').onclick = arBook;
     Array.prototype.forEach.call(document.querySelectorAll('#ar-body [data-p]'), function (bt) {
       bt.onclick = function () { arRuleRead(bt.getAttribute('data-p'), arRulesList); };
     });
