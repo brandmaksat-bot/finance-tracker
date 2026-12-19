@@ -109,7 +109,7 @@ html[data-theme="dark"]{--sys:#6FC0B8;--sys-soft:#16302E;--sys-ink:#CFF0EC;--gol
 .p-from .dot{left:66px;top:12px}.p-from .box::after{content:'→';position:absolute;right:-22px;top:-12px;color:#D9822B}
 .p-to .dot{left:4px;top:30px}.p-to .box::before{content:'→';position:absolute;left:-16px;top:-2px;color:#D9822B}
 .p-with .dot{left:62px;top:28px}.p-with .box::after{content:'';position:absolute;right:-14px;top:9px;width:12px;height:2px;background:#D9822B}
-.rx-nav{display:flex;gap:8px}.rx-nav button{flex:1}
+.rx-nav{display:flex;gap:8px}.rx-nav button{flex:1}.rx-nav .ghost{height:50px}
 .bld-ans{min-height:56px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:2px dashed var(--line);border-radius:12px;padding:8px;margin:10px 0}
 .bld-pool,.tap-s{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .tile{font-size:22px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--sunk);color:var(--ink);cursor:pointer}
@@ -150,6 +150,14 @@ body.ar-on main{visibility:hidden}
 .prog b{display:block;width:100%;height:100%;background:var(--sys);transform-origin:left center;transform:scaleX(0);transition:transform .3s}
 .big-ar{font-size:44px;line-height:1.5;text-align:center;margin:18px 0 6px}
 .mid-ar{font-size:26px;line-height:1.7}
+.wf{display:flex;direction:rtl;justify-content:center;align-items:flex-start;flex-wrap:wrap;gap:0 10px;margin:18px 0 4px}
+.wf-i{text-align:center;min-width:0}.wf-i .big-ar{margin:0;height:72px;line-height:72px}.wf-i .mid-ar{font-size:22px;line-height:40px}
+.wf-i.f .big-ar{font-size:36px;color:var(--blue)}.wf.n3 .big-ar{font-size:34px}.wf.n3 .wf-i.f .big-ar{font-size:28px}
+.wf-s{font-size:34px;line-height:72px;color:var(--ink3)}
+.wf-l{font-size:12px;color:var(--ink3);margin-top:2px;direction:ltr}
+.wf-ru{text-align:center}.wf-ru span{color:var(--blue);font-weight:500}
+.ai{display:inline-block;max-width:100%;padding:0 5px;border-radius:7px;background:var(--line);text-indent:0}
+button .ai{background:none;padding:0}
 .sub-c{text-align:center;color:var(--ink2)}
 .opts{display:grid;gap:8px;margin-top:16px}
 .opt{min-height:50px;border-radius:14px;border:1px solid var(--line);background:var(--card);padding:10px 14px;text-align:left;font-size:16px}
@@ -266,8 +274,38 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
     s = String(s || '').split(/(\[\[.+?\]\])/).map(function (part, i) {
       return i % 2 ? part : part.replace(/[؀-ۿ]+(?:[ ؀-ۿ]*[؀-ۿ])?/g, '[[$&]]');
     }).join('');
-    return esc(s).replace(/\[\[(.+?)\]\]/g, function (m, x) { return '<span class="ar">' + x + '</span>'; })
-      .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    // .ai – арабская вставка в русском тексте: переносится на новую строку целиком, а не разрывается посередине
+    return esc(s).replace(/\[\[(.+?)\]\]/g, function (m, x) { return '<span class="ar ai">' + x + '</span>'; })
+      .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/«-/g, '«\u2011');
+  }
+  // Формы слова из комментария («наст. يَصِلُ», «мн. مَطَارَات», «ж. р. هَادِئَة», «м. р. جَار, мн. جِيرَان») выносятся
+  // к слову через дробь; в комментарии остаётся остальное. Что не разобрать – остаётся в комментарии как раньше.
+  var FORM_LAB = { 'мн.': ['ед. ч.', 'мн. ч.'], 'наст.': ['прош. вр.', 'наст. вр.'], 'ж. р.': ['м. р.', 'ж. р.'], 'м. р.': ['ж. р.', 'м. р.'] };
+  var FORM_RE = /^(мн\.|наст\.|ж\. р\.|м\. р\.) ([\u0600-\u06FF][\u0600-\u06FF ]*?(?:, [\u0600-\u06FF][\u0600-\u06FF ]*?)?)(?: – (.+))?$/;
+  function wordForms(w) {
+    var segs = String(w.note || '').split(/; |, (?=(?:мн\.|наст\.|ж\. р\.|м\. р\.) )/), forms = [], rest = [], main = '', ru = '';
+    segs.forEach(function (sg) {
+      var m = sg.trim().match(FORM_RE);
+      if (!m || forms.length >= 2) { rest.push(sg); return; }
+      if (!forms.length) main = FORM_LAB[m[1]][0];
+      if (m[3] && !ru) ru = m[3];
+      m[2].split(', ').forEach(function (x) { if (forms.length < 3) forms.push({ ar: x.trim(), l: FORM_LAB[m[1]][1] }); });
+    });
+    return forms.length ? { main: main, forms: forms, ru: ru, rest: rest.join('; ') } : null;
+  }
+  function wordHead(w) {
+    var F = wordForms(w);
+    if (!F) return { html: '<div class="big-ar ar">' + esc(w.ar) + '</div>' + (w.ar !== w.bare ? '<div class="sub-c mid-ar ar">' + esc(w.bare) + '</div>' : '') +
+      '<div class="sys-title" style="text-align:center">' + esc(w.ru) + '</div>', note: w.note };
+    var item = function (ar, lab, cls) {
+      var b = arBare(ar);
+      return '<div class="wf-i' + cls + '"><div class="big-ar ar">' + esc(ar) + '</div><div class="sub-c mid-ar ar">' + (b !== ar ? esc(b) : '&nbsp;') + '</div>' +
+        '<div class="wf-l">' + (lab || '&nbsp;') + '</div></div>';
+    };
+    var h = item(w.ar, F.main, '');
+    F.forms.forEach(function (x) { h += '<div class="wf-s">/</div>' + item(x.ar, x.l, ' f'); });
+    return { html: '<div class="wf' + (F.forms.length > 1 ? ' n3' : '') + '">' + h + '</div>' +
+      '<div class="sys-title wf-ru">' + esc(w.ru) + (F.ru ? ' / <span>' + esc(F.ru) + '</span>' : '') + '</div>', note: F.rest };
   }
   function arParas(s) { return String(s || '').split(/\n+/).map(function (p) { return '<p>' + arMark(p) + '</p>'; }).join(''); }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
@@ -973,9 +1011,9 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
       if (i >= words.length) return quiz();
       prog(i / steps);
       var w = words[i++];
-      body('<div class="label" style="text-align:center">Новое слово ' + i + ' из ' + words.length + '</div>' +
-        '<div class="big-ar ar">' + esc(w.ar) + '</div>' + (w.ar !== w.bare ? '<div class="sub-c mid-ar ar">' + esc(w.bare) + '</div>' : '') +
-        '<div class="sys-title" style="text-align:center">' + esc(w.ru) + '</div>' + (w.note ? '<div class="card" style="background:var(--sunk)">' + arParas(w.note) + '</div>' : '') +
+      var hd = wordHead(w);
+      body('<div class="label" style="text-align:center">Новое слово ' + i + ' из ' + words.length + '</div>' + hd.html +
+        (hd.note ? '<div class="card" style="background:var(--sunk)">' + arParas(hd.note) + '</div>' : '') +
         '<div class="rx-nav">' + (i > 1 ? '<button class="ghost" id="ar-prev">Назад</button>' : '') + '<button class="btn-sys" id="ar-next">Дальше</button></div>');
       $('ar-next').onclick = intro;
       if ($('ar-prev')) $('ar-prev').onclick = function () { i -= 2; intro(); };
