@@ -304,6 +304,10 @@ a.bk-see{display:inline-block;margin-top:8px;color:#A25BC8;font-size:13px;font-w
 .dr-l .ar-input.ok{border-color:var(--ok);background:var(--ok-soft)}
 .dr-l .ar-input.bad{border-color:var(--bad);background:var(--bad-soft)}
 .dr-n{width:18px;font-size:13px;color:var(--ink3);text-align:right}
+.dr-l .ar-input:disabled:not(.ok){opacity:.45}
+.dr-hide{visibility:hidden}
+.dr-l .ar-input.ok.dr-mask{color:transparent}
+.dr-memo{margin-top:8px;font-size:13px;color:var(--ink3);text-align:center}
 .kw-q{width:100%;box-sizing:border-box;margin:8px 0 4px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--sunk);color:var(--ink);font:inherit}
 .rank{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;background:var(--sys);color:var(--card);font-weight:700}
 .lvl{display:flex;align-items:center;gap:10px}
@@ -1527,8 +1531,10 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   function arQuest() {
     var q = [];
     if (AR.penalty.need) q.push({ t: 'Штрафная зона', n: Math.min(AR.penalty.done, AR.penalty.size) + ' / ' + AR.penalty.size, ok: AR.penalty.done >= AR.penalty.size, warn: true });
-    var total = AR.reviewsToday + AR.due.length;
-    q.push({ t: 'Повторения', n: total ? AR.reviewsToday + ' / ' + total : 'нет', ok: !AR.due.length });
+    var dueN = arDue().length, total = AR.reviewsToday + dueN;
+    q.push({ t: 'Повторения', n: total ? AR.reviewsToday + ' / ' + total : 'нет', ok: !dueN });
+    var hardN = arHardList().length;
+    if (hardN && AR.nextUnit <= ARC.units.length && (AR.unitsToday < AR.need || AR.taskDone)) q.push({ t: 'Трудные слова', n: hardN + ' сл. · перед уроком', ok: false, warn: true });
     var more = AR.nextUnit <= ARC.units.length;
     var u = more ? ARC.units[AR.nextUnit - 1] : null;
     var unitLine = !AR.newAllowed ? 'после повторений' : (more ? 'урок ' + AR.nextUnit : 'сезон пройден');
@@ -1565,8 +1571,9 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
         return '<li class="' + (x.ok ? 'ok' : '') + (x.warn && !x.ok ? ' warn' : '') + '"' + (x.sub ? ' style="padding-left:30px;border-top:0;padding-top:0"' : '') + '>' +
           (x.sub ? '' : '<i>' + (x.ok ? '✓' : '') + '</i>') + '<span class="q' + (x.sub ? ' label' : '') + '">' + esc(x.t) + '</span><span class="n num">' + esc(x.n) + '</span></li>';
       }).join('') + '</ul>';
-    var canMore = AR.taskDone && AR.newAllowed && !AR.due.length && AR.nextUnit <= ARC.units.length;
+    var dueLeft = arDue().length, canMore = AR.taskDone && AR.newAllowed && !dueLeft && AR.nextUnit <= ARC.units.length;
     if (!AR.taskDone) html += '<button class="btn-sys" id="ar-go">' + (AR.reviewsToday || AR.unitsToday || AR.penalty.done ? 'Продолжить' : 'Начать') + '</button>';
+    else if (dueLeft) html += '<button class="ghost" id="ar-go">Повторения – ' + dueLeft + '</button>';
     else if (canMore) html += '<button class="ghost" id="ar-go">Ещё урок – ' + AR.nextUnit + '-й</button>';
     if (AR.penalty.need && !AR.taskDone) html += '<div class="tip" style="margin-top:8px">Вчера задание не выполнено. Сначала – штрафная зона.</div>';
     html += '</div>';
@@ -1794,7 +1801,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   function arStart() {
     if (!AR) return;
     arOpen('Ежедневное задание');
-    if (AR.taskDone && AR.newAllowed && !AR.due.length && AR.nextUnit <= ARC.units.length) arUnit(ARC.units[AR.nextUnit - 1]);
+    if (AR.taskDone && AR.newAllowed && !arDue().length && AR.nextUnit <= ARC.units.length) arLesson(ARC.units[AR.nextUnit - 1]);
     else arStep();
   }
   // Следующий шаг задания – по свежему состоянию с сервера
@@ -1811,9 +1818,11 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
         });
       }
     }
-    if (AR.due.length) return arCards(AR.due.map(function (k) { return { k: k, kind: 'review' }; }), 'Повторения');
+    var due = arDue();
+    if (due.length) return arCards(due.map(function (k) { return { k: k, kind: 'review' }; }), 'Повторения');
     var more = AR.nextUnit <= ARC.units.length;
     if (AR.newAllowed && more && AR.unitsToday < AR.need && !AR.taskDone) {
+      if (arHardList().length) return arHard(arStep);
       if (arRecapDue() && !ARC.units[AR.nextUnit - 1].review) return arRecap(arStep);
       return arUnit(ARC.units[AR.nextUnit - 1]);
     }
@@ -1876,7 +1885,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       var it = list[i++];
       (it.k.slice(-1) === 'r' ? arCardR : arCardP)(it, function (ok, ans) {
         if (opts.exam) { if (opts.onAnswer) opts.onAnswer(ok); }
-        else if (!it.practice) { arQueue.push({ k: it.k, kind: it.kind, ok: ok, a: ans || '' }); if (arQueue.length >= 10) arFlush().catch(function () {}); }
+        else if (!it.practice) { arQueue.push({ k: it.k, kind: it.kind, ok: ok, a: ans || '' }); if (it.kind === 'review') arRevMark(it.k); if (arQueue.length >= 10) arFlush().catch(function () {}); }
         if (!ok && !it.practice && !opts.exam) again.push(it);
         haptic(ok ? 'success' : 'error');
       }, next);
@@ -1885,9 +1894,12 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   }
   function arCardR(it, answer, next) {
     var w = arWordOf(it.k);
-    var pool = shuffle(ARC.words.filter(function (x) { return x.id !== w.id && x.ru !== w.ru && x.bare !== w.bare && (arIntroduced().indexOf(x.id + ':r') >= 0 || x.unit <= AR.nextUnit); })).slice(0, 3);
+    var pool = shuffle(ARC.words.filter(function (x) { return x.id !== w.id && x.ru !== w.ru && x.bare !== w.bare && (arIntroduced().indexOf(x.id + ':r') >= 0 || x.unit <= AR.nextUnit); }));
+    // трудные слова: 6 вариантов, отвлекающие – похожие (тот же урок, похожее написание)
+    if (it.n) pool = pool.map(function (x) { return [arLike(w, x) + Math.random(), x]; }).sort(function (a, b) { return b[0] - a[0]; }).map(function (y) { return y[1]; });
+    pool = pool.slice(0, (it.n || 4) - 1);
     var opts = shuffle(pool.concat([w]));
-    arBody('<div class="label" style="text-align:center">' + (it.practice ? 'Ещё раз' : 'Что значит') + '</div><div class="big-ar ar">' + esc(w.bare) + '</div>' +
+    arBody('<div class="label" style="text-align:center">' + (it.label ? esc(it.label) : it.practice ? 'Ещё раз' : 'Что значит') + '</div><div class="big-ar ar">' + esc(w.bare) + '</div>' +
       '<div class="opts">' + opts.map(function (o, j) { return '<button class="opt" data-j="' + j + '">' + esc(o.ru) + '</button>'; }).join('') + '</div><div id="ar-fb"></div>');
     var done = false;
     Array.prototype.forEach.call(document.querySelectorAll('#ar-body .opt'), function (b) {
@@ -1899,20 +1911,20 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
           if (oo.id === w.id) x.classList.add('right'); else if (x === b) x.classList.add('wrong');
         });
         answer(ok, o.ru);
-        arFeedback(ok, w, next);
+        arFeedback(ok, w, next, '', !ok && it.kind === 'hard' ? 'here' : false);
       };
     });
   }
   function arCardP(it, answer, next) {
     var w = arWordOf(it.k);
-    arBody('<div class="label" style="text-align:center">' + (it.practice ? 'Ещё раз' : 'Напишите по-арабски, без огласовок') + '</div>' +
+    arBody('<div class="label" style="text-align:center">' + (it.label ? esc(it.label) : it.practice ? 'Ещё раз' : 'Напишите по-арабски, без огласовок') + '</div>' +
       '<div class="sys-title" style="text-align:center;margin-top:14px">' + esc(w.ru) + '</div>' + (w.hint ? '<div class="sub-c tip">' + esc(w.hint) + '</div>' : '') +
       '<input class="ar-input ar" id="ar-in" lang="ar" dir="rtl" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">' +
       '<button class="btn-sys" id="ar-check">Проверить</button>' + (it.kind === 'exam' ? '' : '<button class="ghost idk" id="ar-idk">Не помню</button>') + '<div id="ar-fb"></div>');
     var inp = $('ar-in'), done = false;
     setTimeout(function () { try { inp.focus(); } catch (e) {} }, 50);
     // Проверка новых слов урока: при ошибке или «Не помню» слово пишут 5 раз сразу здесь
-    var here = it.kind === 'new';
+    var here = it.kind === 'new' || it.kind === 'hard';
     if ($('ar-idk')) $('ar-idk').onclick = function () {
       if (done) return;
       done = true; inp.disabled = true; $('ar-check').hidden = true; $('ar-idk').hidden = true;
@@ -1935,7 +1947,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   function arFeedback(ok, w, next, typed, idk) {
     $('ar-fb').innerHTML = '<div class="fb ' + (ok ? 'ok' : 'bad') + '">' + (ok ? 'Верно. ' : idk && !typed ? 'Запомните написание. ' : (typed ? 'Ошибка. Вы написали <span class="ar">' + esc(typed) + '</span>. ' : 'Ошибка. ')) +
       arWordLine(w) +
-      (idk === 'here' ? '<div style="margin-top:4px">Напишите <span class="ar">' + esc(w.bare) + '</span> ' + AR_DRILL + ' раз, без огласовок.</div>' : idk ? '<div style="margin-top:4px">В конце его нужно будет написать 5 раз.</div>' : '') + '</div>' +
+      (idk === 'here' ? '<div style="margin-top:4px">Напишите <span class="ar">' + esc(w.bare) + '</span> ' + AR_DRILL + ' раз, без огласовок: первую строку по образцу, остальные по памяти.</div>' : idk ? '<div style="margin-top:4px">В конце его нужно будет написать 5 раз.</div>' : '') + '</div>' +
       (idk === 'here' ? '<div id="ar-dr"></div>' : '<button class="btn-sys" id="ar-next">Дальше</button>');
     if (idk === 'here') {
       arDrillLines(w.bare, $('ar-dr'), function (box) {
@@ -2985,6 +2997,104 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     $('ar-done').onclick = arClose;
   }
 
+  /* --- Повторения без потолка 40: показываются все карточки, у которых подошёл срок (до AR_REV_MAX в день).
+     Сервер отдаёт в AR.due не больше остатка своего лимита; остальные срочные – первые по сроку среди AR.cards,
+     их число = AR.dueTotal − AR.due.length. Отвеченные сегодня помечаются в localStorage, чтобы не крутить их снова. --- */
+  var AR_REV_MAX = 100, AR_REV_KEY = 'arRevDone';
+  function arRevDone() {
+    try { var o = JSON.parse(localStorage.getItem(AR_REV_KEY) || 'null'); return o && o.d === AR.today ? o.k : {}; } catch (e) { return {}; }
+  }
+  function arRevMark(k) {
+    var m = arRevDone(); m[k] = 1;
+    try { localStorage.setItem(AR_REV_KEY, JSON.stringify({ d: AR.today, k: m })); } catch (e) {}
+  }
+  function arDueVal(v) { return typeof v === 'number' ? v : String(v || ''); }
+  function arDue() {
+    var base = (AR.due || []).slice(), have = {}, done = arRevDone();
+    base.forEach(function (k) { have[k] = 1; });
+    if (typeof AR.dueTotal === 'number' && AR.dueTotal > base.length && AR.cards) {
+      var rest = Object.keys(AR.cards).filter(function (k) { return !have[k]; }).sort(function (a, b) {
+        var x = arDueVal(AR.cards[a][1]), y = arDueVal(AR.cards[b][1]); return x < y ? -1 : x > y ? 1 : 0;
+      });
+      base = base.concat(rest.slice(0, AR.dueTotal - base.length));
+    }
+    return base.filter(function (k) { return !done[k] && arWordOf(k); }).slice(0, Math.max(0, AR_REV_MAX - (AR.reviewsToday || 0)));
+  }
+
+  /* --- Трудные слова: забыто не меньше 2 раз (lapses ≥ 2) и последний ответ – ошибка (шаг 0).
+     Пока такие есть, новый урок не открывается: каждое слово нужно вспомнить по памяти 3 раза подряд
+     (ввод – выбор из 6 похожих – ввод), между попытками не меньше 3 других карточек; ошибка – пропись по памяти и счёт с нуля.
+     Очищенное слово запоминается с текущим числом забываний: забудете снова – вернётся. Отметки в localStorage. --- */
+  var AR_HARD_KEY = 'arHard', AR_HARD_MAX = 8, AR_HARD_NEED = 3, AR_HARD_GAP = 3;
+  function arHardSeen() { try { return JSON.parse(localStorage.getItem(AR_HARD_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function arHardList() {
+    if (!AR || !AR.cards) return [];
+    var by = {}, seen = arHardSeen();
+    Object.keys(AR.cards).forEach(function (k) {
+      var c = AR.cards[k], w = k.split(':')[0];
+      if (!ARC.W[w]) return;
+      var b = by[w] || (by[w] = { w: w, lap: 0, hard: false });
+      b.lap += Number(c[2]) || 0;
+      if ((Number(c[2]) || 0) >= 2 && Number(c[0]) === 0) b.hard = true;
+    });
+    return Object.keys(by).map(function (w) { return by[w]; })
+      .filter(function (b) { return b.hard && seen[b.w] !== b.lap; })
+      .sort(function (a, b) { return b.lap - a.lap; });
+  }
+  function arHardClear(list) {
+    var seen = arHardSeen();
+    list.forEach(function (b) { seen[b.w] = b.lap; });
+    try { localStorage.setItem(AR_HARD_KEY, JSON.stringify(seen)); } catch (e) {}
+  }
+  // похожесть слов для отвлекающих вариантов: тот же урок, общие буквы, близкая длина
+  function arLike(w, x) {
+    var a = arLoose(w.bare).replace(/\s/g, ''), b = arLoose(x.bare).replace(/\s/g, ''), pool = b.split(''), common = 0;
+    a.split('').forEach(function (ch) { var j = pool.indexOf(ch); if (j >= 0) { common++; pool.splice(j, 1); } });
+    return (w.unit === x.unit ? 2 : 0) + 4 * common / Math.max(a.length, b.length, 1) + (Math.abs(a.length - b.length) <= 1 ? 1 : 0);
+  }
+  function arLesson(u) {
+    if (arHardList().length) return arHard(function () { arLesson(u); });
+    arUnit(u);
+  }
+  function arHard(then) {
+    var all = arHardList();
+    if (!all.length) return then();
+    var batch = all.slice(0, AR_HARD_MAX), more = all.length - batch.length;
+    var st = batch.map(function (b) { return { b: b, s: 0, last: -99 }; }), pos = 0, prev = null;
+    var ids = batch.map(function (b) { return b.w; });
+    var fill = shuffle(arKnownIds().filter(function (w) { return ids.indexOf(w) < 0; }));
+    if (!fill.length) fill = shuffle(arIntroduced().map(function (k) { return k.split(':')[0]; }).filter(function (w, j, a) { return a.indexOf(w) === j && ids.indexOf(w) < 0 && ARC.W[w]; }));
+    var TYPES = ['p', 'r', 'p'], fi = 0;
+    $('ar-ov-title').textContent = 'Трудные слова';
+    function next() {
+      var got = 0; st.forEach(function (x) { got += x.s; });
+      arProg(got / (st.length * AR_HARD_NEED));
+      var open = st.filter(function (x) { return x.s < AR_HARD_NEED; });
+      if (!open.length) {
+        arHardClear(batch);
+        if (arHardList().length) return arSystem('Ещё трудные слова', 'Эти слова очищены. Осталось ещё ' + arHardList().length + ' – тот же порядок.', 'Дальше', function () { arHard(then); });
+        return arSystem('Трудные слова очищены', 'Все ' + plural(all.length, 'слово вспомнено', 'слова вспомнены', 'слов вспомнено') + ' по памяти ' + AR_HARD_NEED + ' раза подряд. Если снова забудете слово в повторениях, оно вернётся сюда.', 'Дальше', then, true);
+      }
+      var ready = open.filter(function (x) { return pos - x.last > AR_HARD_GAP && x !== prev; });
+      if (!ready.length && fill.length) {
+        // карточка-разделитель из выученных слов: не записывается, нужна, чтобы трудное слово вспоминалось, а не повторялось сразу
+        var f = fill[fi++ % fill.length]; pos++; prev = null;
+        return arCardR({ k: f + ':r', kind: 'fill', practice: true, label: 'Повторение' }, function (ok) { haptic(ok ? 'success' : 'error'); }, next);
+      }
+      if (!ready.length) ready = open.filter(function (x) { return x !== prev; });
+      if (!ready.length) ready = open;
+      ready.sort(function (a, b) { return (a.s - b.s) || (a.last - b.last); });
+      var x = ready[0], t = TYPES[x.s];
+      pos++; prev = x;
+      var it = { k: x.b.w + ':' + t, kind: 'hard', label: 'Трудное слово · ' + (x.s + 1) + ' из ' + AR_HARD_NEED, n: t === 'r' ? 6 : 0 };
+      (t === 'r' ? arCardR : arCardP)(it, function (ok) {
+        haptic(ok ? 'success' : 'error');
+        x.last = pos; x.s = ok ? x.s + 1 : 0;
+      }, next);
+    }
+    arSystem('Трудные слова', 'Перед новым уроком – слова, которые вы забыли уже не раз: ' + all.length + '.\nКаждое нужно вспомнить по памяти ' + AR_HARD_NEED + ' раза подряд, вперемешку с другими. Ошибка или «Не помню» – пропись по памяти и счёт заново.' + (more ? '\nСейчас первые ' + batch.length + ', потом остальные.' : ''), 'Начать', next);
+  }
+
   /* --- экзамен на ранг --- */
   /* --- «Не помню»: слово уходит в пропись, в конце урока или повторений его пишут 5 раз --- */
   var arForgot = [], arNoIdk = false, AR_DRILL = 5;
@@ -2995,35 +3105,49 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   }
   // Строки прописи: want – слово без огласовок, host – куда вставить; onOk(box) – когда все строки верны
   function arDrillLines(want, host, onOk) {
+    // Пропись по памяти: строки по одной; 1-я – по образцу, после неё образец (арабский на экране) скрывается.
+    // Ошибка – образец показывается снова, пока не начнёте печатать эту строку заново.
     var lines = '';
-    for (var k = 0; k < AR_DRILL; k++) lines += '<div class="dr-l"><span class="dr-n num">' + (k + 1) + '</span><input class="ar-input ar" lang="ar" dir="rtl" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"></div>';
-    host.innerHTML = lines + '<button class="btn-sys dr-check">Проверить</button><div class="dr-fb"></div>';
-    var ins = Array.prototype.slice.call(host.querySelectorAll('.dr-l input')), btn = host.querySelector('.dr-check'), fbx = host.querySelector('.dr-fb');
+    for (var k = 0; k < AR_DRILL; k++) lines += '<div class="dr-l"><span class="dr-n num">' + (k + 1) + '</span><input class="ar-input ar" lang="ar" dir="rtl" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"' + (k ? ' disabled' : '') + '></div>';
+    host.innerHTML = lines + '<div class="dr-memo" hidden></div><button class="btn-sys dr-check">Проверить</button><div class="dr-fb"></div>';
+    var ins = Array.prototype.slice.call(host.querySelectorAll('.dr-l input')), btn = host.querySelector('.dr-check'), fbx = host.querySelector('.dr-fb'), memo = host.querySelector('.dr-memo');
+    var cur = 0, root = $('ar-body') || host.parentNode;
     want = arLoose(want);
-    setTimeout(function () { try { ins[0].focus({ preventScroll: true }); } catch (e) {} }, 50);
+    function src() {
+      return Array.prototype.filter.call(root.querySelectorAll('.ar, .ai, .dr-src'), function (el) { return el.tagName !== 'INPUT' && !host.contains(el); });
+    }
+    function sample(show) {
+      src().forEach(function (el) { el.classList.toggle('dr-hide', !show); });
+      ins.forEach(function (x) { x.classList.toggle('dr-mask', !show && x.disabled && x.classList.contains('ok')); });
+      memo.hidden = show || cur === 0;
+      memo.textContent = 'Образец скрыт – пишите по памяти.';
+    }
+    function focus() { setTimeout(function () { try { ins[cur].focus({ preventScroll: true }); } catch (e) {} }, 50); }
+    focus();
     ins.forEach(function (inp, k) {
-      inp.addEventListener('keydown', function (ev) {
-        if (ev.key !== 'Enter') return; ev.preventDefault();
-        var nx = ins.filter(function (y, j) { return j > k && !y.disabled; })[0];
-        if (nx) nx.focus(); else check();
+      inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); check(); } });
+      inp.addEventListener('input', function () {
+        if (k !== cur || !inp.classList.contains('bad')) return;
+        inp.classList.remove('bad'); fbx.innerHTML = '';
+        if (k > 0) sample(false);
       });
     });
     function check() {
       if (btn.hidden) return;
-      var bad = 0;
-      ins.forEach(function (inp) {
-        if (inp.disabled) return;
-        var ok = arLoose(inp.value) === want;
-        inp.classList.toggle('ok', ok); inp.classList.toggle('bad', !ok);
-        if (ok) inp.disabled = true; else bad++;
-      });
-      haptic(bad ? 'error' : 'success');
-      if (bad) {
-        fbx.innerHTML = '<div class="fb bad">' + (bad === 1 ? 'Исправьте строку, отмеченную' : 'Исправьте строки, отмеченные') + ' красным.</div>';
-        var f = ins.filter(function (y) { return !y.disabled; })[0]; if (f) try { f.focus(); } catch (e) {}
+      var inp = ins[cur];
+      if (!arBare(inp.value)) { shake(inp); return; }
+      if (arLoose(inp.value) !== want) {
+        inp.classList.add('bad'); haptic('error');
+        if (cur > 0) sample(true);
+        fbx.innerHTML = '<div class="fb bad">' + (cur > 0 ? 'Ошибка. Посмотрите образец – он скроется, когда начнёте писать строку заново.' : 'Ошибка. Сверьтесь с образцом и исправьте строку.') + '</div>';
+        try { inp.focus({ preventScroll: true }); inp.select(); } catch (e) {}
         return;
       }
-      btn.hidden = true; fbx.innerHTML = '';
+      inp.classList.remove('bad'); inp.classList.add('ok'); inp.disabled = true; haptic('success'); fbx.innerHTML = '';
+      cur++;
+      if (cur < ins.length) { ins[cur].disabled = false; sample(false); focus(); return; }
+      sample(true); memo.hidden = true;
+      btn.hidden = true;
       onOk(fbx);
       var nb = fbx.querySelector('button'); if (nb) try { nb.scrollIntoView({ block: 'nearest' }); } catch (e) {}
     }
@@ -3040,7 +3164,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       arBody('<div class="label" style="text-align:center">Пропись' + (list.length > 1 ? ' · ' + i + ' из ' + list.length : '') + '</div>' +
         '<div class="big-ar ar">' + esc(x.ar) + '</div>' + (arBare(x.ar) !== x.ar ? '<div class="sub-c mid-ar ar">' + esc(arBare(x.bare)) + '</div>' : '') +
         '<div class="sys-title" style="text-align:center">' + arMark(x.ru) + '</div>' +
-        '<div class="tip" style="text-align:center">Напишите ' + AR_DRILL + ' раз, без огласовок.</div><div id="ar-dr"></div>');
+        '<div class="tip" style="text-align:center">Напишите ' + AR_DRILL + ' раз, без огласовок: первую строку по образцу, остальные по памяти.</div><div id="ar-dr"></div>');
       arDrillLines(x.bare, $('ar-dr'), function (box) {
         box.insertAdjacentHTML('beforeend', '<div class="fb ok">Готово.</div><button class="btn-sys" id="ar-next">Дальше</button>');
         $('ar-next').onclick = one;
