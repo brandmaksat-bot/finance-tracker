@@ -410,6 +410,7 @@ body.ar-on main{visibility:hidden}
 .wf-s{font-size:34px;line-height:72px;color:var(--ink3)}
 .wf-l{font-size:12px;color:var(--ink3);margin-top:2px;direction:ltr}
 .wf-ru{text-align:center}.wf-ru span{color:var(--blue);font-weight:500}
+.fb .wf-a{color:var(--blue)}
 .sub-c{text-align:center;color:var(--ink2)}
 .opts{display:grid;gap:8px;margin-top:16px}
 .opt{min-height:50px;border-radius:14px;border:1px solid var(--line);background:var(--card);padding:10px 14px;text-align:left;font-size:16px}
@@ -1933,7 +1934,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   }
   function arFeedback(ok, w, next, typed, idk) {
     $('ar-fb').innerHTML = '<div class="fb ' + (ok ? 'ok' : 'bad') + '">' + (ok ? 'Верно. ' : idk && !typed ? 'Запомните написание. ' : (typed ? 'Ошибка. Вы написали <span class="ar">' + esc(typed) + '</span>. ' : 'Ошибка. ')) +
-      '<span class="ar">' + esc(w.ar) + '</span> – ' + esc(w.ru) + (w.note ? '<div class="tip" style="margin-top:4px">' + arMark(w.note) + '</div>' : '') +
+      arWordLine(w) +
       (idk === 'here' ? '<div style="margin-top:4px">Напишите <span class="ar">' + esc(w.bare) + '</span> ' + AR_DRILL + ' раз, без огласовок.</div>' : idk ? '<div style="margin-top:4px">В конце его нужно будет написать 5 раз.</div>' : '') + '</div>' +
       (idk === 'here' ? '<div id="ar-dr"></div>' : '<button class="btn-sys" id="ar-next">Дальше</button>');
     if (idk === 'here') {
@@ -1965,6 +1966,13 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       return true;
     });
     return res;
+  }
+  // Слово в ответе на карточке: «جَلَسَ / يَجْلِسُ – сел, сидел / сидит»; в комментарии – только остаток
+  function arWordLine(w) {
+    var F = arForms(w), note = F ? F.rest : w.note;
+    var ar = '<span class="ar">' + esc(w.ar) + '</span>' + (F ? F.forms.map(function (x) { return ' / <span class="ar wf-a">' + esc(x) + '</span>'; }).join('') : '');
+    return ar + ' – ' + esc(w.ru) + (F && F.ru ? ' / <span class="wf-a">' + esc(F.ru) + '</span>' : '') +
+      (note ? '<div class="tip" style="margin-top:4px">' + arMark(note) + '</div>' : '');
   }
   function arWordHead(w) {
     var F = arForms(w);
