@@ -651,6 +651,7 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
 
   /* ---------- упражнения ---------- */
   function exercise(e, i, n, answer, next, lbl) {
+    if (SHOWN.indexOf(e) < 0) SHOWN.push(e);
     var head = '<div class="label">' + (lbl || 'Задание') + ' ' + i + ' из ' + n + '</div><div class="rule" style="margin-top:8px">' + arParas(e.q) + '</div>';
     function fb(ok, extra) {
       $('ar-fb').innerHTML = '<div class="fb ' + (ok ? 'ok' : 'bad') + '">' + (ok ? 'Верно.' : 'Ошибка.') + (extra || '') + (e.why ? '<div style="margin-top:4px">' + arMark(e.why) + '</div>' : '') + '</div><button class="btn-sys" id="ar-next">Дальше</button>';
@@ -719,17 +720,19 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
   }
   // штрафные: за каждую ошибку – 2 дополнительных задания; ошибки в штрафных новых штрафных не дают
   var PEN = 2;
+  // задания, показанные за сегодняшний заход (повторение + урок): штрафные и подборки берут сначала непоказанные
+  var SHOWN = [];
+  function unshown(list) { return list.filter(function (e) { return SHOWN.indexOf(e) < 0; }); }
+  function freshFirst(list) { var a = shuffle(list); return unshown(a).concat(a.filter(function (e) { return SHOWN.indexOf(e) >= 0; })); }
+  // штрафные: сначала новые задания из того же набора, ошибочные – один раз в конце, уже решённые верно – только если больше нечего;
+  // ни одно задание не повторяется внутри штрафных, поэтому штрафных может быть меньше, чем 2 за ошибку
   function penaltyList(wrong, pool, n) {
-    var out = [], used = [];
-    shuffle(wrong).forEach(function (e) { if (out.length < n) { out.push(e); used.push(e); } });
-    var rest = shuffle((pool || []).filter(function (e) { return used.indexOf(e) < 0; }));
-    var src = rest.length ? rest : shuffle(wrong), k = 0;
-    while (out.length < n && src.length) {
-      var e = src[k % src.length]; k++;
-      if (out.length && out[out.length - 1] === e && src.length > 1) continue;
-      out.push(e);
-      if (k % src.length === 0) src = shuffle(rest.length ? rest.concat(wrong) : wrong);
-    }
+    var uniq = []; wrong.forEach(function (e) { if (uniq.indexOf(e) < 0) uniq.push(e); });
+    var other = (pool || []).filter(function (e) { return uniq.indexOf(e) < 0; });
+    var unseen = shuffle(unshown(other)), seen = shuffle(other.filter(function (e) { return SHOWN.indexOf(e) >= 0; }));
+    var out = unseen.slice(0, Math.max(0, n - uniq.length));
+    out = out.concat(shuffle(uniq).slice(0, n - out.length));
+    if (out.length < n) out = out.concat(seen.slice(0, n - out.length));
     return out;
   }
   function exercises(exs, head, done, pool) {
@@ -739,7 +742,7 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
       if (i >= exs.length) {
         if (!pool || !wrong.length) return done(right, exs.length);
         var pen = penaltyList(wrong, pool, wrong.length * PEN);
-        return msg('Штрафные задания', 'Ошибок: ' + wrong.length + '.\nЗа каждую – ' + PEN + ' дополнительных задания. Всего: ' + pen.length + '.\nОшибки в штрафных заданиях новых штрафных не дают.', 'Начать', function () { penalty(pen, 0); });
+        return msg('Штрафные задания', 'Ошибок: ' + wrong.length + '.\nДополнительных заданий: ' + pen.length + '.\nОшибки в штрафных заданиях новых штрафных не дают.', 'Начать', function () { penalty(pen, 0); });
       }
       prog(i / exs.length);
       var e = exs[i++];
@@ -1046,7 +1049,7 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
         if ($('ar-back')) $('ar-back').onclick = function () { pg--; draw(); };
         if ($('ar-fwd')) $('ar-fwd').onclick = function () { pg++; draw(); };
         if ($('ar-next')) $('ar-next').onclick = function () {
-          var exs = p.ex.slice(0, NEW_EX);
+          var exs = shuffle(p.ex).slice(0, NEW_EX);
           exercises(exs, 'Упражнения на новое правило', function (r, t) { score[0] += r; score[1] += t; oldRules(); }, p.ex);
         };
       }
@@ -1058,7 +1061,7 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
       var pool = [];
       parts.forEach(function (pid) { C.P[pid].ex.forEach(function (e) { pool.push(e); }); });
       var picked = [], used = {};
-      shuffle(parts).forEach(function (pid) { if (picked.length < OLD_EX) { picked.push(shuffle(C.P[pid].ex)[0]); used[pid] = 1; } });
+      shuffle(parts).forEach(function (pid) { if (picked.length < OLD_EX) { picked.push(freshFirst(C.P[pid].ex)[0]); used[pid] = 1; } });
       msg('Старые правила', 'Задания на правила прошлых уроков: ' + picked.length + '.', 'Начать', function () {
         exercises(shuffle(picked), 'Упражнения на старые правила', function (r, t) { score[0] += r; score[1] += t; reading(); }, pool);
       });
@@ -1068,8 +1071,8 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
       var pool = [];
       parts.forEach(function (pid) { C.P[pid].ex.forEach(function (e) { pool.push(e); }); });
       var picked = [];
-      shuffle(parts).forEach(function (pid) { picked.push(shuffle(C.P[pid].ex)[0]); });
-      shuffle(pool).some(function (e) { if (picked.length >= REVIEW_EX) return true; if (picked.indexOf(e) < 0) picked.push(e); return false; });
+      shuffle(parts).forEach(function (pid) { picked.push(freshFirst(C.P[pid].ex)[0]); });
+      freshFirst(pool).some(function (e) { if (picked.length >= REVIEW_EX) return true; if (picked.indexOf(e) < 0) picked.push(e); return false; });
       title('Урок ' + u.n + ' – повторение');
       body('<div class="card rule"><h2 class="sys-title">' + esc(u.title) + '</h2><p>Правила этого блока:</p><p>' +
         parts.map(function (pid) { return esc(C.P[pid].title) + ' <span class="label">· ур. ' + partUnit(pid) + '</span>'; }).join('<br>') +
