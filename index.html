@@ -1543,6 +1543,18 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     if (arRecapDay() && arPassedParts().length) q.push({ t: 'Повторение всех правил', n: arRecapDone() ? '1 / 1' : '0 / 1', ok: arRecapDone() || AR.taskDone });
     return q;
   }
+  /* одна строка «Арабский»: показывает текущий шаг из полного списка */
+  function arQuestShort(q) {
+    if (AR.taskDone) return { t: 'Арабский', n: 'готово', ok: true };
+    var x = q.filter(function (y) { return !y.sub && !y.ok; })[0];
+    if (!x) return { t: 'Арабский', n: 'готово', ok: true };
+    var n = x.t === 'Штрафная зона' ? 'штраф ' + x.n :
+      x.t === 'Повторения' ? 'повторения ' + x.n :
+      x.t === 'Трудные слова' ? 'трудные слова · ' + arHardList().length :
+      x.t === 'Новые слова и правило' ? 'урок ' + AR.nextUnit :
+      'повторение правил';
+    return { t: 'Арабский', n: n, ok: false, warn: !!x.warn };
+  }
   function arUnitTitle(u) {
     if (u.part) { var p = ARC.P[u.part]; return p ? ARC.R[p.rule].title + ': ' + p.title : 'Правило'; }
     return 'Повторение правил';
@@ -1554,8 +1566,8 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     if (!AR || !ARC) { box.innerHTML = '<div class="card"><div class="empty">Система загружается…</div></div>'; return; }
     var st = arStory();
     var L = AR.lvl, pct = Math.round((AR.xp - L.from) / Math.max(1, L.to - L.from) * 100);
-    var q = arQuest();
-    var fq = window.FIT && FIT.quest(); if (fq) q.push(fq);
+    var q = [arQuestShort(arQuest())];
+    var fq = window.FIT && FIT.quest(); if (fq) q.push({ t: 'Физкультура', n: fq.n, ok: fq.ok });
     var html = '';
     html += '<div class="card sys"><div class="sys-h">[ Система ]</div>';
     html += '<div class="lvl" style="margin-top:8px"><span class="rank">' + esc(AR.rank) + '</span><span><b>Уровень ' + L.level + '</b> <span class="label num">' + AR.xp + ' / ' + L.to + ' опыта</span></span></div>';
