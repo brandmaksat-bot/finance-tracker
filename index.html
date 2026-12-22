@@ -159,7 +159,10 @@ main{max-width:480px;margin:0 auto;padding:12px 16px calc(28px + env(safe-area-i
 .hcheck svg{width:19px;height:19px}
 .hcheck.on{background:var(--ok);border-color:var(--ok);color:var(--card)}
 .hcheck:active{transform:scale(.94)}
-.hname{flex:1;min-width:0;font-weight:500;overflow-wrap:anywhere}
+.hname{flex:1;min-width:0;font-weight:500;overflow-wrap:anywhere;text-align:left;min-height:44px;margin:-4px 0}
+.hm-t{display:flex;align-items:center;gap:2px;max-width:100%}
+.hm-edit{flex:none;width:44px;height:44px;margin:-8px -10px -8px 0;display:grid;place-items:center;color:var(--ink2)}
+.hm-edit svg{width:18px;height:18px}
 .hs{white-space:nowrap;font-size:13px;color:var(--ink2)}
 .hs b{font-size:17px;font-weight:600;color:var(--ink);margin-right:3px}
 .hs.zero b{color:var(--ink3)}
@@ -680,7 +683,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   var selDay = null;   // выбранный день недели в сводке
   var monthIdx = 0;    // 0 – текущий месяц, дальше – прошлые
   var noteOpen = false;
-  var sheetMode = 'note'; // окно ввода: 'note' – пояснение к трате, 'habit' – новая привычка
+  var sheetMode = 'note'; // окно ввода: 'note' – пояснение к трате, 'habit' – новая привычка, 'rename' – новое имя привычки
   var habDate = '';       // привычки: за какой день отмечаем ('' – сегодня, иначе ГГГГ-ММ-ДД)
   var calOpen = false;
   var calMode = 'entry';  // календарь «Другой день»: 'entry' – для трат, 'habit' – для привычек
@@ -946,6 +949,15 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     $('sheet-sugs').innerHTML = ''; $('sheet-sugs').hidden = true;
     openSheet();
   }
+  function openRenameSheet(id) {
+    if (id.indexOf('tmp-') === 0) { toast('Привычка ещё сохраняется, попробуйте через секунду'); return; }
+    var h = findHabit(id); if (!h) return;
+    habRenId = id;
+    setSheet('rename', 'Переименовать привычку', 'Отметки и серия сохранятся', 'Новое название', 'Сохранить', HABIT_NAME_MAX);
+    $('sheet-input').value = h.name;
+    $('sheet-sugs').innerHTML = ''; $('sheet-sugs').hidden = true;
+    openSheet();
+  }
   function openSheet() {
     var ov = $('overlay');
     noteOpen = true;
@@ -966,6 +978,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   }
   function confirmSheet() {
     if (sheetMode === 'habit') { confirmHabit(); return; }
+    if (sheetMode === 'rename') { confirmRename(); return; }
     var v = $('sheet-input').value.trim();
     if (!v) { sheetError('Напишите, на что потрачено'); return; }
     closeNote(); save(v);
@@ -1057,6 +1070,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
 
   function render() {
     if (!S) return;
+    applyHabNames();
     renderHero(); renderForm(); renderToday(); renderWeek(); renderMonth(false); renderHabits();
   }
 
@@ -1203,6 +1217,57 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   var CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   var CROSS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
+  var PEN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg>';
+
+  // Свои названия привычек: { id: название } в CloudStorage Telegram, копия в localStorage.
+  // На сервере остаётся исходное имя (h.orig): по нему сами отмечаются «Арабский» и «Тренировка».
+  var HAB_NAMES_KEY = 'hab_names';
+  var habNames = {}, habRenames = 0, habSaving = Promise.resolve(), habRenId = '';
+  function habOrig(h) { return h.orig || h.name; }
+  function applyHabNames() {
+    if (!S || !S.habits) return;
+    S.habits.forEach(function (h) {
+      var o = habOrig(h), n = habNames[h.id];
+      if (n && n !== o) { h.orig = o; h.name = n; } else { h.name = o; delete h.orig; }
+    });
+  }
+  function parseNames(v) { try { var o = JSON.parse(v || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+  function habCloud() { return !DEMO && tg && tg.CloudStorage && tg.isVersionAtLeast('6.9') ? tg.CloudStorage : null; }
+  function readNames() {
+    return new Promise(function (res, rej) {
+      var c = habCloud();
+      if (!c) { res(Object.assign({}, habNames)); return; }
+      c.getItem(HAB_NAMES_KEY, function (err, v) { if (err) rej(new Error('Не удалось прочитать названия привычек из Telegram')); else res(parseNames(v)); });
+    });
+  }
+  function writeNames(o) {
+    return new Promise(function (res, rej) {
+      var c = habCloud(), v = JSON.stringify(o);
+      if (!c) { res(); return; }
+      c.setItem(HAB_NAMES_KEY, v, function (err) { if (err) rej(new Error('Не удалось сохранить название в Telegram')); else res(); });
+    });
+  }
+  function cacheNames() { if (!DEMO) try { localStorage.setItem(HAB_NAMES_KEY, JSON.stringify(habNames)); } catch (e) {} }
+  function loadHabNames() {
+    if (DEMO) return;
+    try { habNames = parseNames(localStorage.getItem(HAB_NAMES_KEY)); } catch (e) {}
+    readNames().then(function (o) {
+      if (habRenames) return; // пока читали, привычку уже переименовали
+      habNames = o; cacheNames(); if (S) render();
+    }).catch(function () {});
+  }
+  // name '' – вернуть исходное имя
+  function setHabName(id, name) {
+    var was = habNames[id] || '';
+    var put = function (o, v) { if (v) o[id] = v; else delete o[id]; return o; };
+    habRenames++;
+    put(habNames, name); cacheNames(); render();
+    habSaving = habSaving.then(readNames).then(function (o) { return writeNames(put(o, name)); }).catch(function (err) {
+      if ((habNames[id] || '') === name) { put(habNames, was); cacheNames(); render(); }
+      toast(err.message, true); haptic('error');
+    });
+  }
+
   // Те же правила, что streak_ и bestStreak_ в Code.gs: пока сегодня не отмечено, серия считается до вчера.
   function habStreak(dates, today) {
     var set = {}; dates.forEach(function (d) { set[d] = 1; });
@@ -1228,7 +1293,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
 
   // «Тренировка» – с днём отдыха, поэтому вместо серии – число тренировок за текущую неделю (пн–вс)
   function habWeekly(h) {
-    if (h.name.toLowerCase() !== 'тренировка') return null;
+    if (habOrig(h).toLowerCase() !== 'тренировка') return null;
     var mon = addDays(S.today, -dow(S.today));
     return h.dates.filter(function (d) { return d >= mon && d <= S.today; }).length;
   }
@@ -1242,7 +1307,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       var done = h.dates.indexOf(date) >= 0, streak = habStreak(h.dates, S.today), wk = habWeekly(h);
       return '<div class="hrow">' +
         '<button class="hcheck' + (done ? ' on' : '') + '" data-id="' + esc(h.id) + '" aria-pressed="' + done + '" aria-label="' + esc(h.name) + ': отметить за ' + dayWord(date) + '">' + CHECK_SVG + '</button>' +
-        '<span class="hname">' + esc(h.name) + '</span>' +
+        '<button class="hname" data-ren="' + esc(h.id) + '" aria-label="' + esc(h.name) + ': переименовать">' + esc(h.name) + '</button>' +
         (wk != null ? '<span class="hs num' + (wk ? '' : ' zero') + '"><b>' + wk + '</b>из 6 на неделе</span>' :
         '<span class="hs num' + (streak ? '' : ' zero') + '"><b>' + streak + '</b>' + plural(streak, 'день', 'дня', 'дней') + ' подряд</span>') +
         '</div>';
@@ -1279,7 +1344,8 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
       var sub = habWeekly(h) != null ? habWeekly(h) + ' из 6 на неделе' : streak + ' ' + plural(streak, 'день', 'дня', 'дней') + ' подряд' + (best > streak && best > 1 ? ' · рекорд ' + best : '');
       var nav = function (step, hide, label, svg) { return '<button class="arrow" data-hstep="' + step + '" aria-label="' + label + '"' + (hide ? ' hidden' : '') + '>' + svg + '</button>'; };
       return '<div class="hnav">' + nav(-1, habIdx === 0, 'Предыдущая привычка', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>') +
-        '<div class="hnav-mid"><button class="hm-name" data-del="' + esc(h.id) + '" aria-label="' + esc(h.name) + ': убрать привычку">' + esc(h.name) + '</button>' +
+        '<div class="hnav-mid"><div class="hm-t"><button class="hm-name" data-del="' + esc(h.id) + '" aria-label="' + esc(h.name) + ': убрать привычку">' + esc(h.name) + '</button>' +
+        '<button class="hm-edit" data-ren="' + esc(h.id) + '" aria-label="' + esc(h.name) + ': переименовать">' + PEN_SVG + '</button></div>' +
         (n > 1 ? '<span class="label num">' + (habIdx + 1) + ' / ' + n + '</span>' : '') + '</div>' +
         nav(1, habIdx >= n - 1, 'Следующая привычка', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>') + '</div>' +
         '<div class="hm" id="hm-cur"><div class="hm-sub num">' + (possible ? done + ' из ' + possible + ' · ' : '') + sub + '</div>' +
@@ -1305,11 +1371,33 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     send('habitMark', { id: id, date: date, done: done }, function () { var x = findHabit(id); if (x) setMark(x, date, !done); });
   }
 
+  // Занято ли имя другой привычкой: текущим названием или исходным, которое хранит сервер
+  function habNameTaken(name, exceptId) {
+    var low = name.toLowerCase(), msg = '';
+    S.habits.forEach(function (h) {
+      if (h.id === exceptId || msg) return;
+      if (h.name.toLowerCase() === low) msg = 'Такая привычка уже есть';
+      else if (habOrig(h).toLowerCase() === low) msg = 'Так раньше называлась «' + h.name + '», выберите другое название';
+    });
+    return msg;
+  }
+  function confirmRename() {
+    var name = $('sheet-input').value.replace(/\s+/g, ' ').trim();
+    if (!name) { sheetError('Напишите название привычки'); return; }
+    var h = findHabit(habRenId); if (!h) { closeNote(); return; }
+    if (name === h.name) { closeNote(); return; }
+    var bad = habNameTaken(name, h.id);
+    if (bad) { sheetError(bad); return; }
+    closeNote();
+    setHabName(h.id, name === habOrig(h) ? '' : name);
+    haptic('success'); toast('Переименовано: ' + name);
+  }
+
   function confirmHabit() {
     var name = $('sheet-input').value.replace(/\s+/g, ' ').trim();
     if (!name) { sheetError('Напишите название привычки'); return; }
-    var low = name.toLowerCase();
-    if (S.habits.some(function (h) { return h.name.toLowerCase() === low; })) { sheetError('Такая привычка уже есть'); return; }
+    var bad = habNameTaken(name, '');
+    if (bad) { sheetError(bad); return; }
     if (S.habits.length >= 20) { sheetError('Не больше 20 привычек'); return; }
     closeNote();
     var id = 'tmp-' + Date.now();
@@ -1324,19 +1412,22 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     var text = 'Убрать привычку «' + h.name + '»? Отметки останутся в таблице.';
     var go = function (ok) {
       if (!ok) return;
-      var at = S.habits.indexOf(h);
+      var at = S.habits.indexOf(h), own = habNames[id] || '';
       S.habits.splice(at, 1); render(); toast('Привычка убрана');
-      send('habitRemove', { id: id }, function () { S.habits.splice(at, 0, h); });
+      if (own) setHabName(id, '');
+      send('habitRemove', { id: id }, function () { S.habits.splice(at, 0, h); if (own) setHabName(id, own); });
     };
     if (tg && !DEMO && tg.isVersionAtLeast('6.2')) tg.showConfirm(text, go); else go(window.confirm(text));
   }
 
   function bindHabits() {
     $('hab-list').addEventListener('click', function (ev) {
-      var c = ev.target.closest('.hcheck'); if (c) toggleHabit(c.getAttribute('data-id'));
+      var c = ev.target.closest('.hcheck'); if (c) { toggleHabit(c.getAttribute('data-id')); return; }
+      var r = ev.target.closest('[data-ren]'); if (r) openRenameSheet(r.getAttribute('data-ren'));
     });
     $('habm').addEventListener('click', function (ev) {
       var st = ev.target.closest('[data-hstep]'); if (st) { goHabit(Number(st.getAttribute('data-hstep'))); return; }
+      var r = ev.target.closest('[data-ren]'); if (r) { openRenameSheet(r.getAttribute('data-ren')); return; }
       var d = ev.target.closest('.hm-name'); if (d) askRemoveHabit(d.getAttribute('data-del'));
     });
     $('hab-day').addEventListener('click', function (ev) {
@@ -1410,7 +1501,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   // Привычка «Тренировка» отмечается сама после тренировки, как «Арабский» после урока
   function fitHabit() {
     if (DEMO || !S || !S.habits) return;
-    var find = function (d) { return (d.habits || []).filter(function (h) { return !h.removed && h.name.toLowerCase() === 'тренировка'; })[0]; };
+    var find = function (d) { return (d.habits || []).filter(function (h) { return !h.removed && habOrig(h).toLowerCase() === 'тренировка'; })[0]; };
     var h = find(S);
     var p = h ? Promise.resolve(h.id) : api('habitAdd', { name: 'Тренировка' }).then(function (d) { var x = find(d); return x && x.id; });
     p.then(function (id) { return id ? api('habitMark', { id: id, date: S.today, done: true }) : null; })
@@ -3690,6 +3781,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     if (!/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/.test(API)) {
       fatal('Не задан адрес сервера. Откройте трекер кнопкой в чате с ботом.'); return;
     }
+    loadHabNames();
     var cached = loadCache();
     if (cached && cached.months) { S = cached; render(); }
     api('state').then(function (data) {
