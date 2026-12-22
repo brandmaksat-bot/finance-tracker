@@ -467,8 +467,10 @@
       (due ? '<button class="fbtn alt" id="fit-meas" style="margin-top:12px">Замер недели</button>' : '') +
       ceilings().map(function (t) { return '<div class="ceil">' + esc(t) + '</div>'; }).join('') +
       '</div>';
-    var sets = setsNow();
-    if (tp.done) h += '<div class="fdone" style="font-size:17px">Сегодня: ' + T[tp.t].name + ' – выполнено</div>';
+    var sets = setsNow(), now = nowGet();
+    if (now) h += '<button class="fbtn" id="fit-go">Продолжить: ' + T[now.t].name + '<small>упражнение ' + (now.i + 1) + ' из ' + now.l.length + ' · подход ' + now.k + ' из ' + now.sets + '</small></button>' +
+      '<button class="flink" id="fit-over">Начать заново</button>';
+    else if (tp.done) h += '<div class="fdone" style="font-size:17px">Сегодня: ' + T[tp.t].name + ' – выполнено</div>';
     else if (tp.t === 'r') h += '<div class="fdone" style="font-size:17px">Сегодня отдых</div><button class="flink" id="fit-anyway">Всё равно потренироваться</button>';
     else {
       var n = dayEx(tp.t).length;
@@ -484,7 +486,8 @@
     var cv = document.getElementById('fit-spr'); if (cv) drawSprite(cv, body());
     var tp = todayPlan();
     function on(id, f) { var b = document.getElementById(id); if (b) b.onclick = f; }
-    on('fit-go', function () { session(tp.t, false); });
+    on('fit-go', function () { var now = nowGet(); if (now) session(now.t, now.m, now); else session(tp.t, false); });
+    on('fit-over', function () { nowDel(); if (D.rerender) D.rerender(); });
     on('fit-min', function () { session(tp.t, true); });
     on('fit-anyway', function () { session(ST.next, false); });
     on('fit-meas', measOpen);
@@ -498,6 +501,17 @@
   }
 
   /* ---------- тренировка ---------- */
+  // Место остановки: тип, номер подхода, оценки, конец отдыха. Хранится до завершения тренировки, в тот же день
+  // (и ещё 3 часа, если занятие перешло через полночь)
+  var NOW_KEY = 'fit:now', nowMem = null;
+  function nowSet(o) { o.d = today(); o.at = Date.now(); nowMem = o; try { localStorage.setItem(NOW_KEY, JSON.stringify(o)); } catch (e) {} }
+  function nowDel() { nowMem = null; try { localStorage.removeItem(NOW_KEY); } catch (e) {} }
+  function nowGet() {
+    var o = nowMem;
+    if (!o) { try { o = JSON.parse(localStorage.getItem(NOW_KEY) || 'null'); } catch (e) { o = null; } }
+    if (!o || !T[o.t] || !Array.isArray(o.l) || !o.l.every(function (id) { return EX[id]; }) || !(o.i < o.l.length) || !(o.k <= o.sets) || doneOn(today())) return null;
+    return o.d === today() || Date.now() - o.at < 3 * 36e5 ? o : null;
+  }
   var tm = { left: 0, run: false, id: 0, total: 0, lab: '', end: 0, done: null };
   var actx = null;
   function audioUnlock() {
@@ -538,7 +552,7 @@
   function timerRestart() { clearInterval(tm.id); tm.run = false; tm.left = tm.total; timerShow(); }
   function timerToggle() { if (tm.run) timerPause(); else timerStart(); }
 
-  function session(t, minimum) {
+  function session(t, minimum, from) {
     var td = today();
     // перерыв дольше недели: нормы ниже на 10% (один раз за перерыв)
     var last = lastDate();
@@ -548,10 +562,14 @@
     }
     // круговая схема: k-й подход каждого упражнения по очереди, затем следующий круг
     var list = dayEx(t), sets = minimum ? 1 : setsNow(), i = 0, k = 1, feel = {};
+    if (from) { list = from.l; sets = from.sets; i = from.i; k = from.k; feel = from.feel || {}; }
+    // начатая тренировка запоминается после первого «Сделал»
+    function place(end) { if (i || k > 1) nowSet({ t: t, m: minimum, l: list, sets: sets, i: i, k: k, feel: feel, end: end || 0 }); }
     var total = list.length * sets;
     D.open(T[t].name);
     function stepsHtml(pos) { var h = ''; for (var j = 0; j < total; j++) h += '<i class="' + (j < pos ? 'on' : (j === pos ? 'cur' : '')) + '"></i>'; return h; }
     function render() {
+      place();
       var id = list[i], e = ST.ex[id], s = EX[id][e.st];
       var pos = (k - 1) * list.length + i;
       D.prog(pos / total);
@@ -580,16 +598,20 @@
       }
       var fb = document.getElementById('fit-feel');
       if (fb) Array.prototype.forEach.call(fb.querySelectorAll('button'), function (b) {
-        b.onclick = function () { feel[id] = Number(b.getAttribute('data-q')); Array.prototype.forEach.call(fb.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); }); };
+        b.onclick = function () { feel[id] = Number(b.getAttribute('data-q')); place(); Array.prototype.forEach.call(fb.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); }); };
       });
       document.getElementById('fit-done').onclick = function () {
         D.haptic('tap');
         audioUnlock();
-        if (lastSet && !minimum) progress(id, feel[id] == null ? 1 : feel[id]);
         var restSec = REST[id];
         if (i < list.length - 1) i++;
         else if (k < sets) { i = 0; k++; }
-        else { finish(t, minimum); return; }
+        else {
+          // нормы растут по итогам всей тренировки: прерванную можно продолжить или начать заново без двойного роста
+          if (!minimum) list.forEach(function (x) { progress(x, feel[x] == null ? 1 : feel[x]); });
+          nowDel();
+          finish(t, minimum); return;
+        }
         rest(restSec);
       };
     }
@@ -605,10 +627,12 @@
         '<button class="fbtn big" id="fit-next">К подходу</button></div>');
       animate(document.getElementById('fit-pose'), s.pose);
       timerSet(sec, '', function () { var l = document.getElementById('fit-tl'); if (l) l.textContent = 'Пора к подходу'; });
+      place(Date.now() + sec * 1000);
       timerStart();
       document.getElementById('fit-next').onclick = function () { D.haptic('tap'); clearInterval(tm.id); tm.run = false; render(); };
     }
-    render();
+    var left = from && from.end ? Math.ceil((from.end - Date.now()) / 1000) : 0;
+    if (left > 0) rest(left); else render();
   }
   function progress(id, f) {
     var e = ST.ex[id], steps = EX[id], s = steps[e.st];
