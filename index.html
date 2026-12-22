@@ -504,16 +504,82 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
 .scene.px .ar.w{cursor:pointer;border-bottom:2px dotted var(--px-acc)}
 .scene.px .w-ru{color:var(--px-acc);font-size:14px}
 .scene.px .px-pg{font-family:"Tiny5",Onest,sans-serif;font-size:14px;color:var(--px-ink);opacity:.6;text-align:right;margin:8px 4px 0}
+/* ---------- Доп и разбор дня ---------- */
+.dp{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--card);border-radius:var(--r);padding:22px 18px;margin-bottom:10px}
+.dp>span{flex:1;min-width:0}
+.dp b{display:block;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.dp small{display:block;font-size:14px;color:var(--ink2);margin-top:4px;min-height:20px}
+.dp svg{flex:none;width:20px;height:20px;color:var(--ink3)}
+.bk{display:inline-flex;align-items:center;gap:4px;height:44px;padding:0 14px 0 6px;margin:0 0 6px -8px;font-size:16px;font-weight:500}
+.bk svg{width:22px;height:22px}
+.rz-h{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--ink2)}
+.rz-n{font-size:24px;font-weight:600;letter-spacing:-.015em;line-height:1.25;margin:4px 0 2px}
+.rz-if{font-size:14px;color:var(--ink2)}
+.rz-q{font-size:19px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.rz-t{font-weight:500;margin-top:2px;overflow-wrap:anywhere}
+.rz-b{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.rz-row{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:500}
+.rz-link{min-height:44px;margin:-12px 0;color:var(--ink2);font-size:14px;font-weight:400;text-decoration:underline;text-underline-offset:3px}
+.sheet-actions .rz-calm{flex:1}
+.rz-5{display:flex;gap:8px;margin-top:10px}
+.rz-5 i{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:1.5px dashed var(--ink3)}
+.rz-5 i.y{background:var(--ok);color:var(--card);border:0}
+.rz-5 i.n{background:var(--bad-soft);color:var(--bad);border:0}
+.rz-5 svg{width:20px;height:20px}
+.rz-r{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:11px 0;border-top:1px solid var(--line)}
+h2+.rz-r{border-top:0}
+.rz-r u{flex:none;width:28px;height:28px;border-radius:50%;background:var(--sunk);text-decoration:none;font-size:14px;font-weight:600;display:grid;place-items:center;color:var(--ink2)}
+.rz-r.on u{background:var(--ink);color:var(--bg)}
+.rz-r.ok u{background:var(--ok);color:var(--card)}
+.rz-r u svg{width:16px;height:16px}
+.rz-r small{display:block;font-size:13px;color:var(--ink2)}
+.rz-r b{font-weight:500}
+.rz-title{font-size:22px;font-weight:600;letter-spacing:-.01em;line-height:1.25;margin:4px 0 14px}
+.rz-title:empty{display:none}
+.rz-l{font-size:15px;font-weight:600;margin:20px 0 8px}
+.rz-title+.rz-l{margin-top:6px}
+.rz-s{font-size:13px;color:var(--ink2);margin:16px 0 8px}
+.rz-ta{display:block;height:auto;min-height:88px;padding:11px 14px;line-height:1.4;background:var(--card);color:inherit;font:inherit;font-size:16px;resize:none}
+.rz-ch .chip{height:40px;border-radius:20px;background:var(--card)}
+.rz-ch .chip.on{background:var(--ink)}
+.rz-box{background:var(--card);border-radius:var(--r);padding:6px 16px}
+.rz-box.rz-pad{padding:14px 16px}
+.rz-st{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0}
+.rz-st+.rz-st{border-top:1px solid var(--line)}
+.rz-pm{display:flex;align-items:center;gap:12px}
+.rz-pm button{width:44px;height:44px;border-radius:50%;background:var(--sunk);font-size:22px;line-height:1}
+.rz-pm button:disabled{opacity:.4}
+.rz-pm b{font-size:20px;min-width:24px;text-align:center}
+.rz-2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.rz-2 button{height:46px;border-radius:14px;border:1px solid var(--line);font-weight:500}
+.rz-2 button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rz-foot{margin-top:24px}
+.rz-big{text-align:center;padding:64px 8px 40px}
+.rz-big p{margin:0;font-size:16px;color:var(--ink2)}
+.rz-big h2{font-size:28px;line-height:1.25;font-weight:600;letter-spacing:-.015em;margin:14px 0 40px;overflow-wrap:anywhere}
+.rz-3{display:flex;justify-content:center;gap:12px}
+.rz-3 i{width:52px;height:52px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;color:transparent}
+.rz-3 i.on{background:var(--ok);border-color:var(--ok);color:var(--card)}
+.rz-3 svg{width:24px;height:24px}
+.rz-c{text-align:center;padding:26px 16px}
+.rz-c .rz-5{justify-content:center;gap:10px;margin:20px 0 14px}
+.rz-c .rz-5 i{width:50px;height:50px}
+.rz-num{font-size:34px;font-weight:600;letter-spacing:-.02em}
+.rz-p{margin:14px 2px 0;font-size:16px;line-height:1.45}
+.rz-tk+.rz-tk{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.rz-e{margin-bottom:8px}
+.rz-e p{margin:8px 0 0;overflow-wrap:anywhere}
+.rz-e p span{color:var(--ink2)}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main id="app">
   <div class="demo" id="demo" hidden>Демо-режим: тестовые данные, ничего не сохраняется</div>
-  <nav class="tabs" role="tablist">
+  <nav class="tabs" id="tabs" role="tablist">
     <button id="tab-add" class="on" role="tab">Ввод</button>
     <button id="tab-sum" role="tab">Сводка</button>
-    <button id="tab-ar" role="tab">Занятия</button>
+    <button id="tab-ar" role="tab">Доп</button>
   </nav>
 
   <section id="view-add">
@@ -609,7 +675,18 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     </div>
   </section>
 
+  <section id="view-dp" hidden>
+    <button class="dp" id="dp-ar"><span><b>Занятия</b><small>Арабский и физкультура</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button class="dp" id="dp-rz"><span><b>Разбор дня</b><small id="dp-rz-sub"></small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+  </section>
+
+  <section id="view-rz" hidden>
+    <button class="bk" data-back><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Назад</button>
+    <div id="rz-main"></div>
+  </section>
+
   <section id="view-ar" hidden>
+    <button class="bk" data-back><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Назад</button>
     <div id="ar-main"></div>
   </section>
 </main>
@@ -649,6 +726,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
 <div id="toast"></div>
 
 <script src="arabic/fit.js"></script>
+<script src="arabic/razbor.js"></script>
 <script>
 (function () {
   'use strict';
@@ -1918,8 +1996,8 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   function arTgBack(on) {
     try {
       if (!tg || !tg.BackButton || !tg.isVersionAtLeast('6.1')) return;
-      if (on) {
-        if (!arBackOn) { arBackOn = true; tg.BackButton.onClick(function () { if (!$('ar-ov').hidden) arClose(); }); }
+      if (on || SECT[curView]) {
+        if (!arBackOn) { arBackOn = true; tg.BackButton.onClick(function () { if (!$('ar-ov').hidden) arClose(); else if (SECT[curView]) show('dop'); }); }
         tg.BackButton.show();
       } else tg.BackButton.hide();
     } catch (e) {}
@@ -1933,6 +2011,7 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   function arClose() {
     arTgBack(false);
     $('ar-ov').hidden = true; document.body.style.overflow = ''; document.body.classList.remove('ar-on');
+    if (curView === 'razbor') { RZ.render(); return; }
     arSess = null; arNoIdk = false; arForgot = [];
     arFlush().catch(function (e) { toast(e.message, true); }).then(arRender);
   }
@@ -3674,13 +3753,22 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
   })();
 
   /* ---------- вкладки, уведомления ---------- */
-  var VIEWS = { add: ['view-add', 'tab-add'], summary: ['view-sum', 'tab-sum'], arabic: ['view-ar', 'tab-ar'] };
+  var VIEWS = { add: ['view-add', 'tab-add'], summary: ['view-sum', 'tab-sum'], dop: ['view-dp', 'tab-ar'], arabic: ['view-ar', 'tab-ar'], razbor: ['view-rz', 'tab-ar'] };
+  var SECT = { arabic: 1, razbor: 1 }; // разделы внутри «Доп»: вместо вкладок – «Назад»
+  var curView = 'add';
+  function dopText() { $('dp-rz-sub').textContent = RZ.menuText(); }
   function show(view) {
     if (!VIEWS[view]) view = 'add';
     Object.keys(VIEWS).forEach(function (k) {
       $(VIEWS[k][0]).hidden = k !== view;
-      $(VIEWS[k][1]).classList.toggle('on', k === view);
+      $(VIEWS[k][1]).classList.remove('on');
     });
+    curView = view;
+    $(VIEWS[view][1]).classList.add('on');
+    $('tabs').hidden = !!SECT[view];
+    arTgBack(false);
+    if (view === 'dop') { dopText(); RZ.load().then(dopText); }
+    if (view === 'razbor') RZ.open();
     if (view === 'summary' && S) { selDay = S.dayIndex; monthIdx = 0; renderWeek(); renderMonth(false); }
     if (view === 'arabic') { if (AR && ARC) arRender(); else arLoad(); }
     window.scrollTo(0, 0);
@@ -3772,7 +3860,11 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
     bindHabits();
     $('tab-add').addEventListener('click', function () { show('add'); });
     $('tab-sum').addEventListener('click', function () { show('summary'); });
-    $('tab-ar').addEventListener('click', function () { show('arabic'); });
+    $('tab-ar').addEventListener('click', function () { show('dop'); });
+    $('dp-ar').addEventListener('click', function () { show('arabic'); });
+    $('dp-rz').addEventListener('click', function () { show('razbor'); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-back]'), function (b) { b.addEventListener('click', function () { show('dop'); }); });
+    RZ.init({ demo: DEMO, esc: esc, open: arOpen, body: arBody, prog: arProg, close: arClose, toast: toast, haptic: haptic, title: function (t) { $('ar-ov-title').textContent = t; } });
     $('ar-x').addEventListener('click', arClose);
     document.addEventListener('visibilitychange', function () { if (document.hidden) arFlush().catch(function () {}); });
 
