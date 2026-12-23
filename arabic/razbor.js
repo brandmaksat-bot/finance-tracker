@@ -6,9 +6,10 @@
   'use strict';
   var D = null, ST = null, LOG = [], ready = false, err = '', busy = false, mem = {}, dr = null, chk = null, ver = 0, pageKey = '';
   var LEN = 14, EXT = 7, NEED = 4, OF = 5, MAX_SEQ = 20;
-  /* when – сигнал, how – приём, plan – правило «если – то», yes/no – подписи счётчиков, tasks – задания по неделям */
+  /* when – сигнал, how – приём, plan – правило «если – то», ask – вопрос себе на время паузы, then – что делать по ответу, yes/no – подписи счётчиков, tasks – задания по неделям */
   var STAGES = [
-    { when: 'Отвечаю мгновенно', how: 'Пауза 2 секунды', plan: 'Если хочется ответить сразу, то вдох и 2 секунды тишины', yes: 'Выдержал паузу', no: 'Ответил сразу',
+    { when: 'Отвечаю мгновенно', how: 'Пауза 2 секунды', plan: 'Если хочется ответить сразу, то вдох и вопрос себе', yes: 'Сказал одну мысль', no: 'Ушёл в поток',
+      ask: 'Что я хочу, чтобы они поняли?', then: [['Есть одна ясная мысль', 'сказать её и остановиться'], ['Хочется просто вставить своё', 'записать и пропустить']],
       tasks: ['В компании задать один вопрос и дослушать ответ до конца', 'В одном разговоре трижды сделать вдох, прежде чем ответить'] },
     { when: '«Просто», оправдания', how: '«Я предлагаю…», одна фраза', plan: 'Если хочется оправдаться, то «Я предлагаю…» и точка', yes: 'Сказал прямо', no: 'Оправдывался',
       tasks: ['Попросить о чём-то одной фразой, без объяснения причин', 'Высказать предложение, начав с «Я предлагаю…»'] },
@@ -18,12 +19,15 @@
       tasks: ['Перед встречей выбрать один главный вопрос, остальные записать', 'Рассказать о том, что увлекло, тремя спокойными фразами'] },
     { when: 'Перебили', how: '«Я закончу мысль»', plan: 'Если перебили, то «Я закончу мысль», тем же голосом', yes: 'Сказал', no: 'Промолчал',
       tasks: ['Высказать мысль там, где говорят несколько человек', 'Дождаться паузы и начать с «Добавлю по этому пункту»'] },
-    { when: 'Принизили', how: '«Давайте по сути вопроса»', plan: 'Если принизили, то одна спокойная фраза с фактом', yes: 'Сказал', no: 'Промолчал',
+    { when: 'Задели статус, а я молчу', how: 'Короткая дружеская поправка', plan: 'Если задели статус, то вдох и одна спокойная фраза', yes: 'Поправил', no: 'Промолчал',
       tasks: ['Попросить близкого сказать колкость и ответить вслух своей фразой', 'Поправить неточность о себе одной спокойной фразой'] }
   ];
+  // Порядок этапов в плане. Номера в STAGES записаны в журнал и состояние, поэтому сам массив не переставлять
+  var ORDER = [0, 5, 1, 2, 3, 4];
+  function num(i) { return ORDER.indexOf(i) + 1; }
   var HURT = ['Не услышали', 'Обесценили', 'Сравнили', 'Тон', 'При других', 'Своё'];
   var IFS = [
-    { n: 'Принизили', t: 'принизили', p: ['Давайте по сути вопроса', 'Это не так. Факт такой: …', 'Я вижу это иначе'] },
+    { n: 'Принизили', t: 'принизили', p: ['Давай без этого, я серьёзно', 'Давайте по сути вопроса', 'Это не так. Факт такой: …', 'Я вижу это иначе'] },
     { n: 'Перебили', t: 'перебили', p: ['Я закончу мысль', 'Добавлю по этому пункту', 'Вернусь к своей мысли'] },
     { n: 'Хочется вставить сразу', t: 'хочется вставить сразу', p: ['Дослушаю и добавлю', 'У меня один вопрос'] },
     { n: 'Не знаю ответа', t: 'не знаю ответа', p: ['Уточню и отвечу до пятницы', 'Проверю и вернусь с ответом завтра'] },
@@ -83,7 +87,17 @@
     }).filter(Boolean);
   }
   function fresh() {
-    return { v: 1, start: today(), ext: 0, q: STAGES.map(function (x, i) { return [i, LEN]; }), done: [], bg: [], how: {}, ph: null };
+    return { v: 1, ord: 1, start: today(), ext: 0, q: ORDER.map(function (i) { return [i, LEN]; }), done: [], bg: [], how: {}, ph: null };
+  }
+  // Состояние, созданное до смены порядка: защита статуса встаёт сразу после паузы, текущий этап не меняется
+  function reorder(s) {
+    var x = s.q.filter(function (y) { return y[0] === 5; })[0];
+    if (x && s.q[0] !== x) {
+      s.q.splice(s.q.indexOf(x), 1);
+      var p = s.q.map(function (y) { return y[0]; }).indexOf(0);
+      s.q.splice(p < 0 ? 1 : p + 1, 0, x);
+    }
+    s.ord = 1;
   }
   function saveDraft() { try { if (dr) localStorage.setItem('rz_now', JSON.stringify(dr)); else localStorage.removeItem('rz_now'); } catch (e) {} }
   function readDraft() {
@@ -95,7 +109,8 @@
       if (at !== ver) return; // пока читали, уже сохранили новое
       var s = null; try { s = v.rz_s ? JSON.parse(v.rz_s) : null; } catch (e) {}
       ST = s && s.v === 1 ? s : fresh(); LOG = unpack(v.rz_l); ready = true; err = '';
-      if (!v.rz_s) return setItem('rz_s', JSON.stringify(ST));
+      var old = !ST.ord; if (old) reorder(ST);
+      if (!v.rz_s || old) return setItem('rz_s', JSON.stringify(ST));
     }).catch(function (e) { err = e.message; });
   }
 
@@ -121,6 +136,10 @@
   }
 
   /* ---------- экран раздела ---------- */
+  function askHtml(i) {
+    var x = STAGES[i]; if (!x.ask) return '';
+    return '<div class="rz-ask"><div class="rz-q">«' + esc(x.ask) + '»</div>' + x.then.map(function (t) { return '<p><span>' + esc(t[0]) + '</span> – ' + esc(t[1]) + '</p>'; }).join('') + '</div>';
+  }
   function render() {
     var box = $('rz-main'); if (!box) return;
     if (err) { box.innerHTML = '<div class="card"><div class="empty">' + esc(err) + '</div><button class="ghost" id="rz-retry">Повторить</button></div>'; $('rz-retry').onclick = open; return; }
@@ -128,7 +147,7 @@
     var c = cur(), cl = closed(today()), draft = readDraft(), h = '<div class="card">';
     if (c >= 0) {
       var n = Math.min(Math.max(1, dayNo()), len()), q = seqOf(c, ST.start), td = taskDone();
-      h += '<div class="rz-h num"><span>Этап ' + (c + 1) + ' из ' + STAGES.length + '</span><span>День ' + n + ' из ' + len() + '</span></div><div class="rz-n">' + esc(how(c)) + '</div><div class="rz-if">' + esc(planOf(c)) + '</div>' +
+      h += '<div class="rz-h num"><span>Этап ' + num(c) + ' из ' + STAGES.length + '</span><span>День ' + n + ' из ' + len() + '</span></div><div class="rz-n">' + esc(how(c)) + '</div><div class="rz-if">' + esc(planOf(c)) + '</div>' + askHtml(c) +
         '<div class="track"><div class="fill" style="transform:scaleX(' + n / len() + ')"></div></div>' +
         '<div class="rz-b"><div class="rz-h num"><span>Последние ' + OF + ' случаев</span><span>' + good(q) + ' из ' + OF + ', нужно ' + NEED + '</span></div>' + five(q) + '</div>';
       if (!checkDue()) h += '<div class="rz-b"><div class="rz-h"><span>Задание недели</span>' + (td ? '<span>Сделано</span>' : '') + '</div><div class="rz-t">' + esc(task()) + '</div></div>';
@@ -137,9 +156,9 @@
     if (cl) h += '<div class="rz-b rz-row"><span>' + (cl.k === 'c' ? 'Сегодня спокойный день' : 'Сегодня разобрано') + '</span><button class="rz-link" id="rz-edit">Изменить</button></div>';
     else h += '<div class="sheet-actions">' + (draft ? '' : '<button class="btn2 rz-calm" id="rz-calm">Спокойный день</button>') + '<button class="save" id="rz-go">' + (draft ? 'Продолжить разбор' : 'Разобрать день') + '</button></div>';
     if (checkDue()) h += '<button class="save" id="rz-check">Проверка этапа</button>';
-    h += '</div><div class="card"><h2 class="h" style="margin-bottom:4px">План</h2>' + STAGES.map(function (x, i) {
-      var st = i === c ? 'on' : ST.done.indexOf(i) >= 0 ? 'ok' : '';
-      return '<button class="rz-r ' + st + '" data-st="' + i + '"><u>' + (st === 'ok' ? OK : i + 1) + '</u><span><small>' + esc(x.when) + '</small><b>' + esc(how(i)) + '</b></span></button>';
+    h += '</div><div class="card"><h2 class="h" style="margin-bottom:4px">План</h2>' + ORDER.map(function (i) {
+      var x = STAGES[i], st = i === c ? 'on' : ST.done.indexOf(i) >= 0 ? 'ok' : '';
+      return '<button class="rz-r ' + st + '" data-st="' + i + '"><u>' + (st === 'ok' ? OK : num(i)) + '</u><span><small>' + esc(x.when) + '</small><b>' + esc(how(i)) + '</b></span></button>';
     }).join('') + '<button class="ghost" id="rz-all">Все записи</button></div>';
     box.innerHTML = h;
     if ($('rz-go')) $('rz-go').onclick = function () { begin(draft); };
@@ -294,7 +313,7 @@
     if (move && old.length) h += '<div class="rz-l">Прошлые этапы держатся?</div>' + old.map(function (i) {
       return '<div class="rz-box rz-pad" style="margin-bottom:8px">' + esc(how(i)) + '<div class="rz-2"><button data-k="' + i + '" data-v="0" class="' + (chk.slip[i] === 0 ? 'on' : '') + '">Держится</button><button data-k="' + i + '" data-v="1" class="' + (chk.slip[i] === 1 ? 'on' : '') + '">Срываюсь</button></div></div>';
     }).join('');
-    page('Проверка', 'Этап ' + (c + 1) + ' · день ' + dayNo(), 1, h, HINT + '<button class="save" id="rz-next">' + (move ? (nx >= 0 ? 'Дальше' : 'Закончить план') : 'Продолжить этап ' + (c + 1)) + '</button>');
+    page('Проверка', 'Этап ' + num(c) + ' · день ' + dayNo(), 1, h, HINT + '<button class="save" id="rz-next">' + (move ? (nx >= 0 ? 'Дальше' : 'Закончить план') : 'Продолжить этап ' + num(c)) + '</button>');
     var body = $('ar-body');
     each(body, '[data-w]', function (b) { b.onclick = function () { chk.why = WHY[Number(b.getAttribute('data-w'))]; D.haptic('tap'); check(); }; });
     each(body, '[data-k]', function (b) { b.onclick = function () { chk.slip[b.getAttribute('data-k')] = Number(b.getAttribute('data-v')); D.haptic('tap'); check(); }; });
@@ -322,7 +341,7 @@
   function info(i) {
     var x = STAGES[i], on = i === cur();
     pageKey = ''; D.open('');
-    page(esc(how(i)), 'Этап ' + (i + 1), 0, '<div class="rz-box rz-pad"><div class="rz-if">' + esc(x.when) + '</div><div class="rz-t">' + esc(planOf(i)) + '</div></div><div class="rz-l">Задания</div><div class="rz-box rz-pad">' + x.tasks.map(function (t) { return '<div class="rz-tk">' + esc(t) + '</div>'; }).join('') + '</div>',
+    page(esc(how(i)), 'Этап ' + num(i), 0, '<div class="rz-box rz-pad"><div class="rz-if">' + esc(x.when) + '</div><div class="rz-t">' + esc(planOf(i)) + '</div>' + askHtml(i) + '</div><div class="rz-l">Задания</div><div class="rz-box rz-pad">' + x.tasks.map(function (t) { return '<div class="rz-tk">' + esc(t) + '</div>'; }).join('') + '</div>',
       on ? '<button class="save" id="rz-next">Закрыть</button>' : '<button class="save" id="rz-next">Заняться этим этапом сейчас</button>');
     $('rz-next').onclick = function () {
       if (on) { D.close(); return; }
@@ -364,9 +383,9 @@
   // Подпись кнопки в меню «Доп»
   function menuText() {
     if (!ready) return '';
-    if (checkDue()) return 'Проверка этапа ' + (cur() + 1);
+    if (checkDue()) return 'Проверка этапа ' + num(cur());
     if (late() && !closed(today())) return 'Сегодня ещё не разобран';
-    return cur() >= 0 ? 'Этап ' + (cur() + 1) + ': ' + how(cur()) : 'Все этапы пройдены';
+    return cur() >= 0 ? 'Этап ' + num(cur()) + ': ' + how(cur()) : 'Все этапы пройдены';
   }
   function open() { err = ''; render(); return load().then(render); }
   window.RZ = { init: function (deps) { D = deps; }, load: load, open: open, render: render, menuText: menuText };
