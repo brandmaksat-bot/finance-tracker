@@ -411,6 +411,7 @@
     '.ftr .row3 button{flex:1;text-align:center;padding:10px 0;border:0;border-radius:0;background:var(--px-btn);color:var(--px-ink);font-family:Tiny5,Onest,sans-serif;font-size:14px;box-shadow:inset 0 -3px 0 var(--px-btn-lo)}' +
     '.ftr .row3 button.on{background:#4f884c;color:#fff;box-shadow:none}.ftr .row3 button.go{background:#2C5DA8;color:#fff;box-shadow:none}' +
     '.ftr .timer{font-family:Tiny5,Onest,sans-serif;font-size:56px;text-align:center;margin:14px 0 0;color:var(--px-acc);cursor:pointer;user-select:none}' +
+    '.ftr .tbig.run{background:#7A3FB8}.ftr .timer.run:not(.rest){color:#7A3FB8}html[data-theme="dark"] .ftr .timer.run:not(.rest){color:#B48AF0}' +
     '.ftr .tlab{font-size:12px;opacity:.7;text-align:center}' +
     '.ftr .mrow{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-family:Tiny5,Onest,sans-serif;font-size:16px}' +
     '.ftr .stp2{display:flex;align-items:center}.ftr .stp2 button{width:40px;height:40px;border:0;border-radius:0;background:var(--px-btn);color:var(--px-ink);font-size:20px;box-shadow:inset 0 -3px 0 var(--px-btn-lo)}' +
@@ -534,12 +535,15 @@
     var m = Math.floor(tm.left / 60), s = tm.left % 60;
     el.textContent = m + ':' + (s < 10 ? '0' : '') + s;
     el.classList.toggle('end', tm.left === 0);
+    // пока идёт отсчёт, цифры и кнопка «Запустить» фиолетовые
+    var on = tm.run && tm.left > 0, go = document.getElementById('fit-ts');
+    el.classList.toggle('run', on); if (go) go.classList.toggle('run', on);
     var lab = document.getElementById('fit-tl'); if (lab) lab.textContent = tm.lab;
   }
   function timerStart() {
     if (tm.run || tm.left <= 0) return;
     audioUnlock();
-    tm.run = true; tm.end = Date.now() + tm.left * 1000;
+    tm.run = true; tm.end = Date.now() + tm.left * 1000; timerShow();
     var tick = function () {
       if (!document.getElementById('fit-t')) { clearInterval(tm.id); tm.run = false; return; }
       var left = Math.max(0, Math.ceil((tm.end - Date.now()) / 1000));
