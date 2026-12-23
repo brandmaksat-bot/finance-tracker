@@ -137,6 +137,12 @@ def main(path):
                 if len(e['tiles']) < 2: err.append('%s/%d: мало плиток' % (rid, j + 1))
             elif e['t'] == 'tap':
                 if not (0 <= e['a'] < len(e['words'])): err.append('%s/%d: ответ вне слов' % (rid, j + 1))
+                elif e.get('fix'):
+                    # верный ответ один: правильная фраза отличается только словом a, остальные слова на своих местах
+                    w, fx, k = e['words'], e['fix'].split(), e['a']
+                    tail = len(w) - k - 1
+                    if len(fx) < len(w) or fx[:k] != w[:k] or fx[len(fx) - tail:] != w[k + 1:]:
+                        err.append('%s/%d: в tap ошибка не в одном слове' % (rid, j + 1))
             else: err.append('%s/%d: неизвестный тип %s' % (rid, j + 1, e['t']))
             if len(json.dumps(e, ensure_ascii=False)) and '—' in json.dumps(e, ensure_ascii=False): err.append('%s/%d: длинное тире' % (rid, j + 1))
 
