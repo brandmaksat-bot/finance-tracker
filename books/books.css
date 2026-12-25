@@ -35,8 +35,12 @@
 .lib-pan{position:relative;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
 .lib-pan::-webkit-scrollbar{display:none}
 .lib-pan,.lib-pan *{touch-action:pan-x pan-y}
-.lib-sh{position:relative;transform-origin:0 0}
-.lib-sh.zoom .lib-b{transition:none}
+.lib-sh{position:relative;transform-origin:0 0;will-change:transform}
+.lib-ly{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;z-index:1}
+.lib-cr{position:absolute;left:0;top:0;z-index:2;pointer-events:none}
+.lib-hi{position:absolute;left:0;top:0;background-repeat:no-repeat}
+.lib-hi.gone{opacity:0}
+.lib-hi.dim{visibility:hidden}
 .lib-err{margin:0 16px 12px;padding:12px 14px;border-radius:14px;background:#FBF4E4;color:#7A2F17;font-size:14px}
 .lib-err button{font-weight:600;text-decoration:underline;margin-left:6px}
 /* плашки разделов полки */
@@ -49,7 +53,8 @@
 /* полка: ровная доска */
 .lib-board{position:absolute;left:0;right:0;height:14px;z-index:1;pointer-events:none;background:linear-gradient(#A9794F 0 2px,#7E5535 2px 12px,#5A3A24 12px)}
 .lib-b{position:absolute;left:0;top:0;padding:0;background-repeat:no-repeat;transition:transform .28s cubic-bezier(.2,.8,.2,1),translate .15s;z-index:2}
-.lib-b.now:before{content:"";position:absolute;top:-9px;left:50%;margin-left:-4px;width:8px;height:24px;background:#C4573F;clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);z-index:3}
+.lib-hi.now:before{transform:scale(var(--z));transform-origin:50% 0;top:calc(-9px*var(--z))!important}
+.lib-b.now:before,.lib-hi.now:before{content:"";position:absolute;top:-9px;left:50%;margin-left:-4px;width:8px;height:24px;background:#C4573F;clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);z-index:3}
 .lib-b.dim{opacity:.16}
 .lib-b.gone{opacity:0}
 .lib-b.wait{translate:0 -5px}
@@ -62,6 +67,7 @@
 .lib-ov.view{background:none;opacity:1}
 .lib-ov.view:before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 32%,#4A3B2D,#1D1713 62%,#120E0B)}
 .lib-ov.view:before,.lib-ov.view .lib-x,.lib-ov.view .lib-tools,.lib-ov.view .lib-card{opacity:0;transition:opacity .3s,transform .4s cubic-bezier(.2,.8,.2,1)}
+.lib-ov.view:not(.show):before,.lib-ov.view:not(.show) .lib-card,.lib-ov.view:not(.show) .lib-x,.lib-ov.view:not(.show) .lib-tools{transition-duration:.24s}
 .lib-ov.view.show:before,.lib-ov.view.show .lib-x,.lib-ov.view.show .lib-tools,.lib-ov.view.show .lib-card{opacity:1}
 .lib-ov.view.bye .lib-3d{opacity:0;transition:opacity .26s}
 .lib-x{position:absolute;top:calc(10px + env(safe-area-inset-top));left:12px;z-index:3;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(251,244,228,.14);color:#FBF4E4}
@@ -72,7 +78,8 @@
 .lib-3d{flex:1;width:100%;min-height:0;position:relative;perspective:1100px;touch-action:none;cursor:grab}
 .lib-bk{position:absolute;left:50%;top:50%;transform-style:preserve-3d;will-change:transform}
 .lib-bk.go{transition:transform .62s cubic-bezier(.22,.8,.24,1)}
-.lib-bk.go.home{transition-duration:.4s}
+.lib-bk.go.home{transition:transform .32s cubic-bezier(.4,0,.2,1)}
+.lib-bk .lib-sd{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;transition:opacity .32s}
 .lib-bk i img{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 .lib-bk i{position:absolute;display:block;background-size:100% 100%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .lib-bk .fr{display:flex;align-items:center;justify-content:center;padding:14px;text-align:center;font-style:normal;font-weight:600;font-size:20px;line-height:1.25}
