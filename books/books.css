@@ -16,7 +16,7 @@
 .lib-win{position:fixed;top:0;bottom:0;left:50%;width:100%;max-width:480px;transform:translateX(-50%);height:100vh;height:100lvh;overflow:hidden;z-index:0;background:#1B2738;pointer-events:none}
 .lib-win canvas,.lib-mini>canvas:not(.lib-glow){position:absolute;left:0;top:0;width:100%;height:100%}
 .lib-frame{position:absolute;inset:0;background:linear-gradient(90deg,#1E1511,#33241B 60%,#120C09) 34% 0/8px 100% no-repeat,linear-gradient(90deg,#1E1511,#33241B 60%,#120C09) 82% 0/8px 100% no-repeat,radial-gradient(120% 60% at 0 88%,rgba(255,128,44,.2),rgba(255,128,44,0) 70%)}
-.lib-glow{position:absolute;left:0;top:0;width:100%;height:100%;z-index:3;pointer-events:none;mix-blend-mode:multiply}
+.lib-glow{position:absolute;left:0;top:0;width:100%;height:100%;z-index:3;pointer-events:none}
 .lib-mini .lib-view{background-size:cover;background-position:50% 52%}
 #view-bk{position:relative;background:#1B2738;margin:-12px -16px calc(-28px - env(safe-area-inset-bottom));min-height:100vh;color:#FBF4E4;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .lib-top{position:sticky;top:0;z-index:5;padding:10px 12px 20px 8px;background:linear-gradient(rgba(16,22,34,.92),rgba(16,22,34,.72) 62%,rgba(16,22,34,0))}
@@ -31,7 +31,12 @@
 .lib-i.on{background:rgba(251,244,228,.18)}
 .lib-q{display:block;width:calc(100% - 8px);height:44px;margin:8px 0 0 8px;border:0;border-radius:14px;padding:0 14px;font-size:16px;background:#FBF4E4;color:#2A2418;outline:none;-webkit-user-select:text;user-select:text}
 .lib-q::placeholder{color:#6F6550}
-.lib-sh{position:relative}
+/* зум полки – в books.js: общий запрет зума страницы остаётся, жест обрабатывается здесь */
+.lib-pan{position:relative;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+.lib-pan::-webkit-scrollbar{display:none}
+.lib-pan,.lib-pan *{touch-action:pan-x pan-y}
+.lib-sh{position:relative;transform-origin:0 0}
+.lib-sh.zoom .lib-b{transition:none}
 .lib-err{margin:0 16px 12px;padding:12px 14px;border-radius:14px;background:#FBF4E4;color:#7A2F17;font-size:14px}
 .lib-err button{font-weight:600;text-decoration:underline;margin-left:6px}
 /* полка: ровная доска */
