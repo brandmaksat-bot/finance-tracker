@@ -51,6 +51,7 @@
 .lib-board{position:absolute;left:0;right:0;height:14px;z-index:1;pointer-events:none;background:linear-gradient(#A9794F 0 2px,#7E5535 2px 12px,#5A3A24 12px)}
 .lib-b{position:absolute;left:0;top:0;padding:0;background-repeat:no-repeat;transition:transform .28s cubic-bezier(.2,.8,.2,1),translate .15s;z-index:2}
 .lib-b.now:before{content:"";position:absolute;top:-9px;left:50%;margin-left:-4px;width:8px;height:24px;background:#C4573F;clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);z-index:3}
+.lib-b.now.face:before{top:0;left:auto;right:6px;margin:0;width:9px;height:26px}
 .lib-b.dim{opacity:.16}
 .lib-b.gone{opacity:0}
 .lib-b.wait{translate:0 -5px}

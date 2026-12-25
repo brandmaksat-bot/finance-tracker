@@ -145,9 +145,9 @@
   }
   function saveQuiet() { save().catch(function (e) { D.toast(e.message, true); }); }
   function list() { return ST.o.filter(function (i) { return BOOKS[i]; }); }
-  // Плашка 1 – хочу прочитать, с неё раздел открывается; 0 – прочитанное и то, что читается сейчас (с закладкой)
+  // Плашка 1 – хочу прочитать и то, что читается сейчас (с закладкой), с неё раздел открывается; 0 – прочитанное
   var TAB = 1;
-  function tabOf(id) { return stat(id) === 0 ? 1 : 0; }
+  function tabOf(id) { return stat(id) === 2 ? 0 : 1; }
   function shelf(t) { return list().filter(function (i) { return tabOf(i) === (t === undefined ? TAB : t); }); }
   function setTab(t) { TAB = t; zoom.reset(); window.scrollTo(0, 0); arrange(); prep(); }
 
@@ -256,7 +256,10 @@
         if (im) g.drawImage(im, x, y, w, h);
         else if (!it.f && !b.si && atlas.naturalWidth) g.drawImage(atlas, b.x, 0, b.w, atlas.naturalHeight, x, y, w, h);
         else { g.fillStyle = b.col; g.fillRect(x, y, w, h); }
-        if (stat(b.id) === 1) { var a = x + w / 2, u = y - 9 * z; g.fillStyle = '#C4573F'; g.beginPath(); g.moveTo(a - 4 * z, u); g.lineTo(a + 4 * z, u); g.lineTo(a + 4 * z, u + 24 * z); g.lineTo(a, u + 18.7 * z); g.lineTo(a - 4 * z, u + 24 * z); g.fill(); }
+        if (stat(b.id) === 1) { // закладка: у корешка торчит сверху, на обложке свисает от верхнего края справа – как в books.css
+          var a = it.f ? x + w - 10.5 * z : x + w / 2, u = it.f ? y : y - 9 * z, d = (it.f ? 4.5 : 4) * z, v = (it.f ? 26 : 24) * z;
+          g.fillStyle = '#C4573F'; g.beginPath(); g.moveTo(a - d, u); g.lineTo(a + d, u); g.lineTo(a + d, u + v); g.lineTo(a, u + v * 0.78); g.lineTo(a - d, u + v); g.fill();
+        }
       }); });
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-atop'; g.drawImage(fc, 0, 0, fc.width * 4, fc.height * 4); g.globalCompositeOperation = 'source-over';
     };
