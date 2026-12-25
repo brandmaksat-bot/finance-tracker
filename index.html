@@ -506,11 +506,6 @@ html[data-theme="dark"] .scene.px .die b{color:#1B2033}
 .scene.px .w-ru{color:var(--px-acc);font-size:14px}
 .scene.px .px-pg{font-family:"Tiny5",Onest,sans-serif;font-size:14px;color:var(--px-ink);opacity:.6;text-align:right;margin:8px 4px 0}
 /* ---------- Доп и разбор дня ---------- */
-.dp{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--card);border-radius:var(--r);padding:22px 18px;margin-bottom:10px}
-.dp>span{flex:1;min-width:0}
-.dp b{display:block;font-size:20px;font-weight:600;letter-spacing:-.01em}
-.dp small{display:block;font-size:14px;color:var(--ink2);margin-top:4px;min-height:20px}
-.dp svg{flex:none;width:20px;height:20px;color:var(--ink3)}
 .bk{display:inline-flex;align-items:center;gap:4px;height:44px;padding:0 14px 0 6px;margin:0 0 6px -8px;font-size:16px;font-weight:500}
 .bk svg{width:22px;height:22px}
 .rz-h{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--ink2)}
@@ -576,6 +571,7 @@ h2+.rz-r{border-top:0}
 .rz-e p span{color:var(--ink2)}
 [hidden]{display:none!important}
 </style>
+<link rel="stylesheet" href="books/books.css">
 </head>
 <body>
 <main id="app">
@@ -680,8 +676,13 @@ h2+.rz-r{border-top:0}
   </section>
 
   <section id="view-dp" hidden>
-    <button class="dp" id="dp-ar"><span><b>Занятия</b><small>Арабский и физкультура</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-    <button class="dp" id="dp-rz"><span><b>Разбор дня</b><small id="dp-rz-sub"></small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button class="dpc" id="dp-ar"><span class="dpc-art px dpc-study" id="dp-ar-art"></span><span class="dpc-t"><span><b>Занятия</b><small>Арабский и физкультура</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
+    <button class="dpc" id="dp-rz"><span class="dpc-art px dpc-day" id="dp-rz-art"></span><span class="dpc-t"><span><b>Разбор дня</b><small id="dp-rz-sub"></small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
+    <button class="dpc" id="dp-bk"><span class="dpc-art lib-wall" id="dp-bk-art"></span><span class="dpc-t"><span><b>Моя библиотека</b><small id="dp-bk-sub"></small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
+  </section>
+
+  <section id="view-bk" class="lib-wall" hidden>
+    <div id="lib-main"></div>
   </section>
 
   <section id="view-rz" hidden>
@@ -731,6 +732,7 @@ h2+.rz-r{border-top:0}
 
 <script src="arabic/fit.js"></script>
 <script src="arabic/razbor.js"></script>
+<script src="books/books.js"></script>
 <script>
 (function () {
   'use strict';
@@ -2001,7 +2003,7 @@ h2+.rz-r{border-top:0}
     try {
       if (!tg || !tg.BackButton || !tg.isVersionAtLeast('6.1')) return;
       if (on || SECT[curView]) {
-        if (!arBackOn) { arBackOn = true; tg.BackButton.onClick(function () { if (!$('ar-ov').hidden) arClose(); else if (SECT[curView]) show('dop'); }); }
+        if (!arBackOn) { arBackOn = true; tg.BackButton.onClick(function () { if (!$('ar-ov').hidden) arClose(); else if (window.BK && BK.back()) return; else if (SECT[curView]) show('dop'); }); }
         tg.BackButton.show();
       } else tg.BackButton.hide();
     } catch (e) {}
@@ -3769,10 +3771,11 @@ h2+.rz-r{border-top:0}
   })();
 
   /* ---------- вкладки, уведомления ---------- */
-  var VIEWS = { add: ['view-add', 'tab-add'], summary: ['view-sum', 'tab-sum'], dop: ['view-dp', 'tab-ar'], arabic: ['view-ar', 'tab-ar'], razbor: ['view-rz', 'tab-ar'] };
-  var SECT = { arabic: 1, razbor: 1 }; // разделы внутри «Доп»: вместо вкладок – «Назад»
+  var VIEWS = { add: ['view-add', 'tab-add'], summary: ['view-sum', 'tab-sum'], dop: ['view-dp', 'tab-ar'], arabic: ['view-ar', 'tab-ar'], razbor: ['view-rz', 'tab-ar'], books: ['view-bk', 'tab-ar'] };
+  var SECT = { arabic: 1, razbor: 1, books: 1 }; // разделы внутри «Доп»: вместо вкладок – «Назад»
   var curView = 'add';
   function dopText() { $('dp-rz-sub').textContent = RZ.menuText(); }
+  function dopShelf() { if (curView === 'dop') BK.menu($('dp-bk-art'), $('dp-bk-sub')); }
   function show(view) {
     if (!VIEWS[view]) view = 'add';
     Object.keys(VIEWS).forEach(function (k) {
@@ -3783,8 +3786,9 @@ h2+.rz-r{border-top:0}
     $(VIEWS[view][1]).classList.add('on');
     $('tabs').hidden = !!SECT[view];
     arTgBack(false);
-    if (view === 'dop') { dopText(); RZ.load().then(dopText); }
+    if (view === 'dop') { dopText(); RZ.load().then(dopText); dopShelf(); BK.load().then(dopShelf); }
     if (view === 'razbor') RZ.open();
+    if (view === 'books') BK.open();
     if (view === 'summary' && S) { selDay = S.dayIndex; monthIdx = 0; renderWeek(); renderMonth(false); }
     if (view === 'arabic') { if (AR && ARC) arRender(); else arLoad(); }
     window.scrollTo(0, 0);
@@ -3879,8 +3883,10 @@ h2+.rz-r{border-top:0}
     $('tab-ar').addEventListener('click', function () { show('dop'); });
     $('dp-ar').addEventListener('click', function () { show('arabic'); });
     $('dp-rz').addEventListener('click', function () { show('razbor'); });
+    $('dp-bk').addEventListener('click', function () { show('books'); });
     Array.prototype.forEach.call(document.querySelectorAll('[data-back]'), function (b) { b.addEventListener('click', function () { show('dop'); }); });
     RZ.init({ demo: DEMO, esc: esc, open: arOpen, body: arBody, prog: arProg, close: arClose, toast: toast, haptic: haptic, title: function (t) { $('ar-ov-title').textContent = t; } });
+    BK.init({ demo: DEMO, toast: toast, haptic: haptic, exit: function () { show('dop'); } });
     $('ar-x').addEventListener('click', arClose);
     document.addEventListener('visibilitychange', function () { if (document.hidden) arFlush().catch(function () {}); });
 
