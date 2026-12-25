@@ -105,8 +105,9 @@
 .lib-hd{position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;touch-action:none}
 .lib-hd:after{content:"";position:absolute;left:14px;top:14px;width:20px;height:20px;border-radius:50%;background:#F3E2B3;box-shadow:0 0 0 2px rgba(20,16,13,.55)}
 .lib-loupe{width:112px;height:112px;border-radius:50%;border:2px solid #F3E2B3;z-index:4;pointer-events:none}
-.lib-two{display:flex;gap:10px;width:calc(100% - 32px);max-width:448px;margin:12px 0 calc(16px + env(safe-area-inset-bottom))}
-.lib-two button{flex:1;height:50px;border-radius:16px;font-size:16px;font-weight:600;background:rgba(251,244,228,.16)}
+.lib-two{display:flex;flex-wrap:wrap;gap:10px;width:calc(100% - 32px);max-width:448px;margin:12px 0 calc(16px + env(safe-area-inset-bottom))}
+.lib-two button{flex:1 1 40%;height:50px;border-radius:16px;font-size:16px;font-weight:600;background:rgba(251,244,228,.16)}
+.lib-two button.w{flex-basis:100%;background:none;height:44px;font-weight:500;color:#D9D3BD}
 .lib-two button.y{background:#F3E2B3;color:#2A2418}
 @media (prefers-reduced-motion:reduce){.lib-b,.lib-bk.go,.lib-bk.go.home,.lib-ov,.lib-ov.view *,.lib-ov.view:before,.lib-card,.dpc{transition-duration:.01ms!important}}
 @media (max-width:350px){.lib-top h2{font-size:17px}.lib-tabs button{font-size:14px}.lib-tabs span{margin-left:5px}}
