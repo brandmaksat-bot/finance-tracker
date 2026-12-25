@@ -145,6 +145,33 @@
   }
   function saveQuiet() { save().catch(function (e) { D.toast(e.message, true); }); }
   function list() { return ST.o.filter(function (i) { return BOOKS[i]; }); }
+  // Плашка 0 – прочитанное и то, что читается сейчас (с закладкой), 1 – хочу прочитать
+  var TAB = 0;
+  function tabOf(id) { return stat(id) === 0 ? 1 : 0; }
+  function shelf(t) { return list().filter(function (i) { return tabOf(i) === (t === undefined ? TAB : t); }); }
+  function setTab(t) { TAB = t; $('lib-pan').scrollLeft = 0; window.scrollTo(0, 0); arrange(); }
+
+  /* ---------- снимки для открытой книги ---------- */
+  // Один Image на снимок: грузится заранее и сам же вставляется в книгу, поэтому пустой обложки при открытии не бывает
+  var IM = {};
+  function pic(b, kind) {
+    var u = kind === 'c' ? coverUrl(b) : spineUrl(b), k = b.id + kind; if (!u) return null;
+    if (!IM[k] || IM[k].u !== u) {
+      var m = new Image(), o = IM[k] = { u: u, m: m }; m.alt = ''; m.draggable = false;
+      o.p = new Promise(function (ok) { m.onload = ok; m.onerror = function () { if (IM[k] === o) delete IM[k]; ok(); }; }); m.src = u;
+    }
+    return IM[k];
+  }
+  function decoded(b) {
+    return Promise.all(['c', 's'].map(function (k) { var o = pic(b, k); return o && o.p.then(function () { return o.m.decode ? o.m.decode().catch(function () {}) : 0; }); }));
+  }
+  // Пока человек смотрит на полку, по одному подгружаем остальные снимки
+  var warmed = false;
+  function warm() {
+    if (warmed) return; warmed = true;
+    var q = shelf().concat(list()).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    (function next() { var b = BOOKS[q.shift()]; if (!b) { if (q.length) next(); return; } var c = pic(b, 'c'), s = pic(b, 's'); Promise.all([c && c.p, s && s.p]).then(next); })();
+  }
 
   /* ---------- раскладка ---------- */
   // Строка набирается, пока помещается; ряд ставится по центру доски
@@ -176,14 +203,14 @@
   }
   function arrange() {
     var box = $('lib-sh'); if (!box) return;
-    var g = geom(), ids = list(), q = query.trim().toLowerCase().replace(/ё/g, 'е'), first = null;
+    var g = geom(), ids = shelf(), q = query.trim().toLowerCase().replace(/ё/g, 'е'), first = null;
     rowsNow = layout(ids, g.w - P.side * 2, g.H);
     var n = Math.max(rowsNow.length + 1, Math.ceil(((window.innerHeight || 800) - 90) / g.step));
     box.style.height = (P.top + n * g.step + 20) * Z + 'px'; box.style.width = g.w * Z + 'px';
     var boards = box.querySelectorAll('.lib-board');
     for (var i = boards.length; i < n; i++) box.appendChild(el('lib-board'));
     Array.prototype.forEach.call(box.querySelectorAll('.lib-board'), function (e, i) { if (i >= n) e.remove(); else { e.style.top = (P.top + g.H + i * g.step) * Z + 'px'; e.style.height = P.board * Z + 'px'; } });
-    Object.keys(els).forEach(function (id) { if (!BOOKS[id] || ST.o.map(String).indexOf(id) < 0) { els[id].remove(); delete els[id]; } });
+    Object.keys(els).forEach(function (id) { if (ids.map(String).indexOf(id) < 0) { els[id].remove(); delete els[id]; } });
     rowsNow.forEach(function (r, ri) {
       r.it.forEach(function (it) {
         var b = BOOKS[it.id], e = els[it.id];
@@ -199,8 +226,10 @@
       });
     });
     if (glow) glow.dirty = true;
-    var read = ids.filter(function (i) { return stat(i) === 2; }).length;
-    $('lib-n').textContent = words(ids.length) + (read < ids.length ? ', прочитано ' + read : '');
+    var all = list(), now = all.filter(function (i) { return stat(i) === 1; }).length;
+    $('lib-n').textContent = words(all.length) + (now ? ', читаю ' + now : '');
+    [0, 1].forEach(function (t) { var e = $('lib-t' + t); e.classList.toggle('on', t === TAB); e.setAttribute('aria-pressed', String(t === TAB)); e.lastChild.textContent = shelf(t).length; });
+    $('lib-empty').hidden = !!ids.length; $('lib-empty').textContent = TAB ? 'Здесь появятся книги с отметкой «Хочу прочитать»' : 'Здесь появятся прочитанные книги';
     return first;
   }
 
@@ -212,14 +241,20 @@
         '<button class="lib-i" id="lib-find" aria-label="Найти книгу">' + ic('M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16 16l4 4') + '</button>' +
         '<button class="lib-i" id="lib-snd">' + ic('M12 3c1 3.500 5 5.500 5 10.500a5 5 0 0 1-10 0c0-2 1-3.500 2-4.500c.3 1.500 1 2.300 2 2.500c-.5-3 0-6 1-8.500') + '</button>' +
         '<button class="lib-i main" id="lib-add" aria-label="Добавить книгу">' + ic('M12 5v14M5 12h14') + '</button></div>' +
-        '<input class="lib-q" id="lib-q" type="search" placeholder="Название или автор" autocomplete="off" enterkeyhint="search" hidden></div>' +
-        '<div id="lib-err"></div><div class="lib-pan" id="lib-pan"><div class="lib-sh" id="lib-sh"></div></div>';
+        '<input class="lib-q" id="lib-q" type="search" placeholder="Название или автор" autocomplete="off" enterkeyhint="search" hidden>' +
+        '<div class="lib-tabs"><button id="lib-t0">Прочитанное<span class="num"></span></button><button id="lib-t1">Хочу прочитать<span class="num"></span></button></div></div>' +
+        '<div id="lib-err"></div><div class="lib-pan" id="lib-pan"><div class="lib-sh" id="lib-sh"></div><div class="lib-empty" id="lib-empty" hidden></div></div>';
       $('lib-back').addEventListener('click', function () { D.exit(); });
       $('lib-find').addEventListener('click', function () {
         var q = $('lib-q'), on = q.hidden; q.hidden = !on; $('lib-find').classList.toggle('on', on);
         if (on) q.focus(); else { q.value = query = ''; arrange(); }
       });
-      $('lib-q').addEventListener('input', function () { query = this.value; toBook(arrange()); });
+      $('lib-q').addEventListener('input', function () {
+        query = this.value; var e = arrange();
+        if (!e && query.trim()) { TAB = 1 - TAB; e = arrange(); if (!e) { TAB = 1 - TAB; arrange(); } } // нашлось под другой плашкой – переходим туда
+        toBook(e);
+      });
+      [0, 1].forEach(function (t) { $('lib-t' + t).addEventListener('click', function () { if (t !== TAB) { D.haptic('tap'); setTab(t); } }); });
       $('lib-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
       $('lib-add').addEventListener('click', function () { if (ready) addStart(); else D.toast('Полка ещё загружается', true); });
       $('lib-snd').addEventListener('click', function () { fire.set(!fire.on); });
@@ -227,11 +262,11 @@
       window.addEventListener('resize', function () { if (!$('view-bk').hidden) arrange(); });
     }
     arrange(); showErr(); living(); fire.play();
-    return load().then(function () { arrange(); showErr(); });
+    return load().then(function () { arrange(); showErr(); setTimeout(warm, 700); });
   }
   function toBook(e) {
     if (!e) return;
-    var r = e.getBoundingClientRect(), top = 130, h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    var r = e.getBoundingClientRect(), top = 180, h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
     var pn = $('lib-pan'); if (r.left < 10 || r.right > pn.clientWidth - 10) pn.scrollLeft += r.left + r.width / 2 - pn.clientWidth / 2;
     if (r.top < top || r.bottom > h - 30) window.scrollBy({ top: r.top - top - 10, behavior: 'smooth' });
   }
@@ -312,7 +347,7 @@
       win._snow = snow(win, 1); win.appendChild(el('lib-frame'));
       glow = light(sh, function (add) {
         var g = geom(), n = sh.querySelectorAll('.lib-board').length;
-        rowsNow.forEach(function (r) { r.it.forEach(function (i) { if (!els[i.id].classList.contains('dim')) add(i.x * Z, i.y * Z, i.w * Z, i.h * Z); }); });
+        rowsNow.forEach(function (r) { r.it.forEach(function (i) { var c = els[i.id] && els[i.id].classList; if (c && !c.contains('dim') && !c.contains('gone')) add(i.x * Z, i.y * Z, i.w * Z, i.h * Z); }); });
         for (var i = 0; i < n; i++) add(0, (P.top + g.H + i * g.step) * Z, g.w * Z, P.board * Z);
       }, function () {
         // место огня закреплено на экране; k – растяжение полки во время зума
@@ -350,15 +385,17 @@
   document.addEventListener('visibilitychange', function () { if (document.hidden) fire.stop(); else if (here()) { fire.play(); living(); } });
   function leave() { fire.stop(); if (Z !== 1) { Z = 1; $('lib-pan').scrollLeft = 0; } }
 
+  function gone(e, v) { if (e) { e.classList.toggle('gone', v); if (glow) glow.dirty = true; } }
+
   /* ---------- перестановка: долгое нажатие поднимает книгу ---------- */
   function bindShelf(box) {
-    var id = null, timer = 0, sx = 0, sy = 0, dx = 0, dy = 0, px = 0, py = 0, ghost = null, raf = 0, justDragged = 0, pid = null;
+    var id = null, timer = 0, sx = 0, sy = 0, dx = 0, dy = 0, px = 0, py = 0, ghost = null, raf = 0, justDragged = 0, pid = null, want = 0;
     function clear() { clearTimeout(timer); timer = 0; }
     function lift() {
       timer = 0; if (!ready) return;
       var e = els[id], r = e.getBoundingClientRect();
       ghost = e.cloneNode(true); ghost.classList.add('lift'); ghost.style.transform = 'none';
-      dx = sx - r.left; dy = sy - r.top; document.body.appendChild(ghost); e.classList.add('gone');
+      dx = sx - r.left; dy = sy - r.top; document.body.appendChild(ghost); gone(e, true);
       D.haptic('tap'); move(); tick();
     }
     function move() { ghost.style.left = (px - dx) + 'px'; ghost.style.top = (py - dy - 10) + 'px'; }
@@ -372,11 +409,11 @@
       var at = before !== null ? rest.indexOf(before) : items.length ? rest.indexOf(items[items.length - 1].id) + 1 : ST.o.map(String).indexOf(String(id));
       if (my > P.top + rowsNow.length * g.step) at = rest.length;
       var real = BOOKS[id].id, next = rest.slice(); next.splice(at, 0, real);
-      if (next.join() !== ST.o.join()) { ST.o = next; arrange(); els[id].classList.add('gone'); }
+      if (next.join() !== ST.o.join()) { ST.o = next; arrange(); gone(els[id], true); }
     }
     function tick() {
       if (!ghost) return;
-      var h = window.innerHeight, v = py < 120 ? -(120 - py) / 9 : py > h - 90 ? (py - h + 90) / 7 : 0;
+      var h = window.innerHeight, v = py < 165 ? -(165 - py) / 9 : py > h - 90 ? (py - h + 90) / 7 : 0;
       if (v) window.scrollBy(0, v);
       var pn = $('lib-pan'), x = px - pn.getBoundingClientRect().left, u = x < 36 ? -(36 - x) / 5 : x > pn.clientWidth - 36 ? (x - pn.clientWidth + 36) / 5 : 0;
       if (u) pn.scrollLeft += u;
@@ -384,12 +421,12 @@
     }
     function drop() {
       clear(); if (!ghost) return;
-      cancelAnimationFrame(raf); ghost.remove(); ghost = null; if (els[id]) els[id].classList.remove('gone');
+      cancelAnimationFrame(raf); ghost.remove(); ghost = null; if (els[id]) gone(els[id], false);
       justDragged = Date.now(); D.haptic('tap'); saveQuiet();
     }
     box.addEventListener('pointerdown', function (e) {
       var b = e.target.closest('.lib-b'); if (!b || ghost || !e.isPrimary) return;
-      id = b.getAttribute('data-id'); pid = e.pointerId; sx = px = e.clientX; sy = py = e.clientY; clear(); timer = setTimeout(lift, 380);
+      id = b.getAttribute('data-id'); pid = e.pointerId; sx = px = e.clientX; sy = py = e.clientY; clear(); timer = setTimeout(lift, 380); decoded(BOOKS[id]);
     });
     window.addEventListener('pointermove', function (e) {
       if (e.pointerId !== pid) return;
@@ -405,7 +442,10 @@
     box.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     box.addEventListener('click', function (e) {
       var b = e.target.closest('.lib-b'); if (!b || Date.now() - justDragged < 400) return;
-      viewer(BOOKS[b.getAttribute('data-id')], b);
+      // открываем, когда снимки готовы; до этого книга остаётся на полке как была
+      var k = b.getAttribute('data-id'), my = ++want, bk = BOOKS[k], go = function () { b.classList.remove('wait'); if (my !== want || ov || !here() || !els[k]) return; want++; viewer(BOOKS[k], true); };
+      setTimeout(function () { if (my === want) b.classList.add('wait'); }, 120);
+      Promise.race([decoded(bk), new Promise(function (ok) { setTimeout(ok, 5000); })]).then(go);
     });
   }
 
@@ -450,7 +490,7 @@
       rowsNow.forEach(function (r) { r.it.forEach(function (it) {
         var b = BOOKS[it.id], c = els[it.id] && els[it.id].getBoundingClientRect();
         if (!c || it.f || b.si || sharp[it.id] || c.bottom < -h / 2 || c.top > h * 1.5 || c.right < -w / 2 || c.left > w * 1.5) return;
-        var m = new Image(); m.onload = function () { sharp[it.id] = 1; var n = null; rowsNow.forEach(function (q) { q.it.forEach(function (x) { if (x.id === it.id) n = x; }); }); if (n && els[it.id]) paint(els[it.id], BOOKS[it.id], n); }; m.src = spineUrl(b);
+        pic(b, 's').p.then(function () { sharp[it.id] = 1; var n = null; rowsNow.forEach(function (q) { q.it.forEach(function (x) { if (x.id === it.id) n = x; }); }); if (n && els[it.id]) paint(els[it.id], BOOKS[it.id], n); });
       }); });
     }
     pan.addEventListener('scroll', clear, { passive: true }); window.addEventListener('scroll', clear, { passive: true });
@@ -459,16 +499,17 @@
   /* ---------- окно ---------- */
   var ov = null, onBack = null;
   function overlay(cls, back) {
-    if (ov) ov.remove();
-    ov = el('lib-ov ' + (cls || '')); onBack = back || shut; document.body.appendChild(ov); document.body.style.overflow = 'hidden';
+    // окно сменяет окно без проявления: иначе между ними мелькнёт полка
+    var next = !!ov; if (ov) ov.remove();
+    ov = el('lib-ov ' + (cls || '') + (next ? ' show' : '')); ov._next = next; onBack = back || shut; document.body.appendChild(ov); document.body.style.overflow = 'hidden';
     var x = el('lib-x', 'button'); x.innerHTML = ic('M6 6l12 12M18 6L6 18'); x.setAttribute('aria-label', 'Закрыть'); x.addEventListener('click', function () { onBack(); }); ov.appendChild(x);
     var o = ov; requestAnimationFrame(function () { requestAnimationFrame(function () { o.classList.add('show'); }); });
     return ov;
   }
   function shut() {
     if (!ov) return;
-    var o = ov; ov = null; onBack = null; document.body.style.overflow = ''; o.classList.remove('show'); o.style.pointerEvents = 'none';
-    setTimeout(function () { o.remove(); }, 280);
+    var o = ov; ov = null; onBack = null; document.body.style.overflow = ''; o.classList.remove('show'); if (!o._home) o.classList.add('bye'); o.style.pointerEvents = 'none';
+    setTimeout(function () { o.remove(); }, o._home ? 440 : 280);
   }
   // «Назад» Telegram: true – закрыли своё окно, раздел остаётся
   function back() { if (!ov) return false; onBack(); return true; }
@@ -477,31 +518,36 @@
   function box3d(stage, b, H) {
     var W = Math.round(H * b.c), T = Math.max(5, Math.round(H * b.s)), k = el('lib-bk'), I = 2;
     k.style.width = W + 'px'; k.style.height = H + 'px'; k.style.margin = (-H / 2) + 'px 0 0 ' + (-W / 2) + 'px';
-    function face(cls, w, h, tr, bg) {
+    function face(cls, w, h, tr, im) {
       var f = el(cls, 'i'); f.style.cssText = 'width:' + w + 'px;height:' + h + 'px;left:' + ((W - w) / 2) + 'px;top:' + ((H - h) / 2) + 'px;transform:' + tr;
-      if (bg) f.style.backgroundImage = 'url("' + bg + '")'; k.appendChild(f); return f;
+      if (im) f.appendChild(im.m); k.appendChild(f); return f;
     }
-    var fr = face('fr', W, H, 'translateZ(' + T / 2 + 'px)', coverUrl(b)); fr.style.backgroundColor = b.col; if (!coverUrl(b)) fr.textContent = b.t;
+    var fr = face('fr', W, H, 'translateZ(' + T / 2 + 'px)', pic(b, 'c')); fr.style.backgroundColor = b.col; if (!coverUrl(b)) fr.textContent = b.t;
     face('bc', W, H, 'rotateY(180deg) translateZ(' + T / 2 + 'px)').style.backgroundColor = b.col;
-    face('sp', T, H, 'rotateY(-90deg) translateZ(' + W / 2 + 'px)', spineUrl(b)).style.backgroundColor = b.col;
+    face('sp', T, H, 'rotateY(-90deg) translateZ(' + W / 2 + 'px)', pic(b, 's')).style.backgroundColor = b.col;
     face('pg', T, H - I * 2, 'rotateY(90deg) translateZ(' + (W / 2 - I) + 'px)');
     face('pt', W - I * 2, T, 'rotateX(90deg) translateZ(' + (H / 2 - I) + 'px)');
     face('pt', W - I * 2, T, 'rotateX(-90deg) translateZ(' + (H / 2 - I) + 'px)');
     stage.appendChild(k); return k;
   }
   function pose(k, p) { k.style.transform = 'translate3d(' + p.x + 'px,' + p.y + 'px,0) scale(' + p.s + ') rotateX(' + p.rx + 'deg) rotateY(' + p.ry + 'deg)'; }
-  // from – элемент на полке: книга вылетает с его места и туда же возвращается
+  // from – книга есть на полке: вылетает со своего места и туда же возвращается
   function stage3d(o, b, from) {
     var st = el('lib-3d'); o.insertBefore(st, o.querySelector('.lib-card'));
     var r = st.getBoundingClientRect(), H = Math.min(r.height - 96, (r.width - 90) / Math.max(b.c, 0.6), 420), k = box3d(st, b, Math.max(140, H)), hh = Math.max(140, H);
     var rest = { x: 0, y: 14, s: 1, rx: -4, ry: 30 }, cur = Object.assign({}, rest);
+    // Поза, в которой книга точно совпадает с собой на полке (с поправкой на перспективу 1100 px)
     function origin() {
-      if (!from || !from.isConnected) return null;
-      var q = from.getBoundingClientRect();
-      return { x: q.left + q.width / 2 - (r.left + r.width / 2), y: q.top + q.height / 2 - (r.top + r.height / 2), s: q.height / hh, rx: 0, ry: from.classList.contains('face') ? 0 : 90 };
+      var e = from && els[b.id]; if (!e) return null;
+      var q = e.getBoundingClientRect(), f = e.classList.contains('face'), d = hh * (f ? b.s : b.c) / 2 / 1100, v = q.height / hh, s = v / (1 + v * d), m = 1 - s * d;
+      return { x: (q.left + q.width / 2 - (r.left + r.width / 2)) * m, y: (q.top + q.height / 2 - (r.top + r.height / 2)) * m, s: s, rx: 0, ry: f ? 0 : 90 };
     }
-    var a = origin(); pose(k, a || { x: 0, y: 40, s: 0.8, rx: 0, ry: 60 }); k.getBoundingClientRect(); if (a) from.classList.add('gone');
-    requestAnimationFrame(function () { k.classList.add('go'); pose(k, rest); });
+    if (o._next) { pose(k, rest); gone(from && els[b.id], true); }
+    else {
+      pose(k, origin() || { x: 0, y: 40, s: 0.8, rx: 0, ry: 60 });
+      // книга на полке гаснет только после того, как открытая уже нарисована поверх неё
+      requestAnimationFrame(function () { requestAnimationFrame(function () { if (from) gone(els[b.id], true); k.classList.add('go'); pose(k, rest); }); });
+    }
     var on = null, vy = 0, lx = 0, ly = 0, raf = 0;
     st.addEventListener('pointerdown', function (e) { if (on !== null) return; on = e.pointerId; lx = e.clientX; ly = e.clientY; vy = 0; cancelAnimationFrame(raf); k.classList.remove('go'); try { st.setPointerCapture(on); } catch (x) {} });
     st.addEventListener('pointermove', function (e) {
@@ -511,9 +557,9 @@
     function end(e) { if (e.pointerId !== on) return; on = null; (function spin() { if (on !== null || Math.abs(vy) < 0.05) return; vy *= 0.94; cur.ry += vy; pose(k, cur); raf = requestAnimationFrame(spin); })(); }
     st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
     return { home: function () {
-      cancelAnimationFrame(raf); var h = origin(); if (!h) return;
-      h.ry += Math.round((cur.ry - h.ry) / 360) * 360; k.classList.add('go'); pose(k, h);
-      setTimeout(function () { from.classList.remove('gone'); }, 260);
+      cancelAnimationFrame(raf); var h = origin(), e = els[b.id]; if (!h) return;
+      gone(e, true); o._home = true; h.ry += Math.round((cur.ry - h.ry) / 360) * 360; k.classList.add('go', 'home'); pose(k, h);
+      setTimeout(function () { gone(e, false); }, 400);
     } };
   }
   function seg(val, set) {
@@ -529,7 +575,7 @@
   function viewer(b, from) {
     var s3, o = overlay('view', function () { s3.home(); shut(); }), c = el('lib-card'), h = el('', 'h3'), p = el('', 'p');
     h.textContent = b.t; p.textContent = b.a; c.appendChild(h); if (b.a) c.appendChild(p);
-    c.appendChild(seg(stat(b.id), function (i) { if (!ready) return; if (i === 2) delete ST.p[b.id]; else ST.p[b.id] = i; D.haptic('tap'); arrange(); saveQuiet(); }));
+    c.appendChild(seg(stat(b.id), function (i) { if (!ready) return; if (i === 2) delete ST.p[b.id]; else ST.p[b.id] = i; D.haptic('tap'); arrange(); saveQuiet(); if (tabOf(b.id) !== TAB) D.toast('Теперь на полке «' + (TAB ? 'Прочитанное' : 'Хочу прочитать') + '»'); }));
     var row = el('lib-row');
     if (coverUrl(b)) {
       var fb = btn('soft', '', function () {
@@ -668,7 +714,7 @@
     return u;
   }
   function form(b, nb) {
-    var edit = !!b, x = b || nb, o = overlay('view'), c = el('lib-card'), t = el('f', 'input'), a = el('f', 'input'), st = edit ? stat(b.id) : 2;
+    var edit = !!b, x = b || nb, o = overlay('view'), c = el('lib-card'), t = el('f', 'input'), a = el('f', 'input'), st = edit ? stat(b.id) : TAB ? 0 : 2;
     if (!edit) { x.c = x.c || 0.65; x.t = ''; x.a = ''; }
     t.placeholder = 'Название'; a.placeholder = 'Автор'; t.maxLength = 160; a.maxLength = 80; t.value = x.t; a.value = x.a; t.setAttribute('aria-label', 'Название'); a.setAttribute('aria-label', 'Автор');
     var h = el('', 'h3'); h.textContent = edit ? 'Описание книги' : 'Новая книга'; c.appendChild(h); c.appendChild(t); c.appendChild(a);
@@ -678,7 +724,7 @@
       go.disabled = true;
       (edit ? change(b, tt, a.value.trim()) : create(nb, tt, a.value.trim())).then(function (id) {
         if (st === 2) delete ST.p[id]; else ST.p[id] = st;
-        return save().then(function () { shut(); D.haptic('success'); arrange(); if (!edit) setTimeout(function () { toBook(els[id]); }, 60); });
+        return save().then(function () { shut(); D.haptic('success'); if (!edit) TAB = tabOf(id); arrange(); if (!edit) setTimeout(function () { toBook(els[id]); }, 60); });
       }).catch(function (e) { go.disabled = false; D.toast(e.message, true); });
     });
     c.appendChild(go); o.appendChild(c); stage3d(o, x, null);
@@ -705,7 +751,7 @@
       .then(function () { nb.id = id; ST.o.push(id); return id; });
   }
   function reshoot(b, nb) {
-    var done = function () { viewer(BOOKS[b.id], els[b.id]); };
+    var done = function () { viewer(BOOKS[b.id], !!els[b.id]); };
     if (!nb.si && !nb.ci) { done(); return; }
     D.toast('Сохраняю снимки');
     commit(b, nb).then(function () { arrange(); D.haptic('success'); D.toast('Книга обновлена'); done(); }).catch(function (e) { D.toast(e.message, true); done(); });
@@ -713,7 +759,7 @@
 
   /* ---------- карточка меню «Доп» ---------- */
   function menu(art, sub) {
-    var w = art.clientWidth || 358, H = 100, row = layout(list(), 4000, H)[0], x = 0;
+    var w = art.clientWidth || 358, H = 100, row = layout(shelf(0), 4000, H)[0], x = 0;
     var win = el('lib-view'), books = [];
     art.innerHTML = ''; art.appendChild(win); var fall = snow(art, 1.5);
     if (row) {
