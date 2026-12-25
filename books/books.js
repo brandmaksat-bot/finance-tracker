@@ -256,9 +256,9 @@
         if (im) g.drawImage(im, x, y, w, h);
         else if (!it.f && !b.si && atlas.naturalWidth) g.drawImage(atlas, b.x, 0, b.w, atlas.naturalHeight, x, y, w, h);
         else { g.fillStyle = b.col; g.fillRect(x, y, w, h); }
-        if (stat(b.id) === 1) { // закладка: у корешка торчит сверху, на обложке свисает от верхнего края справа – как в books.css
-          var a = it.f ? x + w - 10.5 * z : x + w / 2, u = it.f ? y : y - 9 * z, d = (it.f ? 4.5 : 4) * z, v = (it.f ? 26 : 24) * z;
-          g.fillStyle = '#C4573F'; g.beginPath(); g.moveTo(a - d, u); g.lineTo(a + d, u); g.lineTo(a + d, u + v); g.lineTo(a, u + v * 0.78); g.lineTo(a - d, u + v); g.fill();
+        if (stat(b.id) === 1) { // закладка: у корешка виден только кончик сверху, чтобы не закрывать буквы, на обложке свисает от верхнего края справа – как в books.css
+          var a = it.f ? x + w - 10.5 * z : x + w / 2, u = it.f ? y : y - 9 * z, d = (it.f ? 4.5 : 4) * z, v = (it.f ? 26 : 9) * z;
+          g.fillStyle = '#C4573F'; g.beginPath(); g.moveTo(a - d, u); g.lineTo(a + d, u); g.lineTo(a + d, u + v); if (it.f) g.lineTo(a, u + v * 0.78); g.lineTo(a - d, u + v); g.fill();
         }
       }); });
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-atop'; g.drawImage(fc, 0, 0, fc.width * 4, fc.height * 4); g.globalCompositeOperation = 'source-over';
