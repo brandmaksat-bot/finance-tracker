@@ -149,7 +149,7 @@
   var TAB = 0;
   function tabOf(id) { return stat(id) === 0 ? 1 : 0; }
   function shelf(t) { return list().filter(function (i) { return tabOf(i) === (t === undefined ? TAB : t); }); }
-  function setTab(t) { TAB = t; $('lib-pan').scrollLeft = 0; window.scrollTo(0, 0); arrange(); }
+  function setTab(t) { TAB = t; zoom.reset(); window.scrollTo(0, 0); arrange(); }
 
   /* ---------- снимки для открытой книги ---------- */
   // Один Image на снимок: грузится заранее и сам же вставляется в книгу, поэтому пустой обложки при открытии не бывает
@@ -201,34 +201,75 @@
     var w = $('view-bk').clientWidth || 390, H = Math.round(Math.min(168, Math.max(132, w * 0.4)));
     return { w: w, H: H, step: H + P.gap + P.board };
   }
-  // Полка состоит из слоёв. Основа lib-ly разложена в исходном размере и при зуме только растягивается, поэтому не
-  // перерисовывается и не пропадает. Поверх неё после жеста кладутся чёткие снимки видимых книг (lib-cr), сверху – свет
-  var hNow = 0, hi = {}, hiT = 0;
-  function fit() {
-    var b = $('lib-sh'), w = geom().w; b.style.width = w * Z + 'px'; b.style.height = hNow * Z + 'px';
-    $('lib-ly').style.transform = 'scale(' + Z + ')'; blur(); if (Z > 1.05) crispSoon();
+  // Обычная полка – элементы страницы. Увеличенная рисуется на холсте размером с экран, каждый кадр заново из полных
+  // снимков: она чёткая и во время жеста. Элементы под ней остаются невидимыми и принимают нажатия
+  var hNow = 0, view = { on: false, draw: function () {} };
+  function shot0(b, face) { // готовая картинка книги; пока не готова – null
+    var o = pic(b, face ? 'c' : 's'); if (!o) return null;
+    if (o.bm) return o.bm;
+    if (!o.w) o.w = o.p.then(function () { return window.createImageBitmap ? createImageBitmap(o.m) : o.m.decode ? o.m.decode().then(function () { return o.m; }) : o.m; }).then(function (x) { o.bm = x; }).catch(function () { o.bm = o.m.naturalWidth ? o.m : null; });
+    return null;
   }
-  function blur() { clearTimeout(hiT); hi = {}; var c = $('lib-cr'); if (c) c.textContent = ''; }
-  function crispSoon() { clearTimeout(hiT); hiT = setTimeout(crisp, 140); }
-  function crisp() {
-    if (Z <= 1.05 || !here() || flying) return;
-    var c = $('lib-cr'), R = $('lib-sh').getBoundingClientRect(), w = $('lib-pan').clientWidth, h = window.innerHeight, z = Z; c.style.setProperty('--z', z);
-    rowsNow.forEach(function (r) { r.it.forEach(function (it) {
-      var x = R.left + it.x * z, y = R.top + it.y * z, b = BOOKS[it.id];
-      if (hi[it.id] || x > w * 1.5 || x + it.w * z < -w / 2 || y > h * 1.4 || y + it.h * z < -h * 0.4) return;
-      var e = hi[it.id] = el('lib-hi'); decoded(b).then(function () {
-        if (hi[it.id] !== e || Z !== z) return;
-        paint(e, b, { w: it.w, h: it.h, f: it.f, z: z }); e.style.transform = 'translate(' + it.x * z + 'px,' + it.y * z + 'px)';
-        var o = els[it.id]; if (o) { e.classList.toggle('gone', o.classList.contains('gone')); e.classList.toggle('dim', o.classList.contains('dim')); } c.appendChild(e);
-      });
-    }); });
+  // Раскодировать снимки полки заранее, по одному: иначе первый зум замер бы на раскодировании
+  function prep() {
+    var q = shelf();
+    (function next() { var i = q.shift(), b = BOOKS[i]; if (i === undefined) return; if (!b) { next(); return; } var f = isFace(b); shot0(b, f); var o = pic(b, f ? 'c' : 's'); (o && o.w || Promise.resolve()).then(function () { setTimeout(next, 12); }); })();
+  }
+  function bindView(win, pan) {
+    var cv = el('lib-view2', 'canvas'), g = cv.getContext('2d'), fc = document.createElement('canvas'), fg = fc.getContext('2d'), pos = {}, W = 0, H = 0, k = Math.min(3, window.devicePixelRatio || 1), last = 0, off = 0, slow = 0, atlas = new Image();
+    atlas.src = DIR + 'shelf.webp'; cv.style.display = 'none'; win.appendChild(cv);
+    view.start = function () {
+      clearTimeout(off); if (view.on) { pan.classList.add('view'); return; }
+      // телефон не успевает – со следующего жеста точек меньше, но не ниже двойной плотности
+      if (slow > 8 && k > 2) { k = Math.max(2, k - 0.5); W = 0; } slow = 0;
+      view.on = true; pos = {}; cv.style.display = 'block'; view.film(glow && glow.t || 3); view.draw();
+      // страница прячет свои книги, только когда холст уже показан
+      requestAnimationFrame(function () { requestAnimationFrame(function () { if (view.on) pan.classList.add('view'); }); });
+    };
+    view.stop = function (now) {
+      if (!view.on) return; pan.classList.remove('view'); clearTimeout(off);
+      var f = function () { view.on = false; cv.style.display = 'none'; }; if (now) f(); else off = setTimeout(f, 80);
+    };
+    view.film = function (t) {
+      var w = Math.ceil(win.clientWidth / 4), h = Math.ceil(win.clientHeight / 4); if (!w || !glow) return;
+      if (fc.width !== w || fc.height !== h) { fc.width = w; fc.height = h; }
+      fg.setTransform(0.25, 0, 0, 0.25, 0, 0); fg.clearRect(0, 0, w * 4, h * 4);
+      glow.film(fg, w * 4, h * 4, { x: -50, y: window.innerHeight * 0.8, r: Math.max(geom().w * 1.9, window.innerHeight * 0.95) }, t);
+    };
+    view.draw = function () {
+      if (!view.on) return;
+      var q = win.getBoundingClientRect(), p = pan.getBoundingClientRect(), G = geom(), z = V.z, now = performance.now(), gap = now - last, dt = Math.min(60, gap); last = now; if (zoom.busy() && gap > 24 && gap < 200) slow++;
+      if (W !== q.width || H !== q.height) { W = q.width; H = q.height; cv.width = Math.round(W * k); cv.height = Math.round(H * k); }
+      var X = p.left - q.left + V.x, Y = p.top - q.top + parseFloat(pan.style.paddingTop || 0) + V.y, m = still ? 1 : 1 - Math.exp(-dt / 70);
+      g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H); g.imageSmoothingQuality = 'medium';
+      var n = Math.round((hNow - 20 - P.top) / G.step);
+      for (var i = 0; i < n; i++) {
+        var y = Y + (P.top + G.H + i * G.step) * z; if (y > H || y + P.board * z < 0) continue;
+        g.fillStyle = '#7E5535'; g.fillRect(X, y, G.w * z, 12 * z + 1); g.fillStyle = '#A9794F'; g.fillRect(X, y, G.w * z, 2 * z); g.fillStyle = '#5A3A24'; g.fillRect(X, y + 12 * z, G.w * z, 2 * z);
+      }
+      rowsNow.forEach(function (r) { r.it.forEach(function (it) {
+        var b = BOOKS[it.id], e = els[it.id], c = pos[it.id] || (pos[it.id] = { x: it.x, y: it.y }); if (!b || !e) return;
+        c.x += (it.x - c.x) * m; c.y += (it.y - c.y) * m;
+        var x = X + c.x * z, y = Y + c.y * z, w = it.w * z, h = it.h * z; if (x > W || x + w < 0 || y > H || y + h < 0 || e.classList.contains('gone')) return;
+        g.globalAlpha = e.classList.contains('dim') ? 0.16 : 1;
+        var im = shot0(b, it.f);
+        if (im) g.drawImage(im, x, y, w, h);
+        else if (!it.f && !b.si && atlas.naturalWidth) g.drawImage(atlas, b.x, 0, b.w, atlas.naturalHeight, x, y, w, h);
+        else { g.fillStyle = b.col; g.fillRect(x, y, w, h); }
+        if (stat(b.id) === 1) { var a = x + w / 2, u = y - 9 * z; g.fillStyle = '#C4573F'; g.beginPath(); g.moveTo(a - 4 * z, u); g.lineTo(a + 4 * z, u); g.lineTo(a + 4 * z, u + 24 * z); g.lineTo(a, u + 18.7 * z); g.lineTo(a - 4 * z, u + 24 * z); g.fill(); }
+      }); });
+      g.globalAlpha = 1; g.globalCompositeOperation = 'source-atop'; g.drawImage(fc, 0, 0, fc.width * 4, fc.height * 4); g.globalCompositeOperation = 'source-over';
+    };
   }
   function arrange() {
     var box = $('lib-ly'); if (!box) return;
     var g = geom(), ids = shelf(), q = query.trim().toLowerCase().replace(/ё/g, 'е'), first = null;
     rowsNow = layout(ids, g.w - P.side * 2, g.H);
     var n = Math.max(rowsNow.length + 1, Math.ceil(((window.innerHeight || 800) - 90) / g.step));
-    hNow = P.top + n * g.step + 20; box.style.height = hNow + 'px'; box.style.width = g.w + 'px'; fit();
+    hNow = P.top + n * g.step + 20;
+    // полка заходит под шапку, чтобы увеличенные книги уезжали под неё, а не обрезались
+    var pn = $('lib-pan'), top = err ? 0 : document.querySelector('.lib-top').offsetHeight; pn.style.marginTop = -top + 'px'; pn.style.paddingTop = top + 'px';
+    box.style.height = hNow + 'px'; box.style.width = g.w + 'px'; $('lib-sh').style.width = g.w + 'px'; $('lib-sh').style.height = hNow + 'px';
     var boards = box.querySelectorAll('.lib-board');
     for (var i = boards.length; i < n; i++) box.appendChild(el('lib-board'));
     Array.prototype.forEach.call(box.querySelectorAll('.lib-board'), function (e, i) { if (i >= n) e.remove(); else e.style.top = (P.top + g.H + i * g.step) + 'px'; });
@@ -247,7 +288,7 @@
         e.classList.toggle('dim', !hit); if (glow) glow.dirty = true; if (q && hit && !first) first = e;
       });
     });
-    if (glow) glow.dirty = true;
+    if (glow) glow.dirty = true; zoom.check(); view.draw();
     var all = list(), now = all.filter(function (i) { return stat(i) === 1; }).length;
     $('lib-n').textContent = words(all.length) + (now ? ', читаю ' + now : '');
     [0, 1].forEach(function (t) { var e = $('lib-t' + t); e.classList.toggle('on', t === TAB); e.setAttribute('aria-pressed', String(t === TAB)); e.lastChild.textContent = shelf(t).length; });
@@ -265,7 +306,7 @@
         '<button class="lib-i main" id="lib-add" aria-label="Добавить книгу">' + ic('M12 5v14M5 12h14') + '</button></div>' +
         '<input class="lib-q" id="lib-q" type="search" placeholder="Название или автор" autocomplete="off" enterkeyhint="search" hidden>' +
         '<div class="lib-tabs"><button id="lib-t0">Прочитанное<span class="num"></span></button><button id="lib-t1">Хочу прочитать<span class="num"></span></button></div></div>' +
-        '<div id="lib-err"></div><div class="lib-pan" id="lib-pan"><div class="lib-sh" id="lib-sh"><div class="lib-ly" id="lib-ly"></div><div class="lib-cr" id="lib-cr"></div></div><div class="lib-empty" id="lib-empty" hidden></div></div>';
+        '<div id="lib-err"></div><div class="lib-pan" id="lib-pan"><div class="lib-sh" id="lib-sh"><div class="lib-ly" id="lib-ly"></div><div class="lib-empty" id="lib-empty" hidden></div></div></div>';
       $('lib-back').addEventListener('click', function () { D.exit(); });
       $('lib-find').addEventListener('click', function () {
         var q = $('lib-q'), on = q.hidden; q.hidden = !on; $('lib-find').classList.toggle('on', on);
@@ -280,16 +321,16 @@
       $('lib-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
       $('lib-add').addEventListener('click', function () { if (ready) addStart(); else D.toast('Полка ещё загружается', true); });
       $('lib-snd').addEventListener('click', function () { fire.set(!fire.on); });
-      bindShelf($('lib-sh')); bindZoom($('lib-pan'), $('lib-sh'));
+      bindShelf($('lib-sh')); bindView($('lib-win'), $('lib-pan')); bindZoom($('lib-pan'), $('lib-sh'));
       window.addEventListener('resize', function () { if (!$('view-bk').hidden) arrange(); });
     }
     arrange(); showErr(); living(); fire.play();
-    return load().then(function () { arrange(); showErr(); setTimeout(warm, 700); });
+    return load().then(function () { arrange(); showErr(); setTimeout(warm, 700); setTimeout(prep, 400); });
   }
   function toBook(e) {
     if (!e) return;
     var r = e.getBoundingClientRect(), top = 180, h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-    var pn = $('lib-pan'); if (r.left < 10 || r.right > pn.clientWidth - 10) pn.scrollLeft += r.left + r.width / 2 - pn.clientWidth / 2;
+    if (Z > 1) { zoom.by($('lib-pan').clientWidth / 2 - r.left - r.width / 2, top + 10 - r.top); return; }
     if (r.top < top || r.bottom > h - 30) window.scrollBy({ top: r.top - top - 10, behavior: 'smooth' });
   }
   function showErr() {
@@ -329,7 +370,6 @@
   // Свет камина: холст поверх книг, обрезанный по книгам и доскам. Камин за левым нижним краем экрана
   function light(host, shapes, fireAt, dim) {
     var cv = el('lib-glow', 'canvas'), g = cv.getContext('2d'), w = 0, h = 0, q = 1, path = null, o = { dirty: true }; host.appendChild(cv);
-    function spot(x, y, r, rgb, a) { var l = g.createRadialGradient(x, y, 0, x, y, r); l.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); l.addColorStop(0.45, 'rgba(' + rgb + ',' + a * 0.42 + ')'); l.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = l; g.fillRect(0, 0, w, h); }
     // просветы от огня: x, y, радиус, сила
     function spots(f, a, b, c) {
       var R = f.r;
@@ -351,16 +391,16 @@
       // размер холста от зума не зависит: иначе при каждой смене он очищался бы и свет мигал
       if (W !== w || H !== h) { w = W; h = H; q = Math.min(1.5, Math.sqrt(6e5 / (w * h))); cv.width = Math.round(w * q); cv.height = Math.round(h * q); o.dirty = true; }
       if (o.dirty) { path = new Path2D(); shapes(function (x, y, a, b) { path.rect(x, y, a, b); }); o.dirty = false; }
-      var f = fireAt(w, h), a = flame(t, 0), b = flame(t, 2.4), c = flame(t, 4.9), R = f.r;
-      g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); g.save(); g.clip(path);
-      // Сумерки – тёмная полупрозрачная плёнка, огонь протирает в ней просветы. Обычное наложение: mix-blend-mode
-      // в Safari пропадает при перестановке и зуме, и холст закрывает книги сплошной заливкой
-      g.fillStyle = 'rgba(8,12,36,.6)'; g.fillRect(0, 0, w, h);
-      g.globalCompositeOperation = 'destination-out';
-      spots(f, a, b, c).forEach(function (p) { spot(p[0], p[1], p[2], '0,0,0', p[3]); });
-      g.globalCompositeOperation = 'source-over';
-      spot(f.x, f.y, R * (0.8 + a * 0.3), '236,116,30', 0.13 + a * 0.12); o.t = t;
-      g.restore();
+      g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h); g.save(); g.clip(path); o.film(g, w, h, fireAt(w, h), t); g.restore(); o.t = t;
+    };
+    // Сумерки – тёмная полупрозрачная плёнка, огонь протирает в ней просветы. Обычное наложение: mix-blend-mode
+    // в Safari пропадает при перестановке и зуме, и холст закрывает книги сплошной заливкой
+    o.film = function (g, w, h, f, t) {
+      var a = flame(t, 0);
+      function spot(x, y, r, rgb, a) { var l = g.createRadialGradient(x, y, 0, x, y, r); l.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); l.addColorStop(0.45, 'rgba(' + rgb + ',' + a * 0.42 + ')'); l.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = l; g.fillRect(0, 0, w, h); }
+      g.fillStyle = 'rgba(8,12,36,.6)'; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'destination-out';
+      spots(f, a, flame(t, 2.4), flame(t, 4.9)).forEach(function (p) { spot(p[0], p[1], p[2], '0,0,0', p[3]); });
+      g.globalCompositeOperation = 'source-over'; spot(f.x, f.y, f.r * (0.8 + a * 0.3), '236,116,30', 0.13 + a * 0.12);
     };
     return o;
   }
@@ -379,8 +419,7 @@
   var living = function () {
     var win = $('lib-win'), sh = $('lib-sh');
     if (!glow) {
-      win.innerHTML = '<div class="lib-view"></div>';
-      win._snow = snow(win, 1); win.appendChild(el('lib-frame'));
+      win.insertBefore(el('lib-view'), win.firstChild); win._snow = snow(win, 1); win.appendChild(el('lib-frame')); win.appendChild(win.querySelector('.lib-view2'));
       glow = light(sh, function (add) {
         var g = geom(), n = sh.querySelectorAll('.lib-board').length;
         rowsNow.forEach(function (r) { r.it.forEach(function (i) { var c = els[i.id] && els[i.id].classList; if (c && !c.contains('dim') && !c.contains('gone')) add(i.x, i.y, i.w, i.h); }); });
@@ -391,7 +430,7 @@
         return { x: ($('lib-pan').getBoundingClientRect().left - 50 - r.left) / k, y: (H * 0.8 - r.top) / k, r: Math.max(w * 1.9, H * 0.95) / k };
       }, function () { return [geom().w, hNow]; });
     }
-    run(win, [win._snow, function (t) { if (!flying) glow.draw(t); }]);
+    run(win, [function (t, dt) { if (!zoom.busy()) win._snow(t, dt); }, function (t) { if (view.on) { glow.t = t; view.film(t); if (!zoom.busy()) view.draw(); } else if (!flying) glow.draw(t); }]);
   };
   // Треск дров. Web Audio, чтобы звук слушался беззвучного режима iPhone и не прерывал музыку
   var fire = { on: true, ctx: null, gain: null, src: null, buf: null };
@@ -419,9 +458,9 @@
   // Без нажатия браузер звук не пускает (раздел открыт ссылкой): включаем при первом касании
   document.addEventListener('pointerdown', function () { if (fire.on && here() && (!fire.ctx || fire.ctx.state !== 'running')) fire.play(); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) fire.stop(); else if (here()) { fire.play(); living(); } });
-  function leave() { fire.stop(); if (Z !== 1) { Z = 1; fit(); $('lib-pan').scrollLeft = 0; } }
+  function leave() { fire.stop(); zoom.reset(); }
 
-  function gone(e, v) { if (e) { e.classList.toggle('gone', v); var c = hi[e.getAttribute('data-id')]; if (c) c.classList.toggle('gone', v); if (glow) glow.dirty = true; } }
+  function gone(e, v) { if (e) { e.classList.toggle('gone', v); view.draw(); if (glow) glow.dirty = true; } }
 
   /* ---------- перестановка: долгое нажатие поднимает книгу ---------- */
   function bindShelf(box) {
@@ -430,7 +469,7 @@
     function lift() {
       timer = 0; if (!ready) return;
       var e = els[id], r = e.getBoundingClientRect();
-      ghost = e.cloneNode(true); ghost.classList.add('lift'); ghost.style.transform = 'none'; blur();
+      ghost = e.cloneNode(true); ghost.classList.add('lift'); ghost.style.transform = 'none';
       rowsNow.forEach(function (q) { q.it.forEach(function (i) { if (String(i.id) === String(id)) paint(ghost, BOOKS[id], { w: i.w, h: i.h, f: i.f, z: Z }); }); });
       dx = sx - r.left; dy = sy - r.top; document.body.appendChild(ghost); gone(e, true);
       D.haptic('tap'); move(); tick();
@@ -451,10 +490,9 @@
     function tick() {
       if (!ghost) return;
       var h = window.innerHeight, v = py < 165 ? -(165 - py) / 9 : py > h - 90 ? (py - h + 90) / 7 : 0;
-      if (v) window.scrollBy(0, v);
-      var pn = $('lib-pan'), x = px - pn.getBoundingClientRect().left, u = x < 36 ? -(36 - x) / 5 : x > pn.clientWidth - 36 ? (x - pn.clientWidth + 36) / 5 : 0;
-      if (u) pn.scrollLeft += u;
-      place(); raf = requestAnimationFrame(tick);
+      var w = $('lib-pan').clientWidth, x = px - $('lib-pan').getBoundingClientRect().left, u = x < 36 ? -(36 - x) / 5 : x > w - 36 ? (x - w + 36) / 5 : 0;
+      if (Z > 1) { if (u || v) zoom.by(-u, -v); } else if (v) window.scrollBy(0, v);
+      place(); view.draw(); raf = requestAnimationFrame(tick);
     }
     function drop() {
       clear(); if (!ghost) return;
@@ -476,6 +514,7 @@
     // второй палец – зум, а не перенос
     box.addEventListener('touchstart', function (e) { if (e.touches.length > 1) { clear(); if (!ghost) justDragged = Date.now(); } }, { passive: true });
     box._drag = function () { return !!ghost; };
+    box._moved = function () { justDragged = Date.now(); };
     box.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     box.addEventListener('click', function (e) {
       var b = e.target.closest('.lib-b'); if (!b || Date.now() - justDragged < 400) return;
@@ -486,41 +525,110 @@
     });
   }
 
-  /* ---------- зум полки двумя пальцами ---------- */
-  // Пока пальцы на экране, полка растягивается целиком (transform), после – сверху ложатся чёткие снимки. Шапка и окно не увеличиваются, остальные разделы без зума
+  /* ---------- зум полки ---------- */
+  // Увеличенную полку целиком двигает этот код: два пальца – масштаб, один – сдвиг с инерцией. Прокрутка страницы при
+  // этом стоит, поэтому движению не с чем спорить. V – сдвиг от обычного места и масштаб; Z – масштаб
+  // после остановки. Раскладка не меняется вовсе
+  var V = { x: 0, y: 0, z: 1 }, zoom = { reset: function () {}, by: function () {}, check: function () {}, busy: function () { return false; } };
   function bindZoom(pan, box) {
-    var s = null, z, mx, my, raf = 0;
-    function mid(t) { mx = (t[0].clientX + t[1].clientX) / 2; my = (t[0].clientY + t[1].clientY) / 2; return Math.max(1, Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)); }
+    var g = null, raf = 0, anim = 0, trail = [], still0 = still;
+    function top0() { return pan.getBoundingClientRect().top + parseFloat(pan.style.paddingTop || 0); } // место верха полки на экране без сдвига
+    function put() { raf = 0; box.style.transform = V.x || V.y || V.z !== 1 ? 'translate(' + V.x + 'px,' + V.y + 'px) scale(' + V.z + ')' : ''; view.draw(); }
+    function soon() { if (!raf) raf = requestAnimationFrame(put); }
+    // допустимый сдвиг: края полки не отходят от краёв экрана, по высоте – как у обычной прокрутки
+    function room(z) {
+      var w = pan.clientWidth, sy = window.scrollY, H = window.innerHeight, doc = Math.max(H, document.documentElement.scrollHeight), t = top0(), below = Math.max(0, doc - sy - t - hNow);
+      return { x0: Math.min(0, w - w * z), x1: 0, y0: Math.min(sy, H - hNow * z - below - t), y1: sy };
+    }
+    function lim(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    function rub(v, a, b) { return v < a ? a - (a - v) * 0.3 : v > b ? b + (v - b) * 0.3 : v; } // за краем тянется туже
+    function stop() { cancelAnimationFrame(anim); anim = 0; }
+    function commit() {
+      stop(); cancelAnimationFrame(raf); raf = 0;
+      if (V.z === 1) {
+        // обычный размер: сдвиг превращается в прокрутку страницы, картинка не меняется
+        var y = window.scrollY - V.y; V.x = V.y = 0; Z = 1; box.style.transform = ''; if (Math.abs(y - window.scrollY) > 0.5) window.scrollTo(0, Math.max(0, y));
+        if (glow) glow.draw(glow.t || 3); view.stop();
+      } else { Z = V.z; put(); }
+      pan.classList.toggle('free', Z > 1);
+    }
+    function glide(to, ms) {
+      stop(); var a = { x: V.x, y: V.y, z: V.z }, t0 = 0;
+      if (still0 || (Math.abs(a.x - to.x) < 0.5 && Math.abs(a.y - to.y) < 0.5 && Math.abs(a.z - to.z) < 0.002)) { V = to; commit(); return; }
+      anim = requestAnimationFrame(function f(now) {
+        if (!t0) t0 = now; var k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+        V = { x: a.x + (to.x - a.x) * e, y: a.y + (to.y - a.y) * e, z: a.z + (to.z - a.z) * e }; put();
+        if (k < 1) anim = requestAnimationFrame(f); else { V = to; commit(); }
+      });
+    }
+    // пальцы отпущены: масштаб в пределы, точка под пальцами остаётся на месте, лишнее плавно возвращается
+    function settle(fx, fy, mx, my) {
+      var z = lim(V.z, 1, ZMAX); if (z < 1.08) z = 1;
+      var x = V.x, y = V.y; if (z !== V.z && fx !== undefined) { x = mx - fx * z - pan.getBoundingClientRect().left; y = my - fy * z - top0(); }
+      var m = room(z); glide({ x: lim(x, m.x0, m.x1), y: lim(y, m.y0, m.y1), z: z }, 260);
+    }
+    function fling(vx, vy) {
+      var last = 0, m = room(V.z);
+      anim = requestAnimationFrame(function f(now) {
+        var dt = last ? Math.min(40, now - last) : 16; last = now; var d = Math.exp(-dt / 325);
+        V.x += vx * dt; V.y += vy * dt; vx *= d; vy *= d;
+        if (V.x < m.x0 || V.x > m.x1) vx *= 0.6; if (V.y < m.y0 || V.y > m.y1) vy *= 0.6;
+        put(); if (Math.hypot(vx, vy) > 0.03) anim = requestAnimationFrame(f); else settle();
+      });
+    }
+    function begin(t) {
+      stop(); trail = [];
+      if (t.length > 1) {
+        var mx = (t[0].clientX + t[1].clientX) / 2, my = (t[0].clientY + t[1].clientY) / 2, L = pan.getBoundingClientRect().left;
+        g = { two: true, d: Math.max(40, Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)), z: V.z, mx: mx, my: my, fx: (mx - L - V.x) / V.z, fy: (my - top0() - V.y) / V.z };
+      } else g = { px: t[0].clientX, py: t[0].clientY, x: V.x, y: V.y, on: !!(g && g.two), id: t[0].identifier };
+    }
     pan.addEventListener('touchstart', function (e) {
-      if (e.touches.length !== 2 || box._drag()) return;
-      if (e.cancelable) e.preventDefault();
-      var d = mid(e.touches), r = box.getBoundingClientRect(), p = pan.getBoundingClientRect();
-      // точка полки под пальцами в исходном масштабе и место полки на странице
-      s = { d: d, z: Z, fx: (mx - r.left) / Z, fy: (my - r.top) / Z, left: r.left, pl: p.left, top: r.top + window.scrollY, h: r.height };
-      z = Z; flying = true; clearTimeout(hiT); pan.style.height = r.height / Z * ZMAX + 'px'; // высота один раз, а не на каждый кадр
+      if (box._drag()) return;
+      if (e.touches.length > 1) { if (e.cancelable) e.preventDefault(); if (!rowsNow.length) return; begin(e.touches); view.start(); }
+      else if (Z > 1 || V.z !== 1) { var run = !!anim; begin(e.touches); g.on = run; if (run && e.cancelable) e.preventDefault(); } // касание останавливает полку, а не открывает книгу
     }, { passive: false });
     pan.addEventListener('touchmove', function (e) {
-      if (!s) return; if (e.cancelable) e.preventDefault(); if (e.touches.length !== 2) return;
-      var d = mid(e.touches); z = Math.max(1, Math.min(ZMAX, s.z * d / s.d));
-      if (!raf) raf = requestAnimationFrame(show); // касания приходят чаще кадров
+      if (!g || box._drag()) return;
+      if (e.cancelable) e.preventDefault();
+      var t = e.touches, m;
+      if (g.two) {
+        if (t.length < 2) return;
+        g.mx = (t[0].clientX + t[1].clientX) / 2; g.my = (t[0].clientY + t[1].clientY) / 2;
+        var z = g.z * Math.max(20, Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)) / g.d;
+        z = z < 1 ? Math.pow(z, 0.3) : z > ZMAX ? ZMAX * Math.pow(z / ZMAX, 0.3) : z; m = room(z);
+        V = { z: z, x: rub(g.mx - g.fx * z - pan.getBoundingClientRect().left, m.x0, Math.max(m.x1, (pan.clientWidth * (1 - z)) / 2)), y: rub(g.my - g.fy * z - top0(), m.y0, m.y1) };
+      } else {
+        var dx = t[0].clientX - g.px, dy = t[0].clientY - g.py;
+        if (!g.on) { if (Math.hypot(dx, dy) < 8) return; g.on = true; g.px += dx; g.py += dy; dx = dy = 0; }
+        m = room(V.z); V.x = rub(g.x + dx, m.x0, m.x1); V.y = rub(g.y + dy, m.y0, m.y1);
+        trail.push([e.timeStamp, t[0].clientX, t[0].clientY]); if (trail.length > 6) trail.shift();
+      }
+      soon();
     }, { passive: false });
-    function show() {
-      raf = 0; if (!s) return;
-      var w = pan.clientWidth, x = Math.min(s.pl, Math.max(s.pl + w - w * z, mx - s.fx * z)), y = Math.min(s.top, my - s.fy * z + window.scrollY);
-      box.style.transform = 'translate(' + (x - s.left) + 'px,' + (y - s.top) + 'px) scale(' + z / s.z + ')';
-    }
     function end(e) {
-      if (!s || e.touches.length > 1) return;
-      var q = s; s = null; if (z < 1.06) z = 1;
-      cancelAnimationFrame(raf); raf = 0; flying = false;
-      Z = z; box.style.transform = ''; fit(); pan.style.height = '';
-      pan.scrollLeft = q.fx * Z - (mx - q.pl); window.scrollTo(0, Math.max(0, q.top - (my - q.fy * Z)));
+      if (!g) return; if (box._drag()) { g = null; return; }
+      if (e.touches.length > 1) { begin(e.touches); return; }
+      if (g.two) {
+        box._moved();
+        if (e.touches.length) { var q = g; begin(e.touches); g.f = q; return; } // один палец остался – продолжаем сдвигом
+        var p = g; g = null; settle(p.fx, p.fy, p.mx, p.my); return;
+      }
+      var o = g, n = trail.length, a = trail[0], b = trail[n - 1]; g = null;
+      if (o.on) box._moved();
+      if (V.z < 1.08 || V.z > ZMAX) { o.f ? settle(o.f.fx, o.f.fy, o.f.mx, o.f.my) : settle(); return; }
+      if (o.on && n > 1 && e.timeStamp - b[0] < 60 && b[0] > a[0]) { var vx = (b[1] - a[1]) / (b[0] - a[0]), vy = (b[2] - a[2]) / (b[0] - a[0]); if (Math.hypot(vx, vy) > 0.15 && V.z === lim(V.z, 1, ZMAX)) { fling(vx, vy); return; } }
+      if (o.on || V.z !== Z) settle();
     }
     pan.addEventListener('touchend', end); pan.addEventListener('touchcancel', end);
     // собственный зум страницы в Safari здесь не нужен
     pan.addEventListener('gesturestart', function (e) { e.preventDefault(); });
-    var more = function () { if (Z > 1.05 && !s) crispSoon(); };
-    pan.addEventListener('scroll', more, { passive: true }); window.addEventListener('scroll', more, { passive: true });
+    zoom = {
+      busy: function () { return !!g || !!anim; },
+      reset: function () { stop(); g = null; V = { x: 0, y: 0, z: 1 }; Z = 1; put(); if (view.stop) view.stop(true); pan.classList.remove('free'); },
+      by: function (dx, dy) { var m = room(V.z); V.x = lim(V.x + dx, m.x0, m.x1); V.y = lim(V.y + dy, m.y0, m.y1); put(); },
+      check: function () { if (Z > 1 && !g && !anim) this.by(0, 0); }
+    };
   }
 
   /* ---------- окно ---------- */
@@ -594,7 +702,7 @@
       var landed = false, land = function (x) {
         if (landed || (x && (x.target !== k || x.propertyName !== 'transform'))) return; landed = true; flying = false;
         // сначала под книгой появляется она же на полке, и только через два кадра убирается летевшая
-        gone(e, false); if (glow) glow.draw(glow.t || 3);
+        gone(e, false); if (glow && !view.on) glow.draw(glow.t || 3);
         requestAnimationFrame(function () { requestAnimationFrame(function () { o._done(); }); });
       };
       k.addEventListener('transitionend', land); setTimeout(land, 420);

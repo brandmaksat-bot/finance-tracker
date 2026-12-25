@@ -32,15 +32,12 @@
 .lib-q{display:block;width:calc(100% - 8px);height:44px;margin:8px 0 0 8px;border:0;border-radius:14px;padding:0 14px;font-size:16px;background:#FBF4E4;color:#2A2418;outline:none;-webkit-user-select:text;user-select:text}
 .lib-q::placeholder{color:#6F6550}
 /* зум полки – в books.js: общий запрет зума страницы остаётся, жест обрабатывается здесь */
-.lib-pan{position:relative;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
-.lib-pan::-webkit-scrollbar{display:none}
-.lib-pan,.lib-pan *{touch-action:pan-x pan-y}
+.lib-pan{position:relative;overflow:hidden}
+.lib-pan,.lib-pan *{touch-action:pan-y}
+.lib-pan.free,.lib-pan.free *{touch-action:none}
 .lib-sh{position:relative;transform-origin:0 0;will-change:transform}
-.lib-ly{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;z-index:1}
-.lib-cr{position:absolute;left:0;top:0;z-index:2;pointer-events:none}
-.lib-hi{position:absolute;left:0;top:0;background-repeat:no-repeat}
-.lib-hi.gone{opacity:0}
-.lib-hi.dim{visibility:hidden}
+.lib-ly{position:absolute;left:0;top:0;z-index:1}
+.lib-pan.view .lib-sh{opacity:0}
 .lib-err{margin:0 16px 12px;padding:12px 14px;border-radius:14px;background:#FBF4E4;color:#7A2F17;font-size:14px}
 .lib-err button{font-weight:600;text-decoration:underline;margin-left:6px}
 /* плашки разделов полки */
@@ -53,8 +50,7 @@
 /* полка: ровная доска */
 .lib-board{position:absolute;left:0;right:0;height:14px;z-index:1;pointer-events:none;background:linear-gradient(#A9794F 0 2px,#7E5535 2px 12px,#5A3A24 12px)}
 .lib-b{position:absolute;left:0;top:0;padding:0;background-repeat:no-repeat;transition:transform .28s cubic-bezier(.2,.8,.2,1),translate .15s;z-index:2}
-.lib-hi.now:before{transform:scale(var(--z));transform-origin:50% 0;top:calc(-9px*var(--z))!important}
-.lib-b.now:before,.lib-hi.now:before{content:"";position:absolute;top:-9px;left:50%;margin-left:-4px;width:8px;height:24px;background:#C4573F;clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);z-index:3}
+.lib-b.now:before{content:"";position:absolute;top:-9px;left:50%;margin-left:-4px;width:8px;height:24px;background:#C4573F;clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);z-index:3}
 .lib-b.dim{opacity:.16}
 .lib-b.gone{opacity:0}
 .lib-b.wait{translate:0 -5px}
