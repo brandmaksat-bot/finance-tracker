@@ -1,57 +1,59 @@
 /* «Моя библиотека»: книжная полка из фотографий книг. Подключается из index.html: BK.init(deps), затем BK.open().
    Картинки своих 38 книг – файлы books/NNc.webp (обложка), NNs.webp (корешок), shelf.webp (все корешки одной лентой).
-   Данные – CloudStorage Telegram: bk_s – порядок, обложкой вперёд, статусы; добавленная книга – bk_m_<id> (описание)
-   и куски картинок bk_d_<id>_s0…, bk_d_<id>_c0… (JPEG base64, не больше 4000 знаков в ключе). */
+   Фон – лес за окном (forest.webp) и нарисованный снег, свет камина – холст поверх книг, треск дров – fire.mp3.
+   Данные – CloudStorage Telegram: bk_s – порядок, обложкой вперёд, статусы, номера своих книг с правками (m);
+   bk_m_<id> – описание добавленной книги или правка своей; bk_d_<снимок>_s0…, _c0… – куски картинок
+   (JPEG base64, не больше 4000 знаков в ключе). У каждого снимка свой номер: старый удаляется после записи нового. */
 (function () {
   'use strict';
-  var D = null, ready = false, loading = null, err = '', mem = {}, els = {}, query = '', DIR = 'books/', SW = 1893, SH = 420, PART = 4000;
+  var D = null, ready = false, loading = null, err = '', mem = {}, els = {}, query = '', DIR = 'books/', SW = 1765, SH = 420, PART = 4000;
   // номер, название, автор, высота относительно самой высокой, ширина/высота обложки, ширина/высота корешка, место в ленте, ширина в ленте, цвет
   var OWN = [
-    [1,"Невидимки","Чак Паланик",0.88,0.642,0.128,0,54,"#b07355"],
-    [2,"1984","Джордж Оруэлл",0.97,0.652,0.1,56,42,"#2e2c27"],
-    [3,"Шантарам. Том 2","Грегори Дэвид Робертс",0.9,0.642,0.107,100,45,"#7a653b"],
-    [4,"Стрелок","Стивен Кинг",0.94,0.647,0.133,147,56,"#746464"],
-    [5,"Заводной апельсин","Энтони Бёрджесс",0.88,0.641,0.106,205,44,"#876952"],
-    [6,"Слушай песню ветра. Пинбол 1973","Харуки Мураками",0.93,0.643,0.065,251,27,"#8c8783"],
-    [7,"Шантарам. Том 1","Грегори Дэвид Робертс",0.9,0.641,0.136,280,57,"#6d5a3b"],
-    [8,"О происхождении видов","Чарлз Дарвин",0.88,0.64,0.087,339,37,"#694b19"],
-    [9,"Дэнс, дэнс, дэнс","Харуки Мураками",0.93,0.639,0.133,378,56,"#c1bcb9"],
-    [10,"Извлечение троих","Стивен Кинг",0.94,0.645,0.134,436,56,"#737072"],
-    [11,"Грозовой перевал","Эмили Бронте",0.88,0.635,0.188,494,79,"#868064"],
-    [12,"Фундаментальные законы человеческой глупости","Карло Чиполла",0.86,0.757,0.083,575,35,"#af986a"],
-    [13,"Мемуары гейши","Артур Голден",0.88,0.638,0.163,612,69,"#ba8e74"],
-    [14,"Возлюби ближнего своего","Эрих Мария Ремарк",0.88,0.631,0.136,683,57,"#c28054"],
-    [15,"Жизнь и удивительные приключения Робинзона Крузо","Даниель Дефо",0.96,0.631,0.072,742,30,"#856949"],
-    [16,"Убийство командора. Книга 1. Возникновение замысла","Харуки Мураками",0.93,0.637,0.098,774,41,"#afaaa7"],
-    [17,"Мы","Евгений Замятин",0.96,0.647,0.05,817,21,"#232222"],
-    [18,"Скотный двор","Джордж Оруэлл",0.97,0.634,0.09,840,38,"#433f3a"],
-    [19,"Скорбь Сатаны","Мария Корелли",0.97,0.632,0.149,880,63,"#667094"],
-    [20,"Убийства по алфавиту","Агата Кристи",0.9,0.689,0.078,945,33,"#4e4d51"],
-    [21,"Мир, полный демонов","Карл Саган",0.92,0.692,0.206,980,86,"#282533"],
-    [22,"Мусульмане в советском Петрограде – Ленинграде (1917–1991)","Ренат Беккин",1.0,0.662,0.02,1068,8,"#7d6754"],
-    [23,"Этнографические записки о нижегородских татарах. Портрет глазами современников","",1.0,0.676,0.047,1078,20,"#536a37"],
-    [24,"Очерки по истории Казанского ханства","Михаил Худяков",0.96,0.652,0.087,1100,36,"#6f554a"],
-    [25,"Бесы","Фёдор Достоевский",0.95,0.627,0.169,1138,71,"#6b4a31"],
-    [26,"Тайные учения от каббалы до масонского символизма","Мэнли П. Холл",0.94,0.679,0.165,1211,69,"#b9b295"],
-    [27,"Дюна","Фрэнк Герберт",0.88,0.634,0.177,1282,75,"#856c41"],
-    [28,"Атлант расправил плечи","Айн Рэнд",0.97,0.643,0.235,1359,99,"#0c597a"],
-    [29,"Политический ислам: в поисках «земного рая»","В. С. Полосин",0.97,0.738,0.085,1460,36,"#282a24"],
-    [30,"На 100 лет вперёд","Роман Кржнарик",0.96,0.669,0.102,1498,43,"#9e9a94"],
-    [31,"Вий","Николай Гоголь",0.87,0.623,0.077,1543,33,"#554c34"],
-    [32,"Великий Гэтсби","Фрэнсис Скотт Фицджеральд",0.88,0.633,0.112,1578,47,"#82817c"],
-    [33,"Дары волхвов","О. Генри",0.88,0.636,0.155,1627,65,"#866a43"],
-    [34,"На Западном фронте без перемен","Эрих Мария Ремарк",0.88,0.647,0.076,1694,32,"#a56f38"],
-    [35,"Возвращение в дивный новый мир","Олдос Хаксли",0.88,0.642,0.053,1728,22,"#9b6a34"],
-    [36,"О дивный новый мир","Олдос Хаксли",0.88,0.63,0.095,1752,40,"#b99462"],
-    [37,"Зов Ктулху","Говард Филлипс Лавкрафт",0.88,0.632,0.089,1794,37,"#292b23"],
-    [38,"Чёрный монах","Антон Чехов",0.88,0.623,0.138,1833,58,"#917e6a"]
+    [1,"Невидимки","Чак Паланик",0.88,0.642,0.12,0,50,"#b06e53"],
+    [2,"1984","Джордж Оруэлл",0.97,0.652,0.093,52,39,"#262520"],
+    [3,"Шантарам. Том 2","Грегори Дэвид Робертс",0.9,0.642,0.099,93,42,"#7c673b"],
+    [4,"Стрелок","Стивен Кинг",0.94,0.647,0.122,137,51,"#847171"],
+    [5,"Заводной апельсин","Энтони Бёрджесс",0.88,0.641,0.099,190,42,"#8a6c54"],
+    [6,"Слушай песню ветра. Пинбол 1973","Харуки Мураками",0.93,0.643,0.06,234,25,"#86817d"],
+    [7,"Шантарам. Том 1","Грегори Дэвид Робертс",0.9,0.641,0.126,261,53,"#705c3c"],
+    [8,"О происхождении видов","Чарлз Дарвин",0.88,0.64,0.081,316,34,"#694b19"],
+    [9,"Дэнс, дэнс, дэнс","Харуки Мураками",0.93,0.639,0.122,352,51,"#beb9b6"],
+    [10,"Извлечение троих","Стивен Кинг",0.94,0.645,0.124,405,52,"#757274"],
+    [11,"Грозовой перевал","Эмили Бронте",0.88,0.635,0.174,459,73,"#898467"],
+    [12,"Фундаментальные законы человеческой глупости","Карло Чиполла",0.86,0.757,0.077,534,32,"#b49d6c"],
+    [13,"Мемуары гейши","Артур Голден",0.88,0.638,0.152,568,64,"#c3957a"],
+    [14,"Возлюби ближнего своего","Эрих Мария Ремарк",0.88,0.631,0.126,634,53,"#c17b50"],
+    [15,"Жизнь и удивительные приключения Робинзона Крузо","Даниель Дефо",0.96,0.631,0.068,689,28,"#816647"],
+    [16,"Убийство командора. Книга 1. Возникновение замысла","Харуки Мураками",0.93,0.637,0.091,719,38,"#aea9a6"],
+    [17,"Мы","Евгений Замятин",0.96,0.647,0.05,759,21,"#1f1e1d"],
+    [18,"Скотный двор","Джордж Оруэлл",0.97,0.634,0.083,782,35,"#403c37"],
+    [19,"Скорбь Сатаны","Мария Корелли",0.97,0.632,0.139,819,58,"#656d90"],
+    [20,"Убийства по алфавиту","Агата Кристи",0.9,0.689,0.073,879,31,"#505053"],
+    [21,"Мир, полный демонов","Карл Саган",0.92,0.692,0.191,912,80,"#242130"],
+    [22,"Мусульмане в советском Петрограде – Ленинграде (1917–1991)","Ренат Беккин",1.0,0.662,0.02,994,8,"#7d6753"],
+    [23,"Этнографические записки о нижегородских татарах. Портрет глазами современников","",1.0,0.676,0.047,1004,20,"#4c6232"],
+    [24,"Очерки по истории Казанского ханства","Михаил Худяков",0.96,0.652,0.08,1026,34,"#654c43"],
+    [25,"Бесы","Фёдор Достоевский",0.95,0.627,0.158,1062,66,"#6d4a2f"],
+    [26,"Тайные учения от каббалы до масонского символизма","Мэнли П. Холл",0.94,0.679,0.153,1130,64,"#c2bb9d"],
+    [27,"Дюна","Фрэнк Герберт",0.88,0.634,0.166,1196,70,"#846b3f"],
+    [28,"Атлант расправил плечи","Айн Рэнд",0.97,0.643,0.218,1268,92,"#0a5474"],
+    [29,"Политический ислам: в поисках «земного рая»","В. С. Полосин",0.97,0.738,0.078,1362,33,"#20211d"],
+    [30,"На 100 лет вперёд","Роман Кржнарик",0.96,0.669,0.096,1397,40,"#9b968f"],
+    [31,"Вий","Николай Гоголь",0.87,0.623,0.072,1439,30,"#554c33"],
+    [32,"Великий Гэтсби","Фрэнсис Скотт Фицджеральд",0.88,0.633,0.103,1471,43,"#7e7e7e"],
+    [33,"Дары волхвов","О. Генри",0.88,0.636,0.143,1516,60,"#81643f"],
+    [34,"На Западном фронте без перемен","Эрих Мария Ремарк",0.88,0.647,0.071,1578,30,"#a46d36"],
+    [35,"Возвращение в дивный новый мир","Олдос Хаксли",0.88,0.642,0.05,1610,21,"#9b6933"],
+    [36,"О дивный новый мир","Олдос Хаксли",0.88,0.63,0.088,1633,37,"#b68e5d"],
+    [37,"Зов Ктулху","Говард Филлипс Лавкрафт",0.88,0.632,0.083,1672,35,"#242720"],
+    [38,"Чёрный монах","Антон Чехов",0.88,0.623,0.128,1709,54,"#917d6a"]
   ];
   var ORDER = [7, 3, 25, 18, 19, 31, 20, 4, 10, 17, 11, 14, 34, 32, 33, 38, 13, 5, 1, 27, 36, 35, 9, 6, 16, 8, 28, 2, 37, 21, 15, 24, 22, 23, 29, 30, 12, 26];
   var FACE = [31, 27, 9, 15, 24];
   var BOOKS = {}, ST = null;
   OWN.forEach(function (b) { BOOKS[b[0]] = { id: b[0], t: b[1], a: b[2], h: b[3], c: b[4], s: b[5], x: b[6], w: b[7], col: b[8] }; });
   var STAT = ['Хочу прочитать', 'Читаю', 'Прочитано'];
-  function def() { return { o: ORDER.slice(), f: FACE.slice(), p: {} }; }
+  function def() { return { o: ORDER.slice(), f: FACE.slice(), p: {}, m: [] }; }
   ST = def();
 
   function $(id) { return document.getElementById(id); }
@@ -60,9 +62,10 @@
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function words(n) { var a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? 'книга' : a > 1 && a < 5 && (b < 12 || b > 14) ? 'книги' : 'книг'); }
   function stat(id) { var v = ST.p[id]; return v === 0 || v === 1 ? v : 2; }
-  function isFace(b) { return ST.f.indexOf(b.id) >= 0 && !!(b.x !== undefined || b.ci); }
-  function coverUrl(b) { return b.x !== undefined ? DIR + pad(b.id) + 'c.webp' : b.ci; }
-  function spineUrl(b) { return b.x !== undefined ? DIR + pad(b.id) + 's.webp' : b.si; }
+  function isFace(b) { return ST.f.indexOf(b.id) >= 0 && !!coverUrl(b); }
+  function coverUrl(b) { return b.ci || (own(b) ? DIR + pad(b.id) + 'c.webp' : ''); }
+  function spineUrl(b) { return b.si || (own(b) ? DIR + pad(b.id) + 's.webp' : ''); }
+  function own(b) { return typeof b.id === 'number'; }
 
   /* ---------- хранилище ---------- */
   function cloud() {
@@ -96,17 +99,20 @@
   // Описание книги приходит из хранилища: пропускаем только ожидаемые типы и границы
   function readMeta(id, raw) {
     var m; try { m = JSON.parse(raw); } catch (e) { return null; }
-    if (!m || typeof m.t !== 'string' || !(m.s > 0.005 && m.s < 1.5) || !(m.ns > 0 && m.ns < 20) || !(m.nc >= 0 && m.nc < 20)) return null;
-    return { id: id, t: m.t, a: String(m.a || ''), h: 0.93, c: m.c > 0.2 && m.c < 2 ? m.c : 0.65, s: m.s, col: /^#[0-9a-f]{6}$/.test(m.col) ? m.col : '#6b5a45', ns: m.ns, nc: m.nc };
+    var base = typeof id === 'number' ? BOOKS[id] : null, pid = /^[0-9a-z]{1,24}$/;
+    if (!m || typeof m.t !== 'string' || !(m.s > 0.005 && m.s < 1.5) || !(m.ns >= (base ? 0 : 1) && m.ns < 20) || !(m.nc >= 0 && m.nc < 20)) return null;
+    return { id: id, t: m.t, a: String(m.a || ''), h: base ? base.h : 0.93, c: m.c > 0.2 && m.c < 2 ? m.c : 0.65, s: m.s, col: /^#[0-9a-f]{6}$/.test(m.col) ? m.col : '#6b5a45',
+      ns: m.ns, nc: m.nc, ps: pid.test(m.ps) ? m.ps : String(id), pc: pid.test(m.pc) ? m.pc : String(id), x: base ? base.x : undefined, w: base ? base.w : undefined };
   }
   function normal(v) {
     var s = def(), seen = {}, o;
     try { o = JSON.parse(v || 'null'); } catch (e) { o = null; }
     if (o && Array.isArray(o.o)) {
-      s.o = o.o.filter(function (i) { var ok = (BOOKS[i] && BOOKS[i].x !== undefined) || /^u[0-9a-z]+$/.test(i); if (!ok || seen[i]) return false; seen[i] = 1; return true; });
+      s.o = o.o.filter(function (i) { var ok = (typeof i === 'number' && BOOKS[i]) || /^u[0-9a-z]+$/.test(i); if (!ok || seen[i]) return false; seen[i] = 1; return true; });
       ORDER.forEach(function (i) { if (!seen[i]) s.o.push(i); });
       s.f = Array.isArray(o.f) ? o.f : [];
       s.p = o.p && typeof o.p === 'object' ? o.p : {};
+      s.m = Array.isArray(o.m) ? o.m.filter(function (i) { return typeof i === 'number' && BOOKS[i]; }) : [];
     }
     return s;
   }
@@ -114,16 +120,16 @@
     if (ready) return Promise.resolve();
     if (loading) return loading;
     loading = getItems(['bk_s']).then(function (v) {
-      var s = normal(v.bk_s), users = s.o.filter(function (i) { return typeof i === 'string'; });
+      var s = normal(v.bk_s), users = s.o.filter(function (i) { return typeof i === 'string'; }).concat(s.m);
       return getItems(users.map(function (i) { return 'bk_m_' + i; })).then(function (m) {
         var chain = Promise.resolve();
         users.forEach(function (i) {
           var b = readMeta(i, m['bk_m_' + i]); if (!b) return;
-          chain = chain.then(function () { return getItems(dkeys(i, 's', b.ns).concat(dkeys(i, 'c', b.nc))); }).then(function (d) {
-            var join = function (k, n) { return dkeys(i, k, n).map(function (x) { return d[x] || ''; }).join(''); };
+          chain = chain.then(function () { return getItems(dkeys(b.ps, 's', b.ns).concat(dkeys(b.pc, 'c', b.nc))); }).then(function (d) {
+            var join = function (k, n) { return dkeys(k === 's' ? b.ps : b.pc, k, n).map(function (x) { return d[x] || ''; }).join(''); };
             var a = join('s', b.ns), c = join('c', b.nc), re = /^[A-Za-z0-9+\/=]+$/;
-            if (!re.test(a)) return;
-            b.si = 'data:image/jpeg;base64,' + a; if (re.test(c)) b.ci = 'data:image/jpeg;base64,' + c;
+            if (re.test(a)) b.si = 'data:image/jpeg;base64,' + a; else if (b.ns) return;
+            if (re.test(c)) b.ci = 'data:image/jpeg;base64,' + c;
             BOOKS[i] = b;
           });
         });
@@ -143,11 +149,11 @@
   /* ---------- раскладка ---------- */
   // Строка набирается, пока помещается; ряд ставится по центру доски
   function layout(ids, width, H) {
-    var rows = [], cur = null, G = 1;
+    var rows = [], cur = null, G = 1.5;
     ids.forEach(function (id) {
       var b = BOOKS[id], h = Math.round(H * b.h), f = isFace(b), w = Math.max(6, Math.round(h * (f ? b.c : b.s)));
       if (!cur || cur.w + w > width) { cur = { w: 0, it: [] }; rows.push(cur); }
-      cur.it.push({ id: id, x: cur.w, w: w, h: h, f: f }); cur.w += w + G;
+      cur.it.push({ id: id, x: Math.round(cur.w * 2) / 2, w: w, h: h, f: f }); cur.w += w + G;
     });
     rows.forEach(function (r) { var d = Math.round((width - r.w) / 2); r.it.forEach(function (i) { i.x += d; }); });
     return rows;
@@ -156,16 +162,16 @@
     e.style.width = it.w + 'px'; e.style.height = it.h + 'px';
     e.classList.toggle('face', it.f); e.classList.toggle('now', stat(b.id) === 1);
     if (it.f) { e.style.backgroundImage = 'url("' + coverUrl(b) + '")'; e.style.backgroundSize = '100% 100%'; e.style.backgroundPosition = '0 0'; }
-    else if (b.x !== undefined) {
+    else if (!b.si) {
       var k = it.w / b.w;
       e.style.backgroundImage = 'url("' + DIR + 'shelf.webp")'; e.style.backgroundSize = (SW * k) + 'px ' + it.h + 'px'; e.style.backgroundPosition = (-b.x * k) + 'px 0';
     } else { e.style.backgroundImage = 'url("' + b.si + '")'; e.style.backgroundSize = '100% 100%'; e.style.backgroundPosition = '0 0'; }
     e.style.backgroundColor = b.col;
   }
-  var rowsNow = [], P = { side: 14, top: 16, gap: 22 };
+  var rowsNow = [], P = { side: 14, top: 26, gap: 46, board: 14 };
   function geom() {
     var w = $('view-bk').clientWidth || 390, H = Math.round(Math.min(168, Math.max(132, w * 0.4)));
-    return { w: w, H: H, step: H + P.gap + 24 };
+    return { w: w, H: H, step: H + P.gap + P.board };
   }
   function arrange() {
     var box = $('lib-sh'); if (!box) return;
@@ -182,15 +188,16 @@
         var b = BOOKS[it.id], e = els[it.id];
         if (!e) {
           e = els[it.id] = el('lib-b', 'button'); e.setAttribute('data-id', it.id);
-          e.setAttribute('aria-label', b.t + (b.a ? ', ' + b.a : '')); box.appendChild(e);
+          box.appendChild(e);
         }
-        paint(e, b, it);
+        paint(e, b, it); e.setAttribute('aria-label', b.t + (b.a ? ', ' + b.a : ''));
         it.y = P.top + ri * g.step + g.H - it.h; it.x += P.side;
         e.style.transform = 'translate(' + it.x + 'px,' + it.y + 'px)';
         var hit = !q || (b.t + ' ' + b.a).toLowerCase().replace(/ё/g, 'е').indexOf(q) >= 0;
-        e.classList.toggle('dim', !hit); if (q && hit && !first) first = e;
+        e.classList.toggle('dim', !hit); if (glow) glow.dirty = true; if (q && hit && !first) first = e;
       });
     });
+    if (glow) glow.dirty = true;
     var read = ids.filter(function (i) { return stat(i) === 2; }).length;
     $('lib-n').textContent = words(ids.length) + (read < ids.length ? ', прочитано ' + read : '');
     return first;
@@ -199,9 +206,10 @@
   function open() {
     var v = $('lib-main');
     if (!v.firstChild) {
-      v.innerHTML = '<div class="lib-top"><div class="lib-bar"><button class="lib-i" id="lib-back" aria-label="Назад">' + ic('M15 6l-6 6 6 6') + '</button>' +
+      v.innerHTML = '<div class="lib-win" id="lib-win"></div><div class="lib-top"><div class="lib-bar"><button class="lib-i" id="lib-back" aria-label="Назад">' + ic('M15 6l-6 6 6 6') + '</button>' +
         '<div><h2 class="lib-h">Моя библиотека</h2><div class="lib-n num" id="lib-n"></div></div>' +
         '<button class="lib-i" id="lib-find" aria-label="Найти книгу">' + ic('M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16 16l4 4') + '</button>' +
+        '<button class="lib-i" id="lib-snd">' + ic('M12 3c1 3.500 5 5.500 5 10.500a5 5 0 0 1-10 0c0-2 1-3.500 2-4.500c.3 1.500 1 2.300 2 2.500c-.5-3 0-6 1-8.500') + '</button>' +
         '<button class="lib-i main" id="lib-add" aria-label="Добавить книгу">' + ic('M12 5v14M5 12h14') + '</button></div>' +
         '<input class="lib-q" id="lib-q" type="search" placeholder="Название или автор" autocomplete="off" enterkeyhint="search" hidden></div>' +
         '<div id="lib-err"></div><div class="lib-sh" id="lib-sh"></div>';
@@ -213,10 +221,11 @@
       $('lib-q').addEventListener('input', function () { query = this.value; toBook(arrange()); });
       $('lib-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
       $('lib-add').addEventListener('click', function () { if (ready) addStart(); else D.toast('Полка ещё загружается', true); });
+      $('lib-snd').addEventListener('click', function () { fire.set(!fire.on); });
       bindShelf($('lib-sh'));
       window.addEventListener('resize', function () { if (!$('view-bk').hidden) arrange(); });
     }
-    arrange(); showErr();
+    arrange(); showErr(); living(); fire.play();
     return load().then(function () { arrange(); showErr(); });
   }
   function toBook(e) {
@@ -228,6 +237,107 @@
     var b = $('lib-err'); b.className = err ? 'lib-err' : ''; b.textContent = err;
     if (err) { var r = el('', 'button'); r.textContent = 'Повторить'; r.addEventListener('click', open); b.appendChild(r); }
   }
+
+  /* ---------- окно, снег и камин ---------- */
+  var glow = null, still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function soft(r, col) {
+    var c = el('', 'canvas'), g, x; c.width = c.height = r * 2; g = c.getContext('2d'); x = g.createRadialGradient(r, r, 0, r, r, r);
+    x.addColorStop(0, col); x.addColorStop(0.35, col); x.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = x; g.fillRect(0, 0, r * 2, r * 2); return c;
+  }
+  // Снег в три слоя глубины: дальний – мелкий и медленный, ближний – крупный, размытый и редкий
+  function snow(host, dense) {
+    var cv = el('', 'canvas'), g = cv.getContext('2d'), fl = [], w = 0, h = 0, k = Math.min(2, window.devicePixelRatio || 1), spr = soft(16, 'rgba(240,246,255,1)');
+    host.appendChild(cv);
+    function size() {
+      var W = host.clientWidth, H = host.clientHeight; if (W === w && H === h) return; w = W; h = H; cv.width = w * k; cv.height = h * k; fl = [];
+      [[0.00042, 0.8, 1.5, 11, 0.55], [0.00016, 1.6, 2.6, 19, 0.75], [0.00003, 4, 8, 34, 0.28]].forEach(function (L) {
+        for (var i = 0, n = Math.max(3, Math.round(w * h * L[0] * dense)); i < n; i++) { var u = Math.random(); fl.push({ x: Math.random() * w, y: Math.random() * h, r: L[1] + u * (L[2] - L[1]), v: L[3] * (0.75 + u * 0.5), a: L[4] * (0.6 + Math.random() * 0.4), p: Math.random() * 6.3, f: 0.25 + Math.random() * 0.4, s: 3 + L[3] * 0.35 }); }
+      });
+    }
+    return function (t, dt) {
+      size(); if (!w) return;
+      g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h);
+      fl.forEach(function (o) {
+        o.y += o.v * dt; o.x += 2.2 * dt; if (o.y > h + 9) { o.y = -9; o.x = Math.random() * w; } if (o.x > w + 12) o.x = -12;
+        g.globalAlpha = o.a; g.drawImage(spr, o.x + Math.sin(t * o.f + o.p) * o.s - o.r, o.y - o.r, o.r * 2, o.r * 2);
+      });
+      g.globalAlpha = 1;
+    };
+  }
+  // Пламя: сумма медленных и быстрых колебаний, от 0 до 1; n – сдвиг, чтобы пятна света жили порознь
+  function flame(t, n) { var v = 0.5 + 0.2 * Math.sin(t * 1.7 + n) + 0.15 * Math.sin(t * 4.3 + n * 2.1) + 0.1 * Math.sin(t * 9.1 + n * 3.7) + 0.09 * Math.sin(t * 15.7 + n * 5.3); return Math.max(0, Math.min(1, v)); }
+  // Свет камина: холст поверх книг, обрезанный по книгам и доскам. Камин за левым нижним краем экрана
+  function light(host, shapes, fireAt) {
+    var cv = el('lib-glow', 'canvas'), g = cv.getContext('2d'), w = 0, h = 0, path = null, o = { dirty: true }; host.appendChild(cv);
+    function spot(x, y, r, rgb, a) { var q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); q.addColorStop(0.45, 'rgba(' + rgb + ',' + a * 0.42 + ')'); q.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = q; g.fillRect(0, 0, w, h); }
+    o.draw = function (t) {
+      var W = host.clientWidth, H = host.clientHeight; if (!W) return;
+      if (W !== w || H !== h) { w = W; h = H; cv.width = w; cv.height = h; o.dirty = true; }
+      if (o.dirty) { path = new Path2D(); shapes(function (x, y, a, b) { path.rect(x, y, a, b); }); o.dirty = false; }
+      var f = fireAt(w, h), a = flame(t, 0), b = flame(t, 2.4), c = flame(t, 4.9), R = f.r;
+      g.clearRect(0, 0, w, h); g.save(); g.clip(path);
+      // холст умножается на книги (mix-blend-mode): у огня цвет почти свой и тёплый, вдали – синие сумерки; чёрное не белеет
+      g.fillStyle = 'rgb(112,116,158)'; g.fillRect(0, 0, w, h);
+      spot(f.x + a * 30, f.y - a * 24, R * (0.8 + a * 0.5), '255,206,150', 0.55 + a * 0.45);
+      spot(f.x + R * 0.1, f.y - R * 0.08, R * (0.42 + b * 0.36), '255,222,178', 0.2 + b * 0.8);
+      spot(f.x + R * (0.24 + b * 0.12), f.y - R * (0.22 + c * 0.16), R * 0.36, '255,214,160', b * 0.85);
+      spot(f.x + R * (0.42 + c * 0.1), f.y - R * (0.04 + b * 0.2), R * 0.3, '255,206,146', c * 0.8);
+      g.restore();
+    };
+    return o;
+  }
+  // Один цикл на экран: 30 кадров в секунду, останавливается, когда хост скрыт
+  function run(host, draws) {
+    var last = 0, t0 = 0;
+    host._run = (host._run || 0) + 1; var my = host._run;
+    function step(now) {
+      if (my !== host._run || !host.isConnected || !host.clientWidth) return;
+      if (!t0) t0 = last = now;
+      if (now - last >= 31 || now === t0) { var dt = Math.min(0.1, (now - last) / 1000); last = now; if (!(ov && ov.classList.contains('show'))) draws.forEach(function (d) { d(still ? 1 : (now - t0) / 1000 + 3, still ? 0 : dt); }); }
+      if (!still) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+  var living = function () {
+    var win = $('lib-win'), sh = $('lib-sh');
+    if (!glow) {
+      win.innerHTML = '<div class="lib-view"></div>';
+      win._snow = snow(win, 1); win.appendChild(el('lib-frame'));
+      glow = light(sh, function (add) {
+        var g = geom(), n = sh.querySelectorAll('.lib-board').length;
+        rowsNow.forEach(function (r) { r.it.forEach(function (i) { if (!els[i.id].classList.contains('dim')) add(i.x, i.y, i.w, i.h); }); });
+        for (var i = 0; i < n; i++) add(0, P.top + g.H + i * g.step, g.w, P.board);
+      }, function (w) { var r = sh.getBoundingClientRect(), H = window.innerHeight; return { x: -50, y: H * 0.8 - r.top, r: Math.max(w * 1.9, H * 0.95) }; });
+    }
+    run(win, [win._snow, glow.draw]);
+  };
+  // Треск дров. Web Audio, чтобы звук слушался беззвучного режима iPhone и не прерывал музыку
+  var fire = { on: true, ctx: null, gain: null, src: null, buf: null };
+  try { fire.on = localStorage.getItem('bk_snd') !== '0'; } catch (e) {}
+  fire.mark = function () { var b = $('lib-snd'); if (!b) return; b.classList.toggle('off', !fire.on); b.setAttribute('aria-pressed', String(fire.on)); b.setAttribute('aria-label', fire.on ? 'Выключить треск камина' : 'Включить треск камина'); };
+  fire.set = function (v) { fire.on = v; try { localStorage.setItem('bk_snd', v ? '1' : '0'); } catch (e) {} D.haptic('tap'); if (v) fire.play(); else fire.stop(); fire.mark(); };
+  fire.stop = function () { if (fire.ctx && fire.gain) { fire.gain.gain.cancelScheduledValues(0); fire.gain.gain.setTargetAtTime(0, fire.ctx.currentTime, 0.12); var c = fire.ctx; clearTimeout(fire.t); fire.t = setTimeout(function () { c.suspend(); }, 600); } };
+  fire.play = function () {
+    fire.mark(); var A = window.AudioContext || window.webkitAudioContext; if (!fire.on || !A) return;
+    clearTimeout(fire.t);
+    if (!fire.ctx) { fire.ctx = new A(); fire.gain = fire.ctx.createGain(); fire.gain.gain.value = 0; fire.gain.connect(fire.ctx.destination); }
+    var c = fire.ctx; c.resume().catch(function () {});
+    var up = function () { fire.gain.gain.cancelScheduledValues(0); fire.gain.gain.setTargetAtTime(0.55, c.currentTime, 0.7); };
+    if (fire.src) { up(); return; }
+    if (fire.wait) return;
+    fire.wait = fetch(DIR + 'fire.mp3').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (d) { return new Promise(function (ok, no) { c.decodeAudioData(d, ok, no); }); }).then(function (b) {
+      // конец записи плавно переходит в начало, чтобы повтор не щёлкал
+      var n = b.length, f = Math.min(b.sampleRate, n >> 2), a = b.getChannelData(0), o = c.createBuffer(1, n - f, b.sampleRate), x = o.getChannelData(0), i;
+      for (i = 0; i < n - f; i++) x[i] = i < f ? a[i] * Math.sqrt(i / f) + a[n - f + i] * Math.sqrt(1 - i / f) : a[i];
+      fire.src = c.createBufferSource(); fire.src.buffer = o; fire.src.loop = true; fire.src.connect(fire.gain); fire.src.start();
+      if (fire.on && here()) up();
+    }).catch(function () { fire.wait = null; });
+  };
+  function here() { var v = $('view-bk'); return !!v && !v.hidden && !document.hidden; }
+  // Без нажатия браузер звук не пускает (раздел открыт ссылкой): включаем при первом касании
+  document.addEventListener('pointerdown', function () { if (fire.on && here() && (!fire.ctx || fire.ctx.state !== 'running')) fire.play(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) fire.stop(); else if (here()) { fire.play(); living(); } });
+  function leave() { fire.stop(); }
 
   /* ---------- перестановка: долгое нажатие поднимает книгу ---------- */
   function bindShelf(box) {
@@ -366,14 +476,21 @@
       }), name = function () { fb.textContent = isFace(b) ? 'Поставить корешком' : 'Поставить обложкой'; };
       name(); row.appendChild(fb);
     }
-    if (b.x === undefined) {
-      row.appendChild(btn('soft', 'Изменить', function () { form(b); }));
+    // значки справа вверху: переснять, исправить название и автора
+    var tools = el('lib-tools');
+    [['Переснять книгу', 'M4 8h3l1.500-2.500h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1M12 10a3.500 3.500 0 1 0 0 7a3.500 3.500 0 1 0 0-7', function () { shot('spine', {}, b); }],
+      ['Изменить название и автора', 'M4 20l1-4.500L16.500 4a1.800 1.800 0 0 1 2.500 0l1 1a1.800 1.800 0 0 1 0 2.500L8.500 19zM14.500 6l3.500 3.500', function () { form(b); }]].forEach(function (x) {
+      var i = el('lib-tl', 'button'); i.innerHTML = ic(x[1]); i.setAttribute('aria-label', x[0]); i.title = x[0];
+      i.addEventListener('click', function () { if (ready) x[2](); else D.toast('Полка ещё загружается', true); }); tools.appendChild(i);
+    });
+    o.appendChild(tools);
+    if (!own(b)) {
       var sure = false, rm = btn('soft', 'Убрать', function () {
         if (!sure) { sure = true; rm.textContent = 'Точно убрать?'; return; }
         var was = ST.o.slice(); ST.o = ST.o.filter(function (i) { return i !== b.id; });
         save().then(function () {
           delete ST.p[b.id]; ST.f = ST.f.filter(function (i) { return i !== b.id; }); delete BOOKS[b.id]; arrange(); shut();
-          return delItems(['bk_m_' + b.id].concat(dkeys(b.id, 's', b.ns), dkeys(b.id, 'c', b.nc)));
+          return delItems(['bk_m_' + b.id].concat(dkeys(b.ps, 's', b.ns), dkeys(b.pc, 'c', b.nc)));
         }).catch(function (e) { ST.o = was; D.toast(e.message, true); });
       });
       row.appendChild(rm);
@@ -400,13 +517,15 @@
     i.click();
   }
   // Экран снимка: сначала предложение снять, потом четыре угла поверх фото
-  function shot(kind, nb) {
+  // old – книга, которую переснимают: любой из двух снимков можно оставить прежним
+  function shot(kind, nb, old) {
     var spine = kind === 'spine', o = overlay(''), cap = el('lib-cap'); o.appendChild(cap);
-    cap.textContent = spine ? 'Сначала корешок' : 'Теперь обложка';
+    cap.textContent = (spine ? 'Сначала корешок' : 'Теперь обложка');
+    var next = function () { if (spine) shot('cover', nb, old); else if (old) reshoot(old, nb); else form(null, nb); };
     var area = el('lib-crop'), two = el('lib-two'); o.appendChild(area); o.appendChild(two);
     var hint = el('', 'p'); hint.style.cssText = 'position:absolute;left:32px;right:32px;top:50%;transform:translateY(-50%);margin:0;text-align:center;font-size:16px;line-height:1.5;color:#D9D3BD';
     hint.textContent = spine ? 'Снимите книгу корешком к себе, целиком в кадре.' : 'Снимите лицевую сторону той же книги. Держите её сзади, чтобы пальцы не закрывали край.'; area.appendChild(hint);
-    if (!spine) two.appendChild(btn('', 'Без обложки', function () { form(null, nb); }));
+    if (old || !spine) two.appendChild(btn('', old ? (spine ? 'Оставить старый' : 'Оставить старую') : 'Без обложки', next));
     two.appendChild(btn('y', 'Сфотографировать', function () { pick(function (c) { if (ov === o) crop(c); }); }));
     function crop(src) {
       area.innerHTML = ''; two.innerHTML = ''; cap.textContent = 'Поставьте точки на углы ' + (spine ? 'корешка' : 'обложки');
@@ -441,8 +560,9 @@
       two.appendChild(btn('y', 'Готово', function () {
         var r = warp(src, q, 520); if (!r) { D.toast('Углы пересеклись, поправьте точки', true); return; }
         var pic = pack(r, spine ? 12000 : 24000);
-        if (spine) { nb.s = +(r.width / r.height).toFixed(3); nb.si = pic; nb.col = mean(r); shot('cover', nb); }
-        else { nb.c = +(r.width / r.height).toFixed(3); nb.ci = pic; form(null, nb); }
+        if (spine) { nb.s = +(r.width / r.height).toFixed(3); nb.si = pic; nb.col = mean(r); }
+        else { nb.c = +(r.width / r.height).toFixed(3); nb.ci = pic; }
+        next();
       }));
     }
   }
@@ -495,39 +615,54 @@
       go.disabled = true;
       (edit ? change(b, tt, a.value.trim()) : create(nb, tt, a.value.trim())).then(function (id) {
         if (st === 2) delete ST.p[id]; else ST.p[id] = st;
-        return save().then(function () { shut(); D.haptic('success'); arrange(); els[id].setAttribute('aria-label', tt); if (!edit) setTimeout(function () { toBook(els[id]); }, 60); });
+        return save().then(function () { shut(); D.haptic('success'); arrange(); if (!edit) setTimeout(function () { toBook(els[id]); }, 60); });
       }).catch(function (e) { go.disabled = false; D.toast(e.message, true); });
     });
     c.appendChild(go); o.appendChild(c); stage3d(o, x, null);
   }
-  function meta(b) { return JSON.stringify({ t: b.t, a: b.a, s: b.s, c: b.c, col: b.col, ns: b.ns, nc: b.nc }); }
-  function change(b, t, a) {
-    var n = Object.assign({}, b, { t: t, a: a });
-    return setItem('bk_m_' + b.id, meta(n)).then(function () { b.t = t; b.a = a; return b.id; });
+  function meta(b) { return JSON.stringify({ t: b.t, a: b.a, s: b.s, c: b.c, col: b.col, ns: b.ns || 0, nc: b.nc || 0, ps: b.ps, pc: b.pc }); }
+  function cut(u) { return u ? u.slice(u.indexOf(',') + 1).match(new RegExp('.{1,' + PART + '}', 'g')) : []; }
+  // Запись книги с новыми полями и снимками. Порядок: новые снимки, описание, список правок, затем удаление старых снимков –
+  // оборванное сохранение оставляет книгу прежней
+  function commit(b, ch) {
+    var n = Object.assign({}, b, ch), pid = Date.now().toString(36), ks = [], vs = [], old = [], chain = Promise.resolve();
+    if (ch.si) { var s = cut(ch.si); if (b.ns) old = old.concat(dkeys(b.ps, 's', b.ns)); n.ns = s.length; n.ps = pid; ks = ks.concat(dkeys(pid, 's', s.length)); vs = vs.concat(s); }
+    if (ch.ci) { var c = cut(ch.ci); if (b.nc) old = old.concat(dkeys(b.pc, 'c', b.nc)); n.nc = c.length; n.pc = pid; ks = ks.concat(dkeys(pid, 'c', c.length)); vs = vs.concat(c); }
+    ks.forEach(function (k, i) { chain = chain.then(function () { return setItem(k, vs[i]); }); });
+    return chain.then(function () { return setItem('bk_m_' + n.id, meta(n)); }).then(function () {
+      if (!own(n) || ST.m.indexOf(n.id) >= 0) return;
+      ST.m.push(n.id); return save().catch(function (e) { ST.m.pop(); throw e; });
+    }).then(function () { BOOKS[n.id] = n; delItems(old); return n.id; }, function (e) { return delItems(ks).then(function () { throw e; }); });
   }
-  // Сначала картинки, потом описание, последней – запись в порядок полки (её делает form): оборванное сохранение не оставит битую книгу
+  function change(b, t, a) { return commit(b, { t: t, a: a }); }
   function create(nb, t, a) {
     if (nb.id && BOOKS[nb.id]) return change(BOOKS[nb.id], t, a);
-    var id = 'u' + Date.now().toString(36), cut = function (u) { return u ? u.slice(u.indexOf(',') + 1).match(new RegExp('.{1,' + PART + '}', 'g')) : []; };
-    var s = cut(nb.si), c = cut(nb.ci), b = { id: id, t: t, a: a, h: 0.93, c: nb.c, s: nb.s, col: nb.col, si: nb.si, ci: nb.ci, ns: s.length, nc: c.length };
-    var ks = dkeys(id, 's', s.length).concat(dkeys(id, 'c', c.length)), vs = s.concat(c), chain = Promise.resolve();
-    ks.forEach(function (k, i) { chain = chain.then(function () { return setItem(k, vs[i]); }); });
-    return chain.then(function () { return setItem('bk_m_' + id, meta(b)); }).then(function () { nb.id = id; BOOKS[id] = b; ST.o.push(id); return id; },
-      function (e) { return delItems(ks).then(function () { throw e; }); });
+    var id = 'u' + Date.now().toString(36);
+    return commit({ id: id, h: 0.93, c: nb.c, s: nb.s, col: nb.col }, nb.ci ? { t: t, a: a, si: nb.si, ci: nb.ci } : { t: t, a: a, si: nb.si })
+      .then(function () { nb.id = id; ST.o.push(id); return id; });
+  }
+  function reshoot(b, nb) {
+    var done = function () { viewer(BOOKS[b.id], els[b.id]); };
+    if (!nb.si && !nb.ci) { done(); return; }
+    D.toast('Сохраняю снимки');
+    commit(b, nb).then(function () { arrange(); D.haptic('success'); D.toast('Книга обновлена'); done(); }).catch(function (e) { D.toast(e.message, true); done(); });
   }
 
   /* ---------- карточка меню «Доп» ---------- */
   function menu(art, sub) {
     var w = art.clientWidth || 358, H = 100, row = layout(list(), 4000, H)[0], x = 0;
-    art.innerHTML = '';
+    var win = el('lib-view'), books = [];
+    art.innerHTML = ''; art.appendChild(win); var fall = snow(art, 1.5);
     if (row) {
       var x0 = row.it[0].x, tot = 0, n = 0; while (n < row.it.length && tot + row.it[n].w < w - 28) { tot += row.it[n].w + 1; n++; }
       x = (w - tot) / 2 - x0;
-      row.it.slice(0, n).forEach(function (it) { var e = el('lib-b', 'span'); paint(e, BOOKS[it.id], it); e.style.transform = 'translate(' + (it.x + x) + 'px,' + (110 - it.h) + 'px)'; art.appendChild(e); });
+      row.it.slice(0, n).forEach(function (it) { var e = el('lib-b', 'span'); paint(e, BOOKS[it.id], it); books.push([it.x + x, 110 - it.h, it.w, it.h]); e.style.transform = 'translate(' + (it.x + x) + 'px,' + (110 - it.h) + 'px)'; art.appendChild(e); });
     }
     var bd = el('lib-board'); bd.style.top = '110px'; art.appendChild(bd);
+    var lg = light(art, function (add) { books.forEach(function (q) { add(q[0], q[1], q[2], q[3]); }); add(0, 110, w, P.board); }, function (w) { return { x: -30, y: 120, r: w * 1.25 }; });
+    run(art, [fall, lg.draw]);
     var now = list().filter(function (i) { return stat(i) === 1; });
     sub.textContent = now.length ? 'Читаю: ' + BOOKS[now[0]].t : words(list().length) + ' на полке';
   }
-  window.BK = { init: function (deps) { D = deps; }, load: load, open: open, back: back, menu: menu };
+  window.BK = { init: function (deps) { D = deps; }, load: load, open: open, leave: leave, back: back, menu: menu };
 })();

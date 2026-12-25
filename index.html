@@ -678,10 +678,10 @@ h2+.rz-r{border-top:0}
   <section id="view-dp" hidden>
     <button class="dpc" id="dp-ar"><span class="dpc-art px dpc-study" id="dp-ar-art"></span><span class="dpc-t"><span><b>Занятия</b><small>Арабский и физкультура</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
     <button class="dpc" id="dp-rz"><span class="dpc-art px dpc-day" id="dp-rz-art"></span><span class="dpc-t"><span><b>Разбор дня</b><small id="dp-rz-sub"></small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
-    <button class="dpc" id="dp-bk"><span class="dpc-art lib-wall" id="dp-bk-art"></span><span class="dpc-t"><span><b>Моя библиотека</b><small id="dp-bk-sub"></small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
+    <button class="dpc" id="dp-bk"><span class="dpc-art lib-mini" id="dp-bk-art"></span><span class="dpc-t"><span><b>Моя библиотека</b><small id="dp-bk-sub"></small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
   </section>
 
-  <section id="view-bk" class="lib-wall" hidden>
+  <section id="view-bk" hidden>
     <div id="lib-main"></div>
   </section>
 
@@ -3788,7 +3788,7 @@ h2+.rz-r{border-top:0}
     arTgBack(false);
     if (view === 'dop') { dopText(); RZ.load().then(dopText); dopShelf(); BK.load().then(dopShelf); }
     if (view === 'razbor') RZ.open();
-    if (view === 'books') BK.open();
+    if (view === 'books') BK.open(); else BK.leave();
     if (view === 'summary' && S) { selDay = S.dayIndex; monthIdx = 0; renderWeek(); renderMonth(false); }
     if (view === 'arabic') { if (AR && ARC) arRender(); else arLoad(); }
     window.scrollTo(0, 0);
