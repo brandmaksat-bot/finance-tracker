@@ -145,11 +145,11 @@
   }
   function saveQuiet() { save().catch(function (e) { D.toast(e.message, true); }); }
   function list() { return ST.o.filter(function (i) { return BOOKS[i]; }); }
-  // Плашка 0 – прочитанное и то, что читается сейчас (с закладкой), 1 – хочу прочитать
-  var TAB = 0;
+  // Плашка 1 – хочу прочитать, с неё раздел открывается; 0 – прочитанное и то, что читается сейчас (с закладкой)
+  var TAB = 1;
   function tabOf(id) { return stat(id) === 0 ? 1 : 0; }
   function shelf(t) { return list().filter(function (i) { return tabOf(i) === (t === undefined ? TAB : t); }); }
-  function setTab(t) { TAB = t; zoom.reset(); window.scrollTo(0, 0); arrange(); }
+  function setTab(t) { TAB = t; zoom.reset(); window.scrollTo(0, 0); arrange(); prep(); }
 
   /* ---------- снимки для открытой книги ---------- */
   // Один Image на снимок: грузится заранее и сам же вставляется в книгу, поэтому пустой обложки при открытии не бывает
@@ -292,7 +292,7 @@
     var all = list(), now = all.filter(function (i) { return stat(i) === 1; }).length;
     $('lib-n').textContent = words(all.length) + (now ? ', читаю ' + now : '');
     [0, 1].forEach(function (t) { var e = $('lib-t' + t); e.classList.toggle('on', t === TAB); e.setAttribute('aria-pressed', String(t === TAB)); e.lastChild.textContent = shelf(t).length; });
-    $('lib-empty').hidden = !!ids.length; $('lib-empty').textContent = TAB ? 'Здесь появятся книги с отметкой «Хочу прочитать»' : 'Здесь появятся прочитанные книги';
+    $('lib-empty').hidden = !!ids.length; $('lib-empty').textContent = TAB ? 'Пока пусто. Добавьте книгу кнопкой «плюс» или откройте прочитанную и отметьте «Хочу прочитать»' : 'Здесь появятся прочитанные книги';
     return first;
   }
 
@@ -305,7 +305,7 @@
         '<button class="lib-i" id="lib-snd">' + ic('M12 3c1 3.500 5 5.500 5 10.500a5 5 0 0 1-10 0c0-2 1-3.500 2-4.500c.3 1.500 1 2.300 2 2.500c-.5-3 0-6 1-8.500') + '</button>' +
         '<button class="lib-i main" id="lib-add" aria-label="Добавить книгу">' + ic('M12 5v14M5 12h14') + '</button></div>' +
         '<input class="lib-q" id="lib-q" type="search" placeholder="Название или автор" autocomplete="off" enterkeyhint="search" hidden>' +
-        '<div class="lib-tabs"><button id="lib-t0">Прочитанное<span class="num"></span></button><button id="lib-t1">Хочу прочитать<span class="num"></span></button></div></div>' +
+        '<div class="lib-tabs"><button id="lib-t1">Хочу прочитать<span class="num"></span></button><button id="lib-t0">Прочитанное<span class="num"></span></button></div></div>' +
         '<div id="lib-err"></div><div class="lib-pan" id="lib-pan"><div class="lib-sh" id="lib-sh"><div class="lib-ly" id="lib-ly"></div><div class="lib-empty" id="lib-empty" hidden></div></div></div>';
       $('lib-back').addEventListener('click', function () { D.exit(); });
       $('lib-find').addEventListener('click', function () {
@@ -458,7 +458,7 @@
   // Без нажатия браузер звук не пускает (раздел открыт ссылкой): включаем при первом касании
   document.addEventListener('pointerdown', function () { if (fire.on && here() && (!fire.ctx || fire.ctx.state !== 'running')) fire.play(); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) fire.stop(); else if (here()) { fire.play(); living(); } });
-  function leave() { fire.stop(); zoom.reset(); }
+  function leave() { fire.stop(); zoom.reset(); TAB = 1; }
 
   function gone(e, v) { if (e) { e.classList.toggle('gone', v); view.draw(); if (glow) glow.dirty = true; } }
 
