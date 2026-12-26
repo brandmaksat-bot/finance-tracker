@@ -1,4 +1,4 @@
-/* Живая карта слободы. Город нарисован заранее (map_day.webp, map_mask.png – генератор city.py),
+/* Живая карта слободы. Город нарисован заранее (map_day.webp, map_mask.webp – генератор city.py),
    здесь – свет по времени суток, люди, повозки, трамвай, лодки, дым, вода.
    MAP.mount(узел, { places: [{id, name, show, seen}], cur }) – вставить карту; MAP.setHour(ч) – время вручную, null – по часам телефона. */
 window.MAP = (function () {
@@ -7,22 +7,23 @@ window.MAP = (function () {
   var W = CITY.w, H = CITY.h, PX = CITY.k[0], CS = CITY.k[1], SN = CITY.k[2], SPY = CITY.k[3], OX = CITY.k[5], OY = CITY.k[6];
   function X(u, v) { return (u * CS + v * SN) * PX + OX; }
   function Y(u, v) { return (v * CS - u * SN) * SPY * PX + OY; }
-  var V = '?v=3', DIR = 'arabic/', season = 1; // 1 осень, 2 предзимье, 3 лёд на Булаке, 4 лёд на Кабане, 5 глубокий снег
+  var V = '?v=4', DIR = 'arabic/', season = 1; // 1 осень, 2 предзимье, 3 лёд на Булаке, 4 лёд на Кабане, 5 глубокий снег
   var img = {}, dep = null, winI = null, winT = null, wat = [], spr = null, ready = false, loading = null, fixed = null;
-  var lit = null, half = null, litKey = '', tint = [1, 1, 1], dark = 0;
+  var lit = null, half = null, litKey = '', litN = 0, tint = [1, 1, 1], dark = 0;
   var still = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)');
 
   function cv(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
   function load() {
     if (loading) return loading;
     var S = season, sx = S > 1 ? S : '';
-    function pic(n, f) { return new Promise(function (ok, no) { var i = new Image(); i.onload = function () { img[n] = i; ok(); }; i.onerror = function () { no(new Error('Карта не загрузилась')); }; i.src = DIR + f + V; }); }
-    loading = Promise.all([pic('day' + S, 'map_day' + sx + '.webp'), pic('mask' + S, 'map_mask' + sx + '.png'), spr || pic('spr', 'map_sprites.png')]).then(function () {
+    function pic(n, f) { return new Promise(function (ok, no) { var i = new Image(); i.onload = function () { function fin() { img[n] = i; ok(); } if (i.decode) i.decode().then(fin, fin); else fin(); }; i.onerror = function () { no(new Error('Карта не загрузилась')); }; i.src = DIR + f + V; }); }
+    loading = Promise.all([pic('day' + S, 'map_day' + sx + '.webp'), pic('mask' + S, 'map_mask' + sx + '.webp'), spr || pic('spr', 'map_sprites.png')]).then(function () {
       if (S !== season) return load();                 // пока грузилось, сцена ушла вперёд
       img.day = img['day' + S]; img.mask = img['mask' + S]; delete img['day' + S]; delete img['mask' + S]; wat = []; litKey = '';
       // маска: R – глубина (насколько ниже стоит предмет), G – порог окна, B – вода; читаем полосами, чтобы не держать лишнюю память
       dep = new Uint8Array(W * H); var wi = [], wt = [], B = 200, c = cv(W, B), g = c.getContext('2d', { willReadFrequently: true });
-      for (var y = 0; y < H; y += B) {
+      var y = 0; function band() { var t0 = performance.now(); for (; y < H; y += B) {
+        if (performance.now() - t0 > 7) return new Promise(function (ok) { setTimeout(ok, 0); }).then(band);   // порциями, чтобы экран не замирал
         g.clearRect(0, 0, W, B); g.drawImage(img.mask, 0, -y);
         var d = g.getImageData(0, 0, W, B).data, n = W * Math.min(B, H - y), o = y * W;
         for (var i = 0, p = 0; i < n; i++, p += 4) {
@@ -30,11 +31,12 @@ window.MAP = (function () {
           if (d[p + 1] > 0) { wi.push(o + i); wt.push(d[p + 1]); }
           if (d[p + 2] > 200 && (i * 7919 + y * 31) % 397 === 0) wat.push(o + i);
         }
-      }
+      } }
+      return Promise.resolve(band()).then(function () { if (S !== season) return load();
       winI = new Uint32Array(wi); winT = new Uint8Array(wt); img.mask = null;
       if (!spr) { var s = cv(img.spr.width, img.spr.height), sg = s.getContext('2d', { willReadFrequently: true }); sg.drawImage(img.spr, 0, 0);
       spr = { w: s.width, d: sg.getImageData(0, 0, s.width, s.height).data, half: s.width / 2 }; img.spr = null; }
-      ready = true;
+      ready = true; });
     }).catch(function (e) { if (S === season) loading = null; throw e; });
     return loading;
   }
@@ -50,7 +52,7 @@ window.MAP = (function () {
   function at(h) { for (var i = 1; i < KEY.length; i++) if (h <= KEY[i][0]) { var a = KEY[i - 1], b = KEY[i], t = (h - a[0]) / (b[0] - a[0]); return a.map(function (x, j) { return x + (b[j] - x) * t; }); } return KEY[0]; }
   function css(c) { return 'rgb(' + c.map(function (x) { return Math.round(Math.min(1, x) * 255); }).join(',') + ')'; }
   function relight() {
-    var h = hour(), key = String(Math.floor(h * 12)); if (key === litKey) return; litKey = key;
+    var h = hour(), key = String(Math.floor(h * 12)); if (key === litKey) return; litKey = key; litN++;
     var k = at(sunny(h)), g, i; tint = [k[1], k[2], k[3]]; dark = k[4]; var share = k[5] * 233; if (season > 1) { // закат на снегу розово-сиреневый: в рыжем снег похож на песок
       if (tint[2] < tint[0]) { tint[2] += (tint[0] - tint[2]) * .75; tint[1] += (tint[0] - tint[1]) * .12; }
       tint = tint.map(function (x) { return x * (dark > .5 ? .86 : 1); });
@@ -167,8 +169,13 @@ window.MAP = (function () {
   function draw(m, t) {
     var g = m.g, z = m.z, s = z * m.dpr, x0 = m.x, y0 = m.y, vw = m.vw / z, vh = m.vh / z, h = hour(), day = 1 - dark, i;
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-    var big = z >= .75; g.imageSmoothingEnabled = !(big && Math.abs(s - Math.round(s)) < .01); g.imageSmoothingQuality = 'high';
-    if (big) g.drawImage(lit, x0, y0, vw, vh, 0, 0, m.cv.width, m.cv.height); else g.drawImage(half, x0 / 2, y0 / 2, vw / 2, vh / 2, 0, 0, m.cv.width, m.cv.height);
+    // город лежит на отдельном слое и рисуется заново, только когда сдвинули карту или сменился свет; каждый кадр – лишь то, что движется
+    var big = z >= .75, b_ = m.bg || g, bk = [x0, y0, s, m.cv.width, m.cv.height, litN].join();
+    if (m.bg) g.clearRect(0, 0, m.cv.width, m.cv.height);
+    if (!m.bg || m.bk !== bk) {
+      m.bk = bk; b_.imageSmoothingEnabled = !(big && Math.abs(s - Math.round(s)) < .01); b_.imageSmoothingQuality = 'medium';
+      if (big) b_.drawImage(lit, x0, y0, vw, vh, 0, 0, m.cv.width, m.cv.height); else b_.drawImage(half, x0 / 2, y0 / 2, vw / 2, vh / 2, 0, 0, m.cv.width, m.cv.height);
+    }
     g.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
     function vis(x, y, r) { return x > x0 - r && x < x0 + vw + r && y > y0 - r && y < y0 + vh + r; }
     // вода: блики
@@ -252,16 +259,16 @@ window.MAP = (function () {
     if (M) { if (M.full) M.full(false); M.dead = true; }
     var by = {}; o.places.forEach(function (p) { by[p.id] = p; });
     var f = CITY.pl[o.focus] || CITY.pl.medrese, cur = CITY.pl[o.cur] ? o.cur : '';
-    vp.innerHTML = '<canvas aria-hidden="true"></canvas><div class="mp-l"></div><div class="mp-w">Карта загружается…</div><div class="pxmap-bt"><button type="button" class="alt full" id="ar-map-full">На весь экран</button><button type="button" class="alt" id="ar-map-all">Общий вид</button><button type="button" id="ar-map-go" hidden>' + (cur ? 'К сцене' : 'В центр') + '</button></div>';
-    var c = vp.querySelector('canvas'), box = vp.querySelector('.mp-l'), wait = vp.querySelector('.mp-w'), all = vp.querySelector('#ar-map-all'), go = vp.querySelector('#ar-map-go'), fb = vp.querySelector('#ar-map-full'), hole = null;
-    var m = M = { cv: c, g: c.getContext('2d', { alpha: false }), dpr: Math.min(3, window.devicePixelRatio || 1), vw: 0, vh: 0, z: 1, x: 0, y: 0, dead: false }, labs = [], anim = 0, dirty = true;
+    vp.innerHTML = '<canvas aria-hidden="true"></canvas><canvas aria-hidden="true"></canvas><div class="mp-l"></div><div class="mp-w">Карта загружается…</div><div class="pxmap-bt"><button type="button" class="alt full" id="ar-map-full">На весь экран</button><button type="button" class="alt" id="ar-map-all">Общий вид</button><button type="button" id="ar-map-go" hidden>' + (cur ? 'К сцене' : 'В центр') + '</button></div>';
+    var c0 = vp.querySelector('canvas'), c = c0.nextSibling, box = vp.querySelector('.mp-l'), wait = vp.querySelector('.mp-w'), all = vp.querySelector('#ar-map-all'), go = vp.querySelector('#ar-map-go'), fb = vp.querySelector('#ar-map-full'), hole = null;
+    var m = M = { cv: c, g: c.getContext('2d'), bg: c0.getContext('2d', { alpha: false }), bk: '', dpr: Math.min(2, window.devicePixelRatio || 1), vw: 0, vh: 0, z: 1, x: 0, y: 0, dead: false }, labs = [], anim = 0, dirty = true;
     o.places.forEach(function (p) { var q = CITY.pl[p.id]; if (!q || !p.show) return; var e = document.createElement('span'); e.className = 'lb' + (p.id === cur ? ' cur' : p.seen ? ' seen' : ''); e.textContent = p.name; box.appendChild(e); labs.push({ e: e, x: q[0], y: q[1] + 5, cur: p.id === cur, w: 0 }); });
     if (cur) { var pu = document.createElement('i'); pu.className = 'mp-p'; box.appendChild(pu); labs.push({ e: pu, x: f[0], y: f[1] - 2, pulse: true }); }
     function size() {
       var w = vp.clientWidth, h = vp.clientHeight; if (!w || !h || (w === m.vw && h === m.vh)) return;
       var mx = m.x + m.vw / 2 / m.z, my = m.y + m.vh / 2 / m.z, was = m.vw, ov = was && all.hidden;
-      m.dpr = Math.min(hole ? 2 : 3, window.devicePixelRatio || 1);   // на весь экран точек вшестеро больше – берегём плавность
-      m.vw = w; m.vh = h; c.width = Math.round(w * m.dpr); c.height = Math.round(h * m.dpr); m.min = Math.max(w / W, h / H); labs.forEach(function (l) { l.w = l.e.offsetWidth; l.h = l.e.offsetHeight; });
+      m.dpr = Math.min(2, window.devicePixelRatio || 1);   // точка карты = 3 точки экрана ровно: чётко и вдвое легче, чем при 3
+      m.vw = w; m.vh = h; c0.width = c.width = Math.round(w * m.dpr); c0.height = c.height = Math.round(h * m.dpr); m.bk = ''; m.min = Math.max(w / W, h / H); labs.forEach(function (l) { l.w = l.e.offsetWidth; l.h = l.e.offsetHeight; });
       if (was) look(mx, my, ov ? m.min : m.z); else clamp();   // смена размера не сдвигает то, на что смотрят
       dirty = true;
     }
@@ -346,7 +353,7 @@ window.MAP = (function () {
   }
   function card(box) {
     if (box.mapOn) return; box.mapOn = true;
-    var c = document.createElement('canvas'), m = { cv: c, g: c.getContext('2d', { alpha: false }), dpr: Math.min(3, window.devicePixelRatio || 1), vw: 0, vh: 0, z: 1, x: 0, y: 0 };
+    var c = document.createElement('canvas'), m = { cv: c, g: c.getContext('2d', { alpha: false }), dpr: Math.min(2, window.devicePixelRatio || 1), vw: 0, vh: 0, z: 1, x: 0, y: 0 };
     c.setAttribute('aria-hidden', 'true');
     load().then(function () {
       box.appendChild(c); var seen = true, prev = 0, acc = 1, last = 0, clock = performance.now() / 1000 % 5000, h0 = hour(), was = season;
