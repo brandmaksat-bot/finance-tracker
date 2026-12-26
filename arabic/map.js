@@ -380,7 +380,7 @@ window.MAP = (function () {
     fb.onclick = function () { m.full(!hole); };
     all.onclick = function () { fly(W * .508, H / 2, m.min); }; go.onclick = function () { fly.apply(null, homeAt()); };
     // Telegram сворачивает приложение вертикальным свайпом – на время касания карты свайп выключаем
-    var tg = window.Telegram && Telegram.WebApp, swOff = false, pt = {}, base = null, trail = [], pinched = 0, moved = false;
+    var tg = window.Telegram && Telegram.WebApp, swOff = false, pt = {}, base = null, trail = [], zoom = null, moved = false;
     var ZM = 3;
     function mid() { var k = Object.keys(pt); if (!k.length) return null; var a = pt[k[0]], b = pt[k[1]] || a; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y), n: k.length }; }
     function loc(e) { var r = vp.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
@@ -388,23 +388,30 @@ window.MAP = (function () {
     function grab(from, to, z) { z = Math.max(m.min, Math.min(ZM, z)); m.x += from.x / m.z - to.x / z; m.y += from.y / m.z - to.y / z; m.z = z; clamp(); dirty = true; }
     vp.onpointerdown = function (e) {
       if (e.target.closest('.pxmap-bt,.mp-w')) return; anim++; if (e.isPrimary) pt = {};   // первый палец – жест с чистого листа, даже если система «потеряла» прошлый
-      if (!mid()) moved = false; if (Object.keys(pt).length > 1) return;                    // третий палец не участвует
-      pt[e.pointerId] = loc(e); base = mid(); trail = []; if (base.n > 1) moved = true;
+      if (!mid()) { moved = false; zoom = null; } if (Object.keys(pt).length > 1) return;                    // третий палец не участвует
+      pt[e.pointerId] = loc(e); base = mid(); trail = []; if (base.n > 1) { moved = true; zoom = { x: m.x, y: m.y, z: m.z, d: base.d, ax: base.x, ay: base.y, on: false }; }
       try { vp.setPointerCapture(e.pointerId); } catch (er) {} vp.classList.add('drag');
       if (tg && tg.disableVerticalSwipes && tg.isVerticalSwipesEnabled) { tg.disableVerticalSwipes(); swOff = true; }
     };
     vp.onpointermove = function (e) {
       if (!pt[e.pointerId]) return; e.preventDefault(); pt[e.pointerId] = loc(e); var c = mid();
+      // Два пальца – только масштаб. Точка между пальцами закреплена с начала жеста и до конца: пальцы могут съезжать и дрожать,
+      // карта от этого не сдвигается, а обратный зум возвращает всё ровно туда, где было. Всё считается от начала жеста, ошибка не копится.
+      if (zoom) {
+        if (c.n < 2) return;                                                 // один палец уже убран: до нового касания карта стоит
+        if (!zoom.on) { if (Math.abs(c.d - zoom.d) < 6) return; zoom.on = true; zoom.d = Math.max(24, c.d); }
+        var z = Math.max(m.min, Math.min(ZM, zoom.z * c.d / zoom.d)); m.z = z; m.x = zoom.x + zoom.ax / zoom.z - zoom.ax / z; m.y = zoom.y + zoom.ay / zoom.z - zoom.ay / z; clamp(); dirty = true; return;
+      }
       if (!moved) { if (Math.hypot(c.x - base.x, c.y - base.y) < 5) return; moved = true; }
-      grab(base, c, c.n > 1 && base.d > 20 && c.d > 20 ? m.z * c.d / base.d : m.z); base = c;
-      if (c.n > 1) pinched = performance.now(); else { var t = performance.now(); trail.push([t, c.x, c.y]); while (trail.length > 2 && t - trail[0][0] > 90) trail.shift(); }
+      grab(base, c, m.z); base = c;
+      var t = performance.now(); trail.push([t, c.x, c.y]); while (trail.length > 2 && t - trail[0][0] > 90) trail.shift();
     };
     vp.onpointerup = vp.onpointercancel = function (e) {
-      var p = pt[e.pointerId]; if (!p) return; delete pt[e.pointerId]; base = mid(); if (base) { trail = []; pinched = performance.now(); return; } vp.classList.remove('drag');
+      var p = pt[e.pointerId]; if (!p) return; delete pt[e.pointerId]; base = mid(); if (base) { trail = []; return; } vp.classList.remove('drag');
       if (swOff) { tg.enableVerticalSwipes(); swOff = false; }
       if (!moved) { if (e.type === 'pointerup' && m.z < .6) fly(m.x + p.x / m.z, m.y + p.y / m.z, 1.5); return; }
       // карта докатывается только после броска одним пальцем: после зума она стоит там, где её оставили
-      var now = performance.now(), a = trail[0], b = trail[trail.length - 1]; if (e.type !== 'pointerup' || trail.length < 2 || now - b[0] > 60 || now - pinched < 300) return;
+      var now = performance.now(), a = trail[0], b = trail[trail.length - 1]; if (zoom || e.type !== 'pointerup' || trail.length < 2 || now - b[0] > 60) return;
       var dt = Math.max(16, b[0] - a[0]), vx = (b[1] - a[1]) / dt, vy = (b[2] - a[2]) / dt, v = Math.hypot(vx, vy), k = v > 2 ? 2 / v : 1, t0 = now, id = ++anim; if (v < .12) return; vx *= k; vy *= k;
       requestAnimationFrame(function s(t) { if (id !== anim || m.dead) return; var d = Math.max(0, Math.min(40, t - t0)); t0 = t; m.x -= vx * d / m.z; m.y -= vy * d / m.z; vx *= Math.pow(.995, d); vy *= Math.pow(.995, d); clamp(); dirty = true; if (Math.abs(vx) + Math.abs(vy) > .02) requestAnimationFrame(s); });
     };
