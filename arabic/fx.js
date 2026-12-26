@@ -1,5 +1,5 @@
 /* Оживление экранов: печать за задание дня, улика на столе, лампа угрозы. Крупные пиксели на canvas, без библиотек.
-   FX.seal(canvas, {date}) · FX.clue(canvas, {item})  – после FX.load(clues.json) · FX.lamp(canvas, {level}) → { step(dt), press(), release(dx, dy), … } */
+   FX.seal(canvas, {date}) · FX.clue(canvas, {item})  – после FX.load(clues.json) → { step(dt), press(), release(dx, dy), … } */
 (function () {
   'use strict';
   var W = 176, BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(function (x) { return x / 16 - 0.47; });
@@ -317,76 +317,5 @@
     draw(); return runner(cv, me, opt);
   }
 
-  /* --- 3. лампа угрозы: 0 – спокойно, 6 – гость у окна --- */
-  function lamp(cv, opt) {
-    opt = opt || {};
-    var H = 104; cv.width = W; cv.height = H;
-    var cx = cv.getContext('2d'), img = cx.createImageData(W, H), px = img.data, t = 0, lv = opt.level || 0, to = lv, smoke = [];
-    var LX = 38, FY = 50, X0 = 78, X1 = 164, Y0 = 9, Y1 = 71;       // лампа и проём окна
-    var me = { set: function (n) { to = n; }, step: step, get level() { return lv; } }, C = new Float32Array(W * H * 3), Z = new Uint8Array(W * H); // Z: 1 – за окном, 2 – сама лампа
-    function r(x, y, w, h, c, z) { c = typeof c === 'string' ? hex(c) : c; for (var j = Math.max(0, Math.round(y)); j < Math.min(H, Math.round(y + h)); j++) for (var i = Math.max(0, Math.round(x)); i < Math.min(W, Math.round(x + w)); i++) { if (z === 1 && (i < X0 || i >= X1 || j < Y0 || j >= Y1)) continue; var o = j * W + i; C[o * 3] = c[0]; C[o * 3 + 1] = c[1]; C[o * 3 + 2] = c[2]; Z[o] = z || 0; } }
-    function rows(x, y, a, c, z) { a.forEach(function (s, j) { for (var i = 0; i < s.length; i++) if (s.charAt(i) !== '.') r(x + i, y + j, 1, 1, typeof c === 'object' ? c[s.charAt(i)] : c, z); }); }
-    var HORSE = ['...........................................##..', '................#########..................###.', '...............###########................#####', '..............####.....####..............######', '..............###.......###............#####.##', '..............###.......###..#################.', '..............###.......#######################', '........###################.##################.', '....#######################.#################..', '...########################..################..', '....#####################....##..##....##..##..', '...##...##.........##...##...##...#....##...#..', '..#..###..#.......#..###..#..#....#....#....#..', '..#..###..#.......#..###..#..#....#....#....#..', '...##...##.........##...##...##...##...##...##.'];
-    var BACK = null;
-    function build() {
-      var i, j;
-      for (j = 0; j < H; j++) for (i = 0; i < W; i++) r(i, j, 1, 1, j < 80 ? (hash(Math.floor(i / 5), Math.floor(j / 4)) > 0.82 ? 'B9A58A' : 'C6B296') : 'A0683C'); // белёная стена и стол
-      for (j = 80; j < H; j++) for (i = 0; i < W; i++) if (j === 80) r(i, j, 1, 1, 'D29A60'); else if (hash(Math.floor(i / 11 + j * 3), j) > 0.72) r(i, j, 1, 1, '8E5A32');
-      r(X0 - 7, Y0 - 7, X1 - X0 + 14, Y1 - Y0 + 14, '6E4326'); r(X0 - 7, Y0 - 7, X1 - X0 + 14, 1, 'A06A3E'); r(X0 - 7, Y0 - 7, 1, Y1 - Y0 + 14, 'A06A3E'); r(X0 - 2, Y0 - 2, X1 - X0 + 4, Y1 - Y0 + 4, '3E2414');
-      r(X0 - 11, Y1 + 4, X1 - X0 + 22, 6, '8E5A34'); r(X0 - 11, Y1 + 4, X1 - X0 + 22, 1, 'C08850');
-      for (j = Y0; j < Y1; j++) for (i = X0; i < X1; i++) { var k = (j - Y0) / 44; r(i, j, 1, 1, [mix(16, 44, k) + BAYER[(j & 3) * 4 + (i & 3)] * 9, mix(22, 58, k) + BAYER[(j & 3) * 4 + (i & 3)] * 9, mix(52, 104, k) + BAYER[(j & 3) * 4 + (i & 3)] * 12], 1); }
-      for (i = 0; i < 16; i++) r(X0 + hash(i, 1) * 84, Y0 + hash(i, 2) * 26, 1, 1, i % 3 ? '8FA6D6' : 'E6ECF8', 1);
-      r(146, 15, 8, 8, 'E9E4C8', 1); r(145, 17, 1, 4, 'E9E4C8', 1); r(154, 17, 1, 4, 'E9E4C8', 1); r(143, 14, 8, 7, [22, 29, 62], 1); // месяц
-      // Крыши и мечеть слободы: минарет на крыше
-      r(78, 47, 86, 3, '141B34', 1); r(84, 42, 20, 6, '141B34', 1); r(87, 40, 14, 2, '141B34', 1); r(92, 27, 4, 14, '141B34', 1); r(91, 31, 6, 1, '141B34', 1); r(93, 23, 2, 4, '141B34', 1); r(108, 43, 17, 6, '141B34', 1); r(111, 41, 11, 2, '141B34', 1); r(134, 44, 22, 5, '141B34', 1);
-      r(113, 45, 2, 2, 'E3B45A', 1);
-      r(78, 50, 86, 24, '222A44', 1); for (i = 0; i < 60; i++) r(X0 + hash(i, 7) * 84, 51 + hash(i, 8) * 19, 3, 1, i % 2 ? '1B2238' : '2C3654', 1);
-      r(78, 48, 12, 14, '10162B', 1); r(150, 48, 14, 14, '10162B', 1); for (i = 0; i < 12; i += 3) { r(79 + i, 46, 2, 2, '10162B', 1); r(151 + i, 46, 2, 2, '10162B', 1); } // забор и ворота
-      BACK = [C.slice(), Z.slice()];
-    }
-    function book(x, y, w, c, tilt) { r(x + (tilt || 0), y, w, 5, c); r(x + (tilt || 0), y, w, 1, [255, 235, 200]); r(x + (tilt || 0) + w - 1, y + 1, 1, 3, 'EADFC4'); r(x + (tilt || 0) + 3, y + 1, 2, 4, 'C9A040'); }
-    function step(dt) {
-      t += dt; lv = lv < to ? Math.min(to, lv + dt * 1.6) : Math.max(to, lv - dt * 1.6);
-      if (!BACK) build(); C.set(BACK[0]); Z.set(BACK[1]);
-      var n = Math.round(lv), i, j, sw = Math.sin(t * 1.3);
-      // Приметы копятся: каждая ступень добавляет свою
-      if (n >= 3) rows(97, 45 + 2, HORSE.map(function (s, y) { return y > 10 && y < 14 && Math.sin(t * 0.9) > 0.8 ? s.replace(/##\.\.##\.$/, '#.#.##.') : s; }), '0A0E1D', 1), r(110, 53, 1, 2, Math.sin(t * 7) > -0.7 ? 'FFC860' : 'C08030', 1);
-      if (n === 5) { r(140 + Math.round(sw), 48, 5, 5, '05070F', 1); r(138 + Math.round(sw), 53, 9, 15, '05070F', 1); r(135 + Math.round(sw), 60, 2, 3, 'FFC860', 1); r(134 + Math.round(sw), 59, 4, 1, '6A4A20', 1); }
-      if (n >= 6) { var b = Math.sin(t * 1.6) > 0 ? 1 : 0; // гость в армяке и шапке вплотную к стеклу
-        var gx = 142;
-        for (j = 0; j < 62; j++) { // силуэт по строкам: шапка, лицо, шея, покатые плечи
-          var hw = j < 3 ? 5 + j : j < 8 ? 8 : j < 11 ? 10 : j < 22 ? 7 - (j > 19 ? j - 19 : 0) : j < 26 ? 5 + (j - 22) * 2 : Math.min(21, 13 + (j - 26) * 1.3), yy = 12 + b + j;
-          r(gx - hw, yy, hw * 2, 1, j < 11 ? '0C1020' : '04060D', 1); r(gx + hw - 1, yy, 1, 1, '5A6A9A', 1); if (j < 11 && j % 2) r(gx - hw + 2, yy, hw * 2 - 4, 1, '141A30', 1);
-        }
-        if ((t % 3.7) > 0.16) { r(gx - 5, 26 + b, 3, 1, 'E8EEFF', 1); r(gx + 2, 26 + b, 3, 1, 'E8EEFF', 1); } }
-      r(119, Y0, 3, Y1 - Y0, '5A3620'); r(119, Y0, 1, Y1 - Y0, '8A5834'); r(X0, 37, X1 - X0, 3, '5A3620'); r(X0, 37, X1 - X0, 1, '8A5834');
-      if (n >= 1) for (i = 0; i < 26; i++) r(71 + hash(i, 21) * 26 * (0.4 + hash(i, 3)), Y1 + 3 - (hash(i, 5) > 0.6 ? 1 : 0) - (hash(i, 9) > 0.85 ? 1 : 0), 2, 1, i % 3 ? 'FFE08A' : 'D9A84A');
-      if (n >= 4) { book(4, 90, 22, '7A2E24', 5); book(5, 85, 20, '2F5D50', -3); r(6, 79, 5, 6, '2C4A7A'); } else { book(4, 90, 22, '7A2E24'); book(5, 85, 20, '2F5D50'); book(4, 80, 21, '2C4A7A'); }
-      if (n >= 2) { [[62, 88, 15], [84, 94, 17], [74, 84, 12], [108, 90, 14]].forEach(function (p, k) { r(p[0], p[1], p[2], 7, k % 2 ? 'E6D8B8' : 'D8C7A2'); r(p[0], p[1], 2, 7, '9A4A34'); for (j = 2; j < 6; j += 2) r(p[0] + 4, p[1] + j, p[2] - 6, 1, '6A5A6A'); }); r(98, 88, 5, 2, 'D8C7A2'); r(126, 97, 3, 2, 'D8C7A2'); }
-      // Лампа: резервуар, горелка, стекло
-      r(LX - 13, 90, 27, 4, 'A8752E', 2); r(LX - 13, 90, 27, 1, 'F0C878', 2); r(LX - 4, 84, 9, 6, 'A8752E', 2); r(LX - 11, 70, 23, 14, '3E7A6A', 2); r(LX - 13, 73, 27, 8, '3E7A6A', 2); r(LX - 9, 72, 3, 9, '8FC8B0', 2); r(LX - 11, 82, 23, 2, '27544A', 2);
-      r(LX - 6, 64, 13, 6, 'C08A38', 2); r(LX - 6, 64, 13, 1, 'F0C878', 2); r(LX + 7, 66, 5, 2, 'C08A38', 2);
-      var fl = Math.sin(t * 11) * 0.5 + Math.sin(t * 17.3) * 0.35 + Math.sin(t * 5.1) * 0.3, weak = lv / 6, pow = mix(1, 0.32, weak) * (1 + fl * mix(0.03, 0.2, weak * weak));
-      if (lv > 5.5 && Math.sin(t * 2.1) > 0.86) pow *= 0.45;
-      var fh = Math.max(2, Math.round(mix(17, 4, weak) + fl * 1.2)), soot = Math.round(mix(0, 15, cl(weak * 1.2 - 0.2)));
-      // Свет: тёплый от лампы, холодный из окна
-      for (j = 0; j < H; j++) for (i = 0; i < W; i++) {
-        var o = j * W + i, d = Math.sqrt((i - LX) * (i - LX) + (j - FY) * (j - FY) * 1.25), z = Z[o], b0 = BAYER[(j & 3) * 4 + (i & 3)];
-        var a = z === 1 ? 1 : pow * 1.25 / (1 + Math.pow(d / 62, 2) * 1.3), R, Gg, B;
-        if (z === 1) { var g = pow * 14 / (1 + d / 60); R = C[o * 3] + g * 1.3; Gg = C[o * 3 + 1] + g * 0.8; B = C[o * 3 + 2]; }
-        else { if (j < 80 && Math.abs(i - LX) < 9 && j < 34) a *= 1; a = Math.round((a + b0 * 0.13) * 8) / 8; a = Math.max(0.06, a); var cold = j > 76 && i > 74 ? 0.13 : 0.05; R = C[o * 3] * (a * 1.08 + cold * 0.5); Gg = C[o * 3 + 1] * (a * 0.86 + cold * 0.7); B = C[o * 3 + 2] * (a * 0.58 + cold * 1.5); }
-        px[o * 4] = Math.min(255, R); px[o * 4 + 1] = Math.min(255, Gg); px[o * 4 + 2] = Math.min(255, B); px[o * 4 + 3] = 255;
-      }
-      function p(x, y, c, k) { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return; var o = (y * W + x) * 4; for (var q = 0; q < 3; q++) px[o + q] = mix(px[o + q], c[q], k); }
-      // Стекло с копотью сверху, огонь и дым
-      for (j = 24; j < 64; j++) { var hw = j < 40 ? 4 : j < 46 ? 4 + (j - 40) * 0.7 : j < 58 ? 8 : 8 - (j - 58) * 0.5; hw = Math.round(hw);
-        for (i = -hw; i <= hw; i++) { var e = Math.abs(i) === hw; p(LX + i, j, [255, 226, 160], e ? 0.35 + pow * 0.3 : 0.1 + pow * 0.16); if (j < 26 + soot && (e || hash(i, j) < 1 - (j - 24) / (soot + 2))) p(LX + i, j, [16, 11, 9], 0.8); } p(LX - hw + 1, j, [255, 250, 230], 0.35 * pow); }
-      for (j = 0; j < fh; j++) { var kf = j / fh, wd = Math.max(0, Math.round((kf < 0.35 ? 2 + kf * 5 : 4 * (1 - kf) * 1.35) * mix(1, 0.55, weak))), off = Math.round(fl * kf * 1.4); for (i = -wd; i <= wd; i++) p(LX + i + off, 63 - j, Math.abs(i) < wd * 0.55 && kf < 0.7 ? [255, 250, 214] : weak > 0.75 ? [240, 120, 40] : [255, 186, 66], 1); }
-      if (Math.random() < dt * mix(0, 26, cl(weak * 1.6 - 0.6))) smoke.push({ x: LX + Math.random() * 4 - 2, y: 24, t: 0, s: Math.random() * 6 });
-      for (i = smoke.length - 1; i >= 0; i--) { var s = smoke[i]; s.t += dt; s.y -= dt * 11; if (s.t > 2.2) { smoke.splice(i, 1); continue; } var q = 1 + Math.floor(s.t * 1.6), X = s.x + Math.sin(s.t * 3 + s.s) * (1 + s.t * 2); for (j = 0; j < q + 1; j++) for (var u = 0; u < q + 1; u++) p(X + u - q / 2, s.y + j, [22, 17, 16], 0.5 * (1 - s.t / 2.2)); }
-      cx.putImageData(img, 0, 0);
-    }
-    step(0); return runner(cv, me, opt);
-  }
-  window.FX = { seal: seal, clue: clue, lamp: lamp, flat: flat, has: function (k) { return !!item(k); }, load: function (d) { DATA = d; } };
+  window.FX = { seal: seal, clue: clue, flat: flat, has: function (k) { return !!item(k); }, load: function (d) { DATA = d; } };
 })();

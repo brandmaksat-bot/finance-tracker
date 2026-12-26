@@ -488,8 +488,6 @@ html[data-theme="dark"] .scene.px .btn-sys{color:#1B2033}
 .tray{position:relative;margin-top:16px;background:#1c0f09}
 .tray canvas{display:block;width:100%;aspect-ratio:176/120;image-rendering:pixelated;image-rendering:crisp-edges;image-rendering:pixelated;touch-action:none;cursor:grab;outline:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .tray canvas.fx-t{aspect-ratio:176/128}
-.lamp{background:#1c0f09;margin-top:9px}.lamp canvas{display:block;width:100%;aspect-ratio:176/104;image-rendering:pixelated}
-.lamp-s{font-size:14px;line-height:1.45;margin-top:11px;min-height:41px}
 .xp-r{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:18px 3px 0;font:16px/1.2 "Tiny5",Onest,sans-serif}.xp-r b{font-weight:400;font-size:22px}
 .xp-b{height:16px;margin-top:9px;background:var(--px-btn)}.xp-b i{display:block;height:100%;width:0;background:#E3B45A;box-shadow:inset 0 -5px 0 #B98A30}
 .xp-s{margin:14px 3px 0;font:18px/1.2 "Tiny5",Onest,sans-serif;color:var(--px-acc)}
@@ -745,7 +743,7 @@ h2+.rz-r{border-top:0}
 <div id="toast"></div>
 
 <script src="arabic/dice.js?v=1"></script>
-<script src="arabic/fx.js?v=1"></script>
+<script src="arabic/fx.js?v=2"></script>
 <script src="arabic/map.js?v=3"></script>
 <script src="arabic/fit.js"></script>
 <script src="arabic/razbor.js"></script>
@@ -1846,10 +1844,6 @@ h2+.rz-r{border-top:0}
     else if (ns.open && window.FIT && FIT.gate(ns.id)) html += FIT.gate(ns.id).html;
     else if (ns.open) html += '<button class="btn-sys" id="ar-scene">Открыть сцену</button>';
     else html += '<div class="empty" style="margin-top:8px">' + (ns.done ? 'Сцена откроется после ежедневного задания.' : 'Следующая сцена откроется после урока ' + ns.unit + '.') + '</div>';
-    if (ARC.season.clock) {
-      html += '<div style="margin-top:14px"><div class="label">' + esc(ARC.season.clock.name) + ' – ' + st.clock + ' из 6</div><div class="lamp pxf"><canvas id="ar-lamp" role="img" aria-label="Лампа у окна, угроза ' + st.clock + ' из 6"></canvas></div>' +
-        '<div class="lamp-s">' + esc(st.clock ? (ARC.season.clock.signs || [])[st.clock - 1] || '' : 'Лампа горит ровно. За окном никого.') + '</div></div>';
-    }
     html += '</div>';
 
     html += '<div class="card"><h2 class="h">Карта слободы</h2>' + arMap(st, ns) + '</div>';
@@ -1859,7 +1853,6 @@ h2+.rz-r{border-top:0}
     var tipOff = false; try { tipOff = localStorage.getItem(AR_TIP_KEY) === '1'; } catch (e) {}
     if (!tipOff) html += '<div class="card"><div class="tip">Для слов на письме нужна арабская раскладка: Настройки → Основные → Клавиатура → Клавиатуры → Новые клавиатуры → Арабская. Переключение – кнопкой с глобусом.</div><button class="ghost" id="ar-tip">Понятно</button></div>';
     box.innerHTML = html;
-    if ($('ar-lamp')) arLampStart(st.clock);
     arXpStart();
     if (window.FIT) FIT.bind();
     if ($('ar-go')) $('ar-go').onclick = arStart;
@@ -1873,17 +1866,6 @@ h2+.rz-r{border-top:0}
   }
   /* --- сумка шакирда: улики по страницам --- */
   var AR_BAG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACQAAAA0CAYAAADi1poDAAABuElEQVR42mNkIAFoSQn9ZyADXHv2jpFYtSykGh5gIMGgKMxGlNr7b38xbLjwgiTzWUgJnQADCZItCDCQYGBgYPhPbCix0DL4oQ4iKZqZGAYZGHUQIUBUenhxIAElHUg4LKCZPqIS9YMHD0gql2AJH5c+giFEqMBzVORlYGBgYNh//zOG3L5lfih8p6hNJOlH9wgLLoNxWYCszilqE9ZQQFeDzwPo6lgIRQux0ZdUdYlhXpseQbMI2cOCbCAxgBh1+NQQ0s+oJSX0v9BZDqX+QQYbLrxASQPQqoBogEv/nVc/MdReefYeUQ7pGVoMzoIxPiyAbpY354QTdtDCVRvo5qDaKStHQ2g0hEZDaDSEBl0IsWALIZij8srMGPKQDYDSk7pOEWUhIf3NOeEYjmLBF0IPHjxgSKq6hFI5wpoYxDZV8OmnKA3FpipSFD3Y9FOUhhbPvk+Rg7DpJzkNMTAwoARxLBkOwacfWxqCN9D0DC0YLp0/MXgaaKPl0GhJPRpCoyE0GkKjITQaQqMhNBpCgziEYI7C5Th0eUI0Lv3YQohRS0rovyA7w6AA739CG/nvfzIMGjDoJl8AO+kjTb2wtr8AAAAASUVORK5CYII=', AR_CPG = 6;
-  // Лампа угрозы: рисуется только на виду; новую ступень показывает переходом от прошлой
-  function arLampStart(n) {
-    var cv = $('ar-lamp'), was = n, seen = false;
-    try { var v = localStorage.getItem('arLamp'); if (v !== null) was = Math.max(0, Math.min(6, Number(v) || 0)); } catch (e) {}
-    if (arStill()) { FX.lamp(cv, { level: n, manual: true }); return; }
-    var l = FX.lamp(cv, { level: was, fps: 20, paused: function () { return !seen || !$('ar-ov').hidden; } });
-    function go() { if (seen && $('ar-ov').hidden) { l.set(n); try { localStorage.setItem('arLamp', n); } catch (e) {} } }
-    if (!window.IntersectionObserver) { seen = true; go(); return; }
-    var io = new IntersectionObserver(function (a) { if (!cv.isConnected) { io.disconnect(); return; } seen = a[a.length - 1].isIntersecting; if (seen) setTimeout(go, 500); }, { threshold: 0.4 });
-    io.observe(cv);
-  }
   function arRepOpen(st) {
     arOpen('');
     arProg(0);
