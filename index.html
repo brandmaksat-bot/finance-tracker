@@ -2009,12 +2009,20 @@ h2+.rz-r{border-top:0}
   function arProg(x) { $('ar-prog').style.transform = 'scaleX(' + Math.max(0, Math.min(1, x)) + ')'; }
   // Смена страницы окна. На iOS прокрутка, ещё идущая по инерции, вместе с заменой содержимого оставляла
   // верх окна недорисованным (чёрным): инерцию гасим, отключая прокрутку на кадр, и сбрасываем позицию до замены
-  function arBody(html) {
+  // y – прокрутка, с которой показать новое содержимое
+  function arBody(html, y) {
     var ov = $('ar-ov');
     ov.style.overflowY = 'hidden'; ov.scrollTop = 0;
     $('ar-body').innerHTML = html;
     ov.scrollTop = 0;
-    requestAnimationFrame(function () { requestAnimationFrame(function () { ov.style.overflowY = ''; ov.scrollTop = 0; }); });
+    requestAnimationFrame(function () { requestAnimationFrame(function () { ov.style.overflowY = ''; ov.scrollTop = y || 0; }); });
+  }
+  // Прокрутка текущего содержимого окна: fn(y) вызывается, пока его не сменили и окно открыто
+  function arOnScroll(fn) {
+    var ov = $('ar-ov'), el = $('ar-body').firstChild, t = 0;
+    ov.onscroll = function () {
+      if (!t) t = setTimeout(function () { t = 0; if (!ov.hidden && ov.style.overflowY !== 'hidden' && $('ar-body').firstChild === el) fn(Math.round(ov.scrollTop)); }, 150);
+    };
   }
 
   function arIntroduced() { return Object.keys(AR.cards || {}); }
@@ -2344,7 +2352,7 @@ h2+.rz-r{border-top:0}
     if (S0 === 'w') i = Math.max(0, Math.min(from.x || 0, words.length - 1));
     if (!words.length) rule(); else intro();
   }
-  // st, at – место остановки в уроке: r – страница правила, e – упражнения
+  // st, at – место остановки в уроке: r – прокрутка правила, e – упражнения
   function arRule(u, done, keeper, st, at) {
     var exs, head;
     function work(list, pool, rc, from) {
@@ -2355,19 +2363,16 @@ h2+.rz-r{border-top:0}
       var p = ARC.P[u.part];
       head = '<div class="label">' + esc(ARC.R[p.rule].title) + '</div><h2 class="sys-title">' + esc(p.title) + '</h2>';
       exs = p.ex.slice();
-      var pages = arExplain(p.explain), pg = st === 'r' ? Math.max(0, Math.min(Number(at) || 0, pages.length - 1)) : 0;
+      // правило идёт одной лентой; место в ней запоминается и после закрытия, и после перехода к напоминанию
+      var y = st === 'r' ? Number(at) || 0 : 0;
       var drawRule = function () {
-        keeper('r')(pg);
+        keeper('r')(y);
         $('ar-ov-title').textContent = 'Урок ' + u.n + ' – правило';
-        arBody('<div class="card rule">' + (pg === 0 ? head : '<div class="label">' + esc(p.title) + '</div>') + pages[pg] + '</div>' +
-          (pages.length > 1 ? '<div class="px-pg">' + (pg + 1) + ' / ' + pages.length + '</div>' : '') +
-          '<div class="rx-nav">' + (pg > 0 ? '<button class="ghost" id="ar-back">Назад</button>' : '') +
-          '<button class="btn-sys" id="' + (pg < pages.length - 1 ? 'ar-fwd">Дальше' : 'ar-next">К упражнениям') + '</button></div>');
+        arBody('<div class="card rule">' + head + arExplain(p.explain) + '</div><button class="btn-sys" id="ar-next">К упражнениям</button>', y);
+        arOnScroll(function (v) { y = v; keeper('r')(y); });
         arBindReads();
         arBindRefs(drawRule);
-        if ($('ar-back')) $('ar-back').onclick = function () { pg--; drawRule(); };
-        if ($('ar-fwd')) $('ar-fwd').onclick = function () { pg++; drawRule(); };
-        if ($('ar-next')) $('ar-next').onclick = function () { work(exs, pool); };
+        $('ar-next').onclick = function () { work(exs, pool); };
       };
       var pool = [];
       ARC.R[p.rule].parts.some(function (pp) { pp.ex.forEach(function (e) { pool.push(e); }); return pp.id === p.id; });
@@ -2694,7 +2699,7 @@ h2+.rz-r{border-top:0}
     }
     if (from && from.p) penalty(arByXid(from.p), from.j); else next();
   }
-  /* --- наглядное объяснение правила: строка или массив блоков, {page:1} – новая страница --- */
+  /* --- наглядное объяснение правила: строка или массив блоков, всё одной лентой; {page:1} – граница разделов, на экране не видна --- */
   var RX_POS = { over: 'над', under: 'под', 'in': 'в', on: 'на', at: 'у', between: 'между', from: 'из', to: 'к', 'with': 'с' };
   function arBlock(b) {
     if (typeof b === 'string') return arParas(b);
@@ -2738,10 +2743,7 @@ h2+.rz-r{border-top:0}
     return '';
   }
   function arExplain(x) {
-    if (!Array.isArray(x)) return [arParas(x)];
-    var pages = [''];
-    x.forEach(function (b) { if (b && b.page) { if (pages[pages.length - 1]) pages.push(''); } else pages[pages.length - 1] += arBlock(b); });
-    return pages.filter(Boolean);
+    return Array.isArray(x) ? x.map(function (b) { return b && b.page ? '' : arBlock(b); }).join('') : arParas(x);
   }
 
   function arExercise(e, i, n, answer, next, lbl) {
@@ -3616,7 +3618,7 @@ h2+.rz-r{border-top:0}
     ch.forEach(function (c, i) {
       html += '<div class="bk-ch"><div class="bk-n">Глава ' + (i + 1) + '</div><h2>' + esc(c.r.title) + '</h2>';
       c.parts.forEach(function (pid) {
-        var p = ARC.P[pid], body = arExplain(p.explain).join('');
+        var p = ARC.P[pid], body = arExplain(p.explain);
         body = body.replace(/<button class="rx-ref-go" data-ref="([^"]+)">[^<]*<\/button>/g, function (m, rid) {
           return num[rid] ? '<a class="bk-see" href="#bk-' + rid + '" data-go="' + rid + '">См. § ' + num[rid] + '</a>' : '';
         });
@@ -3665,22 +3667,19 @@ h2+.rz-r{border-top:0}
     $('rl-close').onclick = arClose;
   }
   function arRuleRead(pid, back) {
-    var p = ARC.P[pid], r = ARC.R[p.rule], pages = arExplain(p.explain), pg = 0;
+    var p = ARC.P[pid], r = ARC.R[p.rule], y = 0;
     function draw() {
       $('ar-ov-title').textContent = 'Правило · урок ' + arPartUnit(pid);
-      arProg((pg + 1) / pages.length);
-      arBody('<div class="card rule">' + (pg === 0 ? '<div class="label">' + esc(r.title) + '</div><h2 class="sys-title">' + esc(p.title) + '</h2>' : '<div class="label">' + esc(p.title) + '</div>') + pages[pg] + '</div>' +
-        (pages.length > 1 ? '<div class="px-pg">' + (pg + 1) + ' / ' + pages.length + '</div>' : '') +
-        '<div class="rx-nav">' + (pg > 0 ? '<button class="ghost" id="rr-prev">Назад</button>' : '') + (pg < pages.length - 1 ? '<button class="btn-sys" id="rr-next">Дальше</button>' : '<button class="btn-sys" id="rr-ex">Упражнения</button>') + '</div>' +
-        '<button class="ghost" id="rr-back">Вернуться</button>');
+      arProg(1);
+      arBody('<div class="card rule"><div class="label">' + esc(r.title) + '</div><h2 class="sys-title">' + esc(p.title) + '</h2>' + arExplain(p.explain) + '</div>' +
+        '<button class="btn-sys" id="rr-ex">Упражнения</button><button class="ghost" id="rr-back">Вернуться</button>', y);
+      arOnScroll(function (v) { y = v; });
       arBindReads();
       arBindRefs(draw);
-      if ($('rr-prev')) $('rr-prev').onclick = function () { pg--; draw(); };
-      if ($('rr-next')) $('rr-next').onclick = function () { pg++; draw(); };
-      if ($('rr-ex')) $('rr-ex').onclick = function () {
+      $('rr-ex').onclick = function () {
         arExercises(shuffle(p.ex).slice(0, 8), 'Повторение правила', function (right, total) {
           arDrill(function () {
-            arSystem('Повторение: ' + p.title, 'Верно: ' + right + ' из ' + total + '.\nНа уровень и задание дня это не влияет.', 'Вернуться к правилу', function () { pg = 0; draw(); });
+            arSystem('Повторение: ' + p.title, 'Верно: ' + right + ' из ' + total + '.\nНа уровень и задание дня это не влияет.', 'Вернуться к правилу', function () { y = 0; draw(); });
           });
         });
       };
