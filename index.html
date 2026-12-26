@@ -746,7 +746,7 @@ h2+.rz-r{border-top:0}
 
 <script src="arabic/dice.js?v=1"></script>
 <script src="arabic/fx.js?v=1"></script>
-<script src="arabic/map.js?v=2"></script>
+<script src="arabic/map.js?v=3"></script>
 <script src="arabic/fit.js"></script>
 <script src="arabic/razbor.js"></script>
 <script src="books/books.js?v=12"></script>
@@ -1962,21 +1962,32 @@ h2+.rz-r{border-top:0}
     }
     draw();
   }
+  // Погода в сюжете: с 14-й сцены лежит первый снег, с 22-й встал Булак, с 35-й – Кабан, в 52-й глубокий снег (виды карты 1–5)
+  function arSeason(n) { return n < 14 ? 1 : n < 22 ? 2 : n < 35 ? 3 : n < 52 ? 4 : 5; }
+  function arUnitOf(id) {
+    var u = ARC.units.filter(function (x) { return x.scene === id || (x.alt || []).some(function (a) { return a.scene === id; }); })[0];
+    return u ? u.n : 0;
+  }
   // Карта слободы: сама карта – arabic/map.js (город, свет по времени суток, жители), здесь – какие места подписать
   function arMap(st, ns) {
     var m = ARC.map; if (!m || !m.places || !window.MAP) return '';
     var byId = {}; m.places.forEach(function (p) { byId[p.id] = p; });
-    var seen = {}, last = '';
+    var seen = {}, last = '', un = 0;
     ARC.units.forEach(function (u) {
       var pid = u.scene && arPlayedUnit(u, st), s = pid && ARC.scenes[pid];
+      if (s) un = u.n;
       if (s && s.place && byId[s.place]) { seen[s.place] = true; last = s.place; }
     });
+    // Время года – по той же сцене, что и маркер
+    if (ns && ns.done) un = arUnitOf(ns.id) || un;
+    var sea = arSeason(un); MAP.setSeason(sea);
+    try { localStorage.setItem('arMapS', sea); } catch (e) {}
     // Маркер – на месте следующей сцены, только когда её урок уже пройден; до этого – на месте последней сыгранной сцены
     var cur = ns && ns.done ? ARC.scenes[ns.id].place : last;
     if (!byId[cur]) cur = '';
     // место, до которого сюжет ещё не дошёл, стоит на карте без подписи
     var places = m.places.map(function (p) { return { id: p.id, name: p.name, seen: !!seen[p.id], show: !p.if || arIf(p.if, st, 0) || !!seen[p.id] || p.id === cur }; });
-    setTimeout(function () { if ($('ar-map')) MAP.mount($('ar-map'), { places: places, cur: cur, focus: cur || last }); }, 0);
+    setTimeout(function () { if ($('ar-map') && curView === 'arabic') MAP.mount($('ar-map'), { places: places, cur: cur, focus: cur || last }); }, 0);
     return '<div class="pxmap" id="ar-map" role="group" aria-label="Карта слободы' + (cur ? '. Сцена: ' + esc(byId[cur].name) : '') + '"></div>';
   }
 
@@ -3840,6 +3851,13 @@ h2+.rz-r{border-top:0}
   var curView = 'add';
   function dopText() { $('dp-rz-sub').textContent = RZ.menuText(); }
   function dopShelf() { if (curView === 'dop') BK.menu($('dp-bk-art'), $('dp-bk-sub')); }
+  // Карточка «Занятия»: время года запоминается с прошлого захода; если его ещё нет – сначала узнаём, где остановился сюжет
+  function dopMap() {
+    var s = 0; try { s = Number(localStorage.getItem('arMapS')) || 0; } catch (e) {}
+    if (s) { MAP.setSeason(s); MAP.card($('dp-ar-art')); return; }
+    if (!arBusy && !(AR && ARC)) arLoad();
+    var n = 0, w = setInterval(function () { var ok = localStorage.getItem('arMapS'); if (ok || ++n > 40) { clearInterval(w); if (ok) MAP.setSeason(Number(ok)); MAP.card($('dp-ar-art')); } }, 200);
+  }
   function show(view) {
     if (!VIEWS[view]) view = 'add';
     Object.keys(VIEWS).forEach(function (k) {
@@ -3850,7 +3868,7 @@ h2+.rz-r{border-top:0}
     $(VIEWS[view][1]).classList.add('on');
     $('tabs').hidden = !!SECT[view];
     arTgBack(false);
-    if (view === 'dop') { dopText(); RZ.load().then(dopText); MAP.card($('dp-ar-art')); dopShelf(); BK.load().then(dopShelf); }
+    if (view === 'dop') { dopText(); RZ.load().then(dopText); dopMap(); dopShelf(); BK.load().then(dopShelf); }
     if (view === 'razbor') RZ.open();
     if (view === 'books') BK.open(); else BK.leave();
     if (view === 'summary' && S) { selDay = S.dayIndex; monthIdx = 0; renderWeek(); renderMonth(false); }
