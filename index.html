@@ -372,29 +372,23 @@ a.bk-see{display:inline-block;margin-top:8px;color:#A25BC8;font-size:13px;font-w
 .cpg-f .next i{border-left:12px solid #E8C060}
 .cpg-f span{font-family:"Tiny5",Onest,sans-serif;font-size:18px;color:#7A4A2A}
 .clues li{margin:4px 0}
-.pxmap{position:relative;width:100%;height:300px;margin-top:8px;border-radius:10px;overflow:hidden;background:#2e5430;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.pxmap{position:relative;width:100%;height:300px;margin-top:8px;border-radius:10px;overflow:hidden;background:#4a5230;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
 .pxmap.drag{cursor:grabbing}
-.pxmap-in{position:absolute;left:0;top:0;width:960px;height:660px;will-change:transform}
-.pxmap-in img{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;pointer-events:none;-webkit-user-drag:none}
-.pxmap-in svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.pxmap .lb{position:absolute;transform:translateX(-50%);font:10px/1 "Tiny5",Onest,sans-serif;letter-spacing:.02em;color:#fff8d9;background:rgba(28,14,8,.7);padding:2px 4px 3px;white-space:nowrap;pointer-events:none}
-.pxmap .lb.st{transform:none}
-.pxmap .lb.en{transform:translateX(-100%)}
-.pxmap .lb.seen{color:#ffffff}
+.pxmap canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .4s}
+.pxmap.on canvas{opacity:1}
+.pxmap .mp-l{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.pxmap .mp-w{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 24px;text-align:center;color:#fff8d9;font-size:14px}
+.pxmap .lb{position:absolute;z-index:1;left:0;top:0;font:10px/1 "Tiny5",Onest,sans-serif;letter-spacing:.02em;color:#fff8d9;background:rgba(28,14,8,.74);padding:2px 4px 3px;white-space:nowrap}
+.pxmap .lb.seen{color:#fff}
 .pxmap .lb.cur{background:#ffd36b;color:#1c0e08;box-shadow:0 0 0 1px #1c0e08}
-.pxmap .pulse{fill:none;stroke:#ffd36b;stroke-width:.6;animation:mpulse 1.6s ease-out infinite;transform-box:fill-box;transform-origin:center}
-@keyframes mpulse{0%{opacity:1;transform:scale(.5)}100%{opacity:0;transform:scale(1.6)}}
-@media (prefers-reduced-motion:reduce){.pxmap .pulse{animation:none}}
-.pxmap .fog{fill:#e9e2d0;opacity:.85;filter:blur(2.5px)}
-.pxmap-in{transform-origin:0 0}
-.pxmap-in.anim{transition:transform .35s ease-out}
+.pxmap .mp-p{position:absolute;left:0;top:0;width:0;height:0}
+.pxmap .mp-p::after{content:"";position:absolute;left:-17px;top:-12px;width:34px;height:24px;box-sizing:border-box;border:2px solid #ffd36b;border-radius:50%;animation:mpulse 1.6s ease-out infinite}
+@media (prefers-reduced-motion:reduce){.pxmap .mp-p::after{animation:none}}
+@keyframes mpulse{from{transform:scale(.35);opacity:1}to{transform:scale(1.25);opacity:0}}
 .pxmap-bt{position:absolute;right:8px;bottom:8px;display:flex;gap:8px}
 .pxmap-bt button{font:12px/1 "Tiny5",Onest,sans-serif;color:#1c0e08;background:#ffd36b;padding:7px 9px 8px;border:0;border-radius:0;box-shadow:0 0 0 2px #1c0e08}
 .pxmap-bt button.alt{background:#fff8d9}
 .pxmap-bt button[hidden]{display:none}
-.pxmap.ov{cursor:zoom-in}
-.pxmap.ov .lb{display:none}
-.pxmap.ov .lb.cur{display:block;scale:var(--inv);transform-origin:0 0}
 .arov{position:fixed;inset:0;z-index:35;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
 /* Под открытым окном страница не рисуется: на iOS слои карты и страницы под окном вызывали чёрные пятна при листании */
 body.ar-on main{visibility:hidden}
@@ -752,6 +746,7 @@ h2+.rz-r{border-top:0}
 
 <script src="arabic/dice.js?v=1"></script>
 <script src="arabic/fx.js?v=1"></script>
+<script src="arabic/map.js?v=1"></script>
 <script src="arabic/fit.js"></script>
 <script src="arabic/razbor.js"></script>
 <script src="books/books.js?v=12"></script>
@@ -1967,113 +1962,22 @@ h2+.rz-r{border-top:0}
     }
     draw();
   }
-  // Карта: картинка arabic/map.png (3 пикселя на единицу координат мест), показана в 2 раза крупнее –
-  // 6 CSS px на единицу. При открытии карта сдвинута к месту текущей сцены, дальше двигается пальцем.
-  var AR_MAP_IMG = 'arabic/map.png', AR_MAP_K = 6, arMapV = null;
-  // Верх подписи – сразу под нарисованным зданием (в единицах координат мест); для остальных мест – по ly
-  var AR_MAP_LY = { bulgar: 14.6, bazaar: 9.4, shakir_shop: 26.4, printing: 29.6, medrese: 39.6, teahouse: 45.4, mosque: 50.4, bakery: 67.4, bai_house: 96, police: 99.6 };
+  // Карта слободы: сама карта – arabic/map.js (город, свет по времени суток, жители), здесь – какие места подписать
   function arMap(st, ns) {
-    var m = ARC.map; if (!m || !m.places) return '';
-    var W = m.w || 160, H = m.h || 110, K = AR_MAP_K, byId = {};
-    m.places.forEach(function (p) { byId[p.id] = p; });
-    var seen = {}, route = [];
+    var m = ARC.map; if (!m || !m.places || !window.MAP) return '';
+    var byId = {}; m.places.forEach(function (p) { byId[p.id] = p; });
+    var seen = {}, last = '';
     ARC.units.forEach(function (u) {
       var pid = u.scene && arPlayedUnit(u, st), s = pid && ARC.scenes[pid];
-      if (s && s.place && byId[s.place]) { seen[s.place] = true; if (route[route.length - 1] !== s.place) route.push(s.place); }
+      if (s && s.place && byId[s.place]) { seen[s.place] = true; last = s.place; }
     });
     // Маркер – на месте следующей сцены, только когда её урок уже пройден; до этого – на месте последней сыгранной сцены
-    var cur = ns && ns.done ? ARC.scenes[ns.id].place : route[route.length - 1] || '';
+    var cur = ns && ns.done ? ARC.scenes[ns.id].place : last;
     if (!byId[cur]) cur = '';
-    var focus = byId[cur] || byId[route[route.length - 1]] || { x: W / 2, y: H / 2 };
-    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">', lbl = '';
-    m.places.forEach(function (p) {
-      if (p.if && !arIf(p.if, st, 0) && !seen[p.id] && p.id !== cur) svg += '<ellipse class="fog" cx="' + p.x + '" cy="' + p.y + '" rx="' + (p.fr || 13) + '" ry="' + ((p.fr || 13) * 0.7) + '"></ellipse>';
-    });
-    m.places.forEach(function (p) {
-      if (p.if && !arIf(p.if, st, 0) && !seen[p.id] && p.id !== cur) return;
-      var c = p.id === cur ? ' cur' : (seen[p.id] ? ' seen' : '');
-      if (p.id === cur) svg += '<circle class="pulse" cx="' + p.x + '" cy="' + p.y + '" r="3"></circle>';
-      var ly = p.ly || 7, top = AR_MAP_LY[p.id] ? AR_MAP_LY[p.id] * K : (p.y + ly) * K - (ly < 0 ? 14 : 4);
-      lbl += '<span class="lb' + c + (p.anchor === 'start' ? ' st' : p.anchor === 'end' ? ' en' : '') + '" style="left:' + Math.round((p.x + (p.lx || 0)) * K) + 'px;top:' + Math.round(top) + 'px">' + esc(p.name) + '</span>';
-    });
-    svg += '</svg>';
-    setTimeout(function () { arMapInit(focus, cur, W * K, H * K); }, 0);
-    return '<div class="pxmap" id="ar-map" role="group" aria-label="Карта слободы' + (cur ? '. Сцена: ' + esc(byId[cur].name) : '') + '"><div class="pxmap-in" id="ar-map-in" style="width:' + W * K + 'px;height:' + H * K + 'px">' +
-      '<img src="' + AR_MAP_IMG + '" alt="" draggable="false">' + svg + lbl + '</div>' +
-      '<div class="pxmap-bt"><button class="alt" id="ar-map-all">Общий вид</button><button id="ar-map-go" hidden>' + (cur ? 'К сцене' : 'В центр') + '</button></div></div>';
-  }
-  // Два режима: крупный план (перетаскивание пальцем) и общий вид (вся карта в рамке, касание – приблизить туда)
-  function arMapInit(focus, cur, MW, MH) {
-    var vp = $('ar-map'), inn = $('ar-map-in'), go = $('ar-map-go'), all = $('ar-map-all'); if (!vp || !inn) return;
-    var K = AR_MAP_K, vw = vp.clientWidth, vh = vp.clientHeight, fit = Math.min(vw / MW, vh / MH);
-    var home = { x: vw / 2 - focus.x * K, y: vh / 2 - focus.y * K };
-    var v = arMapV && arMapV.cur === cur ? arMapV : { cur: cur, x: home.x, y: home.y, ov: false };
-    arMapV = v;
-    vp.style.setProperty('--inv', String(1 / fit));
-    var anim = 0;
-    function clampX(x) { return Math.min(0, Math.max(vw - MW, x)); }
-    function clampY(y) { return Math.min(0, Math.max(vh - MH, y)); }
-    function apply() {
-      vp.classList.toggle('ov', v.ov);
-      if (v.ov) {
-        inn.style.transform = 'translate3d(' + Math.round((vw - MW * fit) / 2) + 'px,' + Math.round((vh - MH * fit) / 2) + 'px,0) scale(' + fit + ')';
-        go.hidden = false; all.hidden = true; return;
-      }
-      v.x = clampX(v.x); v.y = clampY(v.y);
-      inn.style.transform = 'translate3d(' + Math.round(v.x) + 'px,' + Math.round(v.y) + 'px,0) scale(1)';
-      all.hidden = false;
-      go.hidden = Math.abs(v.x - clampX(home.x)) + Math.abs(v.y - clampY(home.y)) < 40;
-    }
-    function smooth(fn) {
-      cancelAnimationFrame(anim);
-      inn.classList.add('anim'); fn(); apply();
-      setTimeout(function () { inn.classList.remove('anim'); }, 380);
-    }
-    apply();
-    // Telegram сворачивает приложение вертикальным свайпом – на время касания карты свайп выключаем
-    var tg = window.Telegram && Telegram.WebApp, swOff = false;
-    var drag = null, last = null, vx = 0, vy = 0;
-    vp.addEventListener('pointerdown', function (e) {
-      if (e.target.closest('.pxmap-bt')) return;
-      cancelAnimationFrame(anim);
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: v.x, oy: v.y, moved: false }; last = { x: e.clientX, y: e.clientY, t: performance.now() }; vx = vy = 0;
-      try { vp.setPointerCapture(e.pointerId); } catch (er) {}
-      if (!v.ov) vp.classList.add('drag');
-      if (tg && tg.disableVerticalSwipes && tg.isVerticalSwipesEnabled) { tg.disableVerticalSwipes(); swOff = true; }
-    });
-    vp.addEventListener('pointermove', function (e) {
-      if (!drag || e.pointerId !== drag.id) return;
-      e.preventDefault();
-      if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 6) drag.moved = true;
-      if (v.ov) return;
-      var t = performance.now(), dt = Math.max(1, t - last.t);
-      vx = 0.8 * (e.clientX - last.x) / dt + 0.2 * vx; vy = 0.8 * (e.clientY - last.y) / dt + 0.2 * vy;
-      last = { x: e.clientX, y: e.clientY, t: t };
-      v.x = drag.ox + e.clientX - drag.x; v.y = drag.oy + e.clientY - drag.y; apply();
-    });
-    function end(e) {
-      if (!drag || e.pointerId !== drag.id) return;
-      var d = drag; drag = null; vp.classList.remove('drag');
-      if (swOff) { tg.enableVerticalSwipes(); swOff = false; }
-      if (v.ov) {
-        if (d.moved || e.type === 'pointercancel') return;
-        // касание в общем виде – крупный план с этой точкой в центре
-        var r = vp.getBoundingClientRect(), ox = (vw - MW * fit) / 2, oy = (vh - MH * fit) / 2;
-        var mx = (e.clientX - r.left - ox) / fit, my = (e.clientY - r.top - oy) / fit;
-        smooth(function () { v.ov = false; v.x = vw / 2 - mx; v.y = vh / 2 - my; });
-        return;
-      }
-      if (performance.now() - last.t > 80) return;
-      var t0 = performance.now();
-      (function step() {
-        var t = performance.now(), dt = t - t0; t0 = t;
-        v.x += vx * dt; v.y += vy * dt; vx *= Math.pow(0.994, dt); vy *= Math.pow(0.994, dt); apply();
-        if (Math.abs(vx) + Math.abs(vy) > 0.02) anim = requestAnimationFrame(step);
-      })();
-    }
-    vp.addEventListener('pointerup', end); vp.addEventListener('pointercancel', end);
-    all.onclick = function () { smooth(function () { v.ov = true; }); };
-    go.onclick = function () { smooth(function () { v.ov = false; v.x = home.x; v.y = home.y; }); };
+    // место, до которого сюжет ещё не дошёл, стоит на карте без подписи
+    var places = m.places.map(function (p) { return { id: p.id, name: p.name, seen: !!seen[p.id], show: !p.if || arIf(p.if, st, 0) || !!seen[p.id] || p.id === cur }; });
+    setTimeout(function () { if ($('ar-map')) MAP.mount($('ar-map'), { places: places, cur: cur, focus: cur || last }); }, 0);
+    return '<div class="pxmap" id="ar-map" role="group" aria-label="Карта слободы' + (cur ? '. Сцена: ' + esc(byId[cur].name) : '') + '"></div>';
   }
 
 
