@@ -585,7 +585,7 @@ h2+.rz-r{border-top:0}
 .rz-e p span{color:var(--ink2)}
 [hidden]{display:none!important}
 </style>
-<link rel="stylesheet" href="books/books.css?v=12">
+<link rel="stylesheet" href="books/books.css?v=13">
 </head>
 <body>
 <main id="app">
@@ -690,7 +690,7 @@ h2+.rz-r{border-top:0}
   </section>
 
   <section id="view-dp" hidden>
-    <button class="dpc" id="dp-ar"><span class="dpc-art px dpc-study" id="dp-ar-art"></span><span class="dpc-t"><span><b>Занятия</b><small>Арабский и физкультура</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
+    <button class="dpc" id="dp-ar"><span class="dpc-art dpc-map" id="dp-ar-art"></span><span class="dpc-t"><span><b>Занятия</b><small>Арабский и физкультура</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
     <button class="dpc" id="dp-rz"><span class="dpc-art px dpc-day" id="dp-rz-art"></span><span class="dpc-t"><span><b>Разбор дня</b><small id="dp-rz-sub"></small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
     <button class="dpc" id="dp-bk"><span class="dpc-art lib-mini" id="dp-bk-art"></span><span class="dpc-t"><span><b>Моя библиотека</b><small id="dp-bk-sub"></small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
   </section>
@@ -746,7 +746,7 @@ h2+.rz-r{border-top:0}
 
 <script src="arabic/dice.js?v=1"></script>
 <script src="arabic/fx.js?v=1"></script>
-<script src="arabic/map.js?v=1"></script>
+<script src="arabic/map.js?v=2"></script>
 <script src="arabic/fit.js"></script>
 <script src="arabic/razbor.js"></script>
 <script src="books/books.js?v=12"></script>
@@ -3850,7 +3850,7 @@ h2+.rz-r{border-top:0}
     $(VIEWS[view][1]).classList.add('on');
     $('tabs').hidden = !!SECT[view];
     arTgBack(false);
-    if (view === 'dop') { dopText(); RZ.load().then(dopText); dopShelf(); BK.load().then(dopShelf); }
+    if (view === 'dop') { dopText(); RZ.load().then(dopText); MAP.card($('dp-ar-art')); dopShelf(); BK.load().then(dopShelf); }
     if (view === 'razbor') RZ.open();
     if (view === 'books') BK.open(); else BK.leave();
     if (view === 'summary' && S) { selDay = S.dayIndex; monthIdx = 0; renderWeek(); renderMonth(false); }

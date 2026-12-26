@@ -312,5 +312,33 @@ window.MAP = (function () {
       })(performance.now());
     }).catch(function () { if (m.dead) return; wait.textContent = 'Карта не загрузилась. Нажмите, чтобы повторить.'; wait.onclick = function () { mount(vp, o); }; });
   }
-  return { mount: mount, setHour: function (h) { fixed = h; litKey = ''; }, view: function () { return M; } };
+  /* ---------- карточка «Занятия» в «Доп»: камера сама медленно идёт над слободой ---------- */
+  // круг: базар – медресе – мост через Булак – набережная – мечеть – Екатерининская – базар
+  var WAY = [['bazaar', 0, -34], ['medrese', -70, -20], ['bulak', -40, -20], ['bulak', 60, 170], ['mosque', 20, -30], ['bakery', 70, -60], ['shakir_shop', 30, -20]].map(function (w) { var p = CITY.pl[w[0]]; return [p[0] + w[1], p[1] + w[2]]; }), way = null;
+  function along(s) { // сглаженный замкнутый путь (Катмулл – Ром), s – доля отрезков
+    var n = WAY.length, i = Math.floor(s), t = s - i, P = function (k) { return WAY[((i + k) % n + n) % n]; }, a = P(-1), b = P(0), c = P(1), d = P(2);
+    return [0, 1].map(function (j) { return .5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t); });
+  }
+  function card(box) {
+    if (box.mapOn) return; box.mapOn = true;
+    var c = document.createElement('canvas'), m = { cv: c, g: c.getContext('2d', { alpha: false }), dpr: Math.min(3, window.devicePixelRatio || 1), vw: 0, vh: 0, z: 1, x: 0, y: 0 };
+    c.setAttribute('aria-hidden', 'true');
+    load().then(function () {
+      box.appendChild(c); var seen = true, prev = 0, acc = 1, last = 0, clock = performance.now() / 1000 % 5000, h0 = hour();
+      if (way === null) way = h0 > 7.5 && h0 < 16 ? 0 : 1.6;   // днём первым показываем базар, вечером – мост и трамвай
+      if (window.IntersectionObserver) new IntersectionObserver(function (e) { seen = e[e.length - 1].isIntersecting; }).observe(box);
+      (function loop(t) {
+        if (!document.contains(box)) return; requestAnimationFrame(loop);
+        if (!seen || document.hidden) { prev = t; return; }
+        var w = box.clientWidth, h = box.clientHeight, calm = still && still.matches; if (!w || !h) { prev = t; return; }
+        if (w !== m.vw || h !== m.vh) { m.vw = w; m.vh = h; c.width = Math.round(w * m.dpr); c.height = Math.round(h * m.dpr); acc = 99; }
+        acc += Math.min(.1, (t - prev) / 1000 || 0); prev = t; if (acc < (calm ? 30 : .031)) return;
+        var dt = Math.min(acc, .1), p = along(way), q = along(way + .01); acc = 0;
+        if (!calm) { move(dt); clock += dt; way = (way + 11 * dt * .01 / Math.max(.2, Math.hypot(q[0] - p[0], q[1] - p[1]))) % WAY.length; }
+        m.x = Math.round((p[0] - w / 2) * m.dpr) / m.dpr; m.y = Math.round((p[1] - h / 2) * m.dpr) / m.dpr;
+        relight(); draw(m, clock); if (!last) { last = 1; box.classList.add('on'); }
+      })(performance.now());
+    }).catch(function () { box.mapOn = false; box.classList.add('dpc-study'); });
+  }
+  return { card: card, mount: mount, setHour: function (h) { fixed = h; litKey = ''; }, view: function () { return M; } };
 })();
