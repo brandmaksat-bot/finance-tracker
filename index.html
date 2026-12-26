@@ -328,9 +328,6 @@ a.bk-see{display:inline-block;margin-top:8px;color:#A25BC8;font-size:13px;font-w
 .btn-sys{width:100%;height:50px;margin-top:12px;border-radius:16px;background:var(--sys);color:#fff;font-size:16px;font-weight:600}
 .btn-sys:active{transform:scale(.98)}
 .btn-sys:disabled{opacity:.45}
-.clock{display:flex;gap:5px;margin:6px 0}
-.clock i{width:22px;height:8px;border-radius:4px;background:var(--sunk)}
-.clock i.on{background:var(--bad)}
 .clues{margin:0;padding-left:18px}
 .repbtn{font:13px/1 "Tiny5",Onest,sans-serif;color:#1c0e08;background:#ffd36b;padding:7px 9px 8px;border:0;border-radius:0;box-shadow:0 0 0 2px #1c0e08,inset 0 -3px 0 #d9a83a;display:flex;align-items:center;gap:7px;flex:none;margin-right:2px;cursor:pointer}
 .repbtn:active{transform:translateY(1px)}
@@ -496,6 +493,14 @@ html[data-theme="dark"] .scene.px .btn-sys{color:#1B2033}
 .scene.px .fb{border-radius:0}
 .tray{position:relative;margin-top:16px;background:#1c0f09}
 .tray canvas{display:block;width:100%;aspect-ratio:176/120;image-rendering:pixelated;image-rendering:crisp-edges;image-rendering:pixelated;touch-action:none;cursor:grab;outline:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.tray canvas.fx-t{aspect-ratio:176/128}
+.lamp{background:#1c0f09;margin-top:9px}.lamp canvas{display:block;width:100%;aspect-ratio:176/104;image-rendering:pixelated}
+.lamp-s{font-size:14px;line-height:1.45;margin-top:11px;min-height:41px}
+.xp-r{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:18px 3px 0;font:16px/1.2 "Tiny5",Onest,sans-serif}.xp-r b{font-weight:400;font-size:22px}
+.xp-b{height:16px;margin-top:9px;background:var(--px-btn)}.xp-b i{display:block;height:100%;width:0;background:#E3B45A;box-shadow:inset 0 -5px 0 #B98A30}
+.xp-s{margin:14px 3px 0;font:18px/1.2 "Tiny5",Onest,sans-serif;color:var(--px-acc)}
+.scene.px .cl-t{min-height:74px}.cl-t p{margin:0 0 10px}
+.cpg li.cl-i{cursor:pointer;align-items:center}.cpg li.cl-i:before{display:none}.cl-p{flex:none;width:54px;height:54px;display:flex;align-items:center;justify-content:center}.cl-p canvas{width:0;height:0;image-rendering:pixelated}
 .tray canvas:active{cursor:grabbing}
 .tray canvas:focus-visible{outline:3px solid var(--px-acc)}
 .tray-h{position:absolute;left:0;right:0;bottom:9px;text-align:center;font:16px/1.2 "Tiny5",Onest,sans-serif;color:#FFE9BE;text-shadow:0 2px 0 #1c0f09,2px 0 0 #1c0f09,-2px 0 0 #1c0f09,0 -2px 0 #1c0f09;pointer-events:none}
@@ -746,6 +751,7 @@ h2+.rz-r{border-top:0}
 <div id="toast"></div>
 
 <script src="arabic/dice.js?v=1"></script>
+<script src="arabic/fx.js?v=1"></script>
 <script src="arabic/fit.js"></script>
 <script src="arabic/razbor.js"></script>
 <script src="books/books.js?v=12"></script>
@@ -1702,10 +1708,11 @@ h2+.rz-r{border-top:0}
     (fx.unset || []).forEach(function (f) { delete st.flags[f]; });
     [].concat(fx.clue || []).forEach(function (c) { if (st.clues.indexOf(c) < 0) st.clues.push(c); });
   }
-  function arStory() {
+  function arStory(skip) {
     var st = { rep: 0, clock: 0, flags: {}, clues: [], cold: {}, coldPending: {}, played: {}, log: [], doors: [] };
     if (!AR || !ARC) return st;
     AR.story.forEach(function (r) {
+      if (skip && r[1] === skip) return;
       if (r[1] === 'cold') {
         var u = ARC.units[Number(r[2]) - 1], sc = u && ARC.scenes[u.scene];
         if (sc && !st.cold[sc.ep]) { st.cold[sc.ep] = true; st.coldPending[sc.ep] = true; var ep = ARC.E[sc.ep]; if (ep && ep.cold) arFx(st, ep.cold.fx, sc.ep, 'Пропадал, и дело остыло'); }
@@ -1845,8 +1852,8 @@ h2+.rz-r{border-top:0}
     else if (ns.open) html += '<button class="btn-sys" id="ar-scene">Открыть сцену</button>';
     else html += '<div class="empty" style="margin-top:8px">' + (ns.done ? 'Сцена откроется после ежедневного задания.' : 'Следующая сцена откроется после урока ' + ns.unit + '.') + '</div>';
     if (ARC.season.clock) {
-      html += '<div style="margin-top:12px"><div class="label">' + esc(ARC.season.clock.name) + '</div><div class="clock">' +
-        [0, 1, 2, 3, 4, 5].map(function (i) { return '<i class="' + (i < st.clock ? 'on' : '') + '"></i>'; }).join('') + '</div></div>';
+      html += '<div style="margin-top:14px"><div class="label">' + esc(ARC.season.clock.name) + ' – ' + st.clock + ' из 6</div><div class="lamp pxf"><canvas id="ar-lamp" role="img" aria-label="Лампа у окна, угроза ' + st.clock + ' из 6"></canvas></div>' +
+        '<div class="lamp-s">' + esc(st.clock ? (ARC.season.clock.signs || [])[st.clock - 1] || '' : 'Лампа горит ровно. За окном никого.') + '</div></div>';
     }
     html += '</div>';
 
@@ -1857,6 +1864,8 @@ h2+.rz-r{border-top:0}
     var tipOff = false; try { tipOff = localStorage.getItem(AR_TIP_KEY) === '1'; } catch (e) {}
     if (!tipOff) html += '<div class="card"><div class="tip">Для слов на письме нужна арабская раскладка: Настройки → Основные → Клавиатура → Клавиатуры → Новые клавиатуры → Арабская. Переключение – кнопкой с глобусом.</div><button class="ghost" id="ar-tip">Понятно</button></div>';
     box.innerHTML = html;
+    if ($('ar-lamp')) arLampStart(st.clock);
+    arXpStart();
     if (window.FIT) FIT.bind();
     if ($('ar-go')) $('ar-go').onclick = arStart;
     if ($('ar-known')) $('ar-known').onclick = arKnownList;
@@ -1869,6 +1878,17 @@ h2+.rz-r{border-top:0}
   }
   /* --- сумка шакирда: улики по страницам --- */
   var AR_BAG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACQAAAA0CAYAAADi1poDAAABuElEQVR42mNkIAFoSQn9ZyADXHv2jpFYtSykGh5gIMGgKMxGlNr7b38xbLjwgiTzWUgJnQADCZItCDCQYGBgYPhPbCix0DL4oQ4iKZqZGAYZGHUQIUBUenhxIAElHUg4LKCZPqIS9YMHD0gql2AJH5c+giFEqMBzVORlYGBgYNh//zOG3L5lfih8p6hNJOlH9wgLLoNxWYCszilqE9ZQQFeDzwPo6lgIRQux0ZdUdYlhXpseQbMI2cOCbCAxgBh1+NQQ0s+oJSX0v9BZDqX+QQYbLrxASQPQqoBogEv/nVc/MdReefYeUQ7pGVoMzoIxPiyAbpY354QTdtDCVRvo5qDaKStHQ2g0hEZDaDSEBl0IsWALIZij8srMGPKQDYDSk7pOEWUhIf3NOeEYjmLBF0IPHjxgSKq6hFI5wpoYxDZV8OmnKA3FpipSFD3Y9FOUhhbPvk+Rg7DpJzkNMTAwoARxLBkOwacfWxqCN9D0DC0YLp0/MXgaaKPl0GhJPRpCoyE0GkKjITQaQqMhNBpCgziEYI7C5Th0eUI0Lv3YQohRS0rovyA7w6AA739CG/nvfzIMGjDoJl8AO+kjTb2wtr8AAAAASUVORK5CYII=', AR_CPG = 6;
+  // Лампа угрозы: рисуется только на виду; новую ступень показывает переходом от прошлой
+  function arLampStart(n) {
+    var cv = $('ar-lamp'), was = n, seen = false;
+    try { var v = localStorage.getItem('arLamp'); if (v !== null) was = Math.max(0, Math.min(6, Number(v) || 0)); } catch (e) {}
+    if (arStill()) { FX.lamp(cv, { level: n, manual: true }); return; }
+    var l = FX.lamp(cv, { level: was, fps: 20, paused: function () { return !seen || !$('ar-ov').hidden; } });
+    function go() { if (seen && $('ar-ov').hidden) { l.set(n); try { localStorage.setItem('arLamp', n); } catch (e) {} } }
+    if (!window.IntersectionObserver) { seen = true; go(); return; }
+    var io = new IntersectionObserver(function (a) { if (!cv.isConnected) { io.disconnect(); return; } seen = a[a.length - 1].isIntersecting; if (seen) setTimeout(go, 500); }, { threshold: 0.4 });
+    io.observe(cv);
+  }
   function arRepOpen(st) {
     arOpen('');
     arProg(0);
@@ -1895,15 +1915,53 @@ h2+.rz-r{border-top:0}
     if (doors.length) html += '<div class="rp-sec">Открытые двери</div>' + doors.map(function (t) { return '<div class="rp-door"><i></i><span>' + esc(t) + '</span></div>'; }).join('');
     arBody(html + '</div>');
   }
-  function arCluesOpen(list) {
-    var n = Math.max(1, Math.ceil(list.length / AR_CPG)), pg = n - 1;
+  var arClueP = null;
+  function arClueArt() {
+    if (!arClueP) arClueP = fetch('arabic/clues.json?v=1').then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(function (d) { FX.load(d); return true; }).catch(function () { arClueP = null; return false; });
+    return arClueP;
+  }
+  // Улики по одной падают на стол, взмах или кнопка убирает их в сумку; back – возврат к списку
+  function arClueTable(list, i, total, back) {
+    var key = list[i], last = i === list.length - 1;
+    if (!back) arOpen(list.length > 1 ? 'Улика ' + (i + 1) + ' из ' + list.length : 'Новая улика');
+    arBody('<div class="scene px"><div class="tray pxf"><canvas id="ar-clue" class="fx-t" tabindex="0" role="button" aria-label="Убрать улику в сумку"></canvas><div class="tray-h" id="ar-clue-h"></div></div>' +
+      '<div class="px-text pxf cl-t" id="ar-clue-t" style="visibility:hidden"><p>' + arMark(ARC.clues[key] || key) + '</p></div><button class="btn-sys" id="ar-clue-b">В сумку</button></div>');
+    var d = FX.clue($('ar-clue'), { item: key }), gone = false;
+    function next() { if (back) back(); else if (last) arClose(); else arClueTable(list, i + 1, total); }
+    d.onhit = arImpact;
+    d.onland = function () { if (!$('ar-clue-t')) return; $('ar-clue-t').style.visibility = ''; $('ar-clue-h').textContent = 'Смахните в сумку'; };
+    d.onbag = function () {
+      if (!$('ar-clue-h')) return;
+      $('ar-clue-h').textContent = back ? '' : 'Улик в сумке: ' + (total - list.length + i + 1);
+      $('ar-clue-b').textContent = back ? 'К списку' : last ? 'Закрыть' : 'Следующая улика'; gone = true;
+    };
+    arHold($('ar-clue'), function () { return d; });
+    $('ar-clue-b').onclick = function () {
+      if (gone || arStill()) { next(); return; }
+      if (d.state === 'lie') d.take();
+    };
+    if (arStill()) { d.still(); d.dead = true; d.onland(); $('ar-clue-h').textContent = ''; $('ar-clue-b').textContent = back ? 'К списку' : last ? 'Закрыть' : 'Следующая улика'; }
+    else setTimeout(function () { if (cvOn('ar-clue')) d.start(); }, 250);
+    function cvOn(id) { return $(id) && !$('ar-ov').hidden; }
+  }
+  function arCluesOpen(list, page) {
+    var n = Math.max(1, Math.ceil(list.length / AR_CPG)), pg = page == null ? n - 1 : page;
     arOpen('Сумка шакирда');
     arProg(0);
     function draw() {
       var from = pg * AR_CPG, part = list.slice(from, from + AR_CPG);
       arBody('<div class="cpg"><div class="cpg-h"><b>Улики</b><i></i></div><ul>' + part.map(function (c, k) {
-        return '<li><span class="num">' + (from + k + 1) + '</span><span>' + arMark(ARC.clues[c] || c) + '</span></li>';
+        return '<li class="cl-i" data-c="' + esc(c) + '" role="button" tabindex="0"><span class="cl-p"><canvas></canvas></span><span><span class="num">' + (from + k + 1) + '</span> ' + arMark(ARC.clues[c] || c) + '</span></li>';
       }).join('') + '</ul><div class="cpg-f"><button class="prev" id="cpg-p" aria-label="Назад"' + (pg ? '' : ' disabled') + '><i></i></button><span>' + (pg + 1) + ' / ' + n + '</span><button class="next" id="cpg-n" aria-label="Дальше"' + (pg < n - 1 ? '' : ' disabled') + '><i></i></button></div></div>');
+      arClueArt().then(function (ok) {
+        if (ok) Array.prototype.forEach.call(document.querySelectorAll('#ar-body .cl-i'), function (li) {
+          var c = li.getAttribute('data-c'), cv = li.querySelector('canvas');
+          if (!FX.flat(cv, c)) return;
+          var k = Math.min(52 / cv.width, 52 / cv.height); cv.style.width = Math.round(cv.width * k) + 'px'; cv.style.height = Math.round(cv.height * k) + 'px';
+          li.onclick = function () { var p = pg; arClueTable([c], 0, list.length, function () { arCluesOpen(list, p); }); };
+          li.onkeydown = function (e) { if (e.key === 'Enter') li.onclick(); };
+        });
+      });
       $('cpg-p').onclick = function () { if (pg) { pg--; draw(); } };
       $('cpg-n').onclick = function () { if (pg < n - 1) { pg++; draw(); } };
     }
@@ -2086,7 +2144,7 @@ h2+.rz-r{border-top:0}
       return arUnit(ARC.units[AR.nextUnit - 1]);
     }
     if (AR.taskDone) {
-      return arSystem('Задание выполнено', 'Награда получена. Уровень ' + AR.lvl.level + ', опыт ' + AR.xp + '.' + (arNextScene(arStory()) ? '\nСцена открыта.' : ''), 'Закрыть', arClose, true);
+      return arSealShow();
     }
     if (!AR.newAllowed) return arSystem('Долг повторений', 'Сначала повторения. Новый урок откроется, когда долг поместится в дневной лимит или лимит на сегодня будет выбран.', 'Закрыть', arClose);
     arSystem('Готово', 'Задание дня засчитается, когда будут пройдены все его части.', 'Закрыть', arClose);
@@ -2098,6 +2156,51 @@ h2+.rz-r{border-top:0}
   }
 
   /* --- карточки --- */
+  /* --- печать за задание дня --- */
+  // Опыт на начало дня запоминается при первом показе вкладки: полоса дорастает от него
+  function arXpStart() {
+    var o = null; try { o = JSON.parse(localStorage.getItem('arXp0') || 'null'); } catch (e) {}
+    if (!o || o.d !== AR.today) { o = { d: AR.today, xp: AR.xp }; try { localStorage.setItem('arXp0', JSON.stringify(o)); } catch (e) {} }
+    return Math.min(o.xp, AR.xp);
+  }
+  function arImpact(f) {
+    try { window.Telegram.WebApp.HapticFeedback.impactOccurred(f > 0.6 ? 'heavy' : f > 0.25 ? 'medium' : 'light'); } catch (e) {}
+  }
+  // Canvas, который можно прижать пальцем или клавишей
+  function arHold(cv, get) {
+    var from = null;
+    function up(e) { if (from) { get().release(e.clientX - from[0], e.clientY - from[1]); from = null; } }
+    cv.onpointerdown = function (e) { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) {} from = [e.clientX, e.clientY]; get().press(); };
+    cv.onpointerup = up; cv.onpointercancel = up;
+    cv.onkeydown = function (e) { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); get().press(); get().release(0, 0); } };
+  }
+  function arSealShow() {
+    var done = false; try { done = localStorage.getItem('arSealed') === AR.today; } catch (e) {}
+    var L = AR.lvl, xp0 = arXpStart(), up = xp0 < L.from, span = Math.max(1, L.to - L.from);
+    var still = done || arStill();
+    function at(x) { return Math.max(0, Math.min(1, (x - L.from) / span)); }
+    arBody('<div class="scene px"><div class="px-title">Задание выполнено</div><div class="tray pxf"><canvas id="ar-seal" class="fx-t" tabindex="0" role="button" aria-label="Поставить печать"></canvas><div class="tray-h" id="ar-seal-h">' + (still ? '' : 'Нажмите и прижмите печать') + '</div></div>' +
+      '<div class="xp-r"><b>' + (up ? 'Новый уровень: ' : 'Уровень ') + L.level + '</b><span class="num" id="ar-xp"></span></div><div class="xp-b pxf"><i id="ar-xpb"></i></div>' +
+      (arNextScene(arStory()) ? '<div class="xp-s">Сцена открыта</div>' : '') + '<button class="btn-sys" id="ar-next">Закрыть</button></div>');
+    $('ar-next').onclick = arClose;
+    function bar(k) {
+      if (!$('ar-xpb')) return;
+      var x = Math.round(xp0 + (AR.xp - xp0) * k);
+      $('ar-xpb').style.width = at(x) * 100 + '%';
+      $('ar-xp').textContent = x + ' / ' + L.to + (x > xp0 ? ' · +' + (x - xp0) : '');
+    }
+    bar(still ? 1 : 0);
+    var s = FX.seal($('ar-seal'), { date: Number(AR.today.slice(8, 10)), done: still });
+    if (still) { try { localStorage.setItem('arSealed', AR.today); } catch (e) {} return; }
+    s.onhit = function (f) { arImpact(f); if ($('ar-seal-h')) $('ar-seal-h').textContent = ''; };
+    s.onstamp = function () {
+      try { localStorage.setItem('arSealed', AR.today); } catch (e) {}
+      haptic('success');
+      var t0 = 0;
+      setTimeout(function () { requestAnimationFrame(function go(now) { t0 = t0 || now; var k = Math.min(1, (now - t0) / 800); bar(k * (2 - k)); if (k < 1 && $('ar-xpb')) requestAnimationFrame(go); }); }, 350);
+    };
+    arHold($('ar-seal'), function () { return s; });
+  }
   function arWordOf(key) { return ARC.W[key.split(':')[0]]; }
   // Две стороны одного слова (w:p и w:r) не идут подряд: между ними не меньше AR_GAP других карточек,
   // если очередь это позволяет, иначе – как можно дальше. recent – слова последних показанных карточек.
@@ -3250,6 +3353,7 @@ h2+.rz-r{border-top:0}
     arOpen('Серия ' + ep.n + '. ' + ep.title);
     arProg(0);
     arBody('<div class="empty" style="text-align:center;padding:40px 0">…</div>');
+    arClueArt();
     arArt().then(function () { arSceneShow(id); });
   }
   function arSceneShow(id) {
@@ -3368,6 +3472,13 @@ h2+.rz-r{border-top:0}
       setTimeout(function () { txt.style.visibility = ''; if (op) op.style.visibility = ''; typeOut(); }, arStill() ? 0 : chips.length * 260 + 900);
     } else typeOut();
     $('ar-done').onclick = arClose;
+    // Улики этой сцены: кнопка ведёт к столу; если картинки не загрузились – просто «Закрыть»
+    var was = arStory(id).clues, news = st.clues.filter(function (k) { return was.indexOf(k) < 0; });
+    if (news.length) arClueArt().then(function (ok) {
+      if (!ok || !$('ar-done') || !news.every(FX.has)) return;
+      $('ar-done').textContent = news.length > 1 ? 'Осмотреть улики – ' + news.length : 'Осмотреть улику';
+      $('ar-done').onclick = function () { arClueTable(news, 0, st.clues.length); };
+    });
   }
 
   /* --- Повторения без потолка 40: показываются все карточки, у которых подошёл срок (до AR_REV_MAX в день).
