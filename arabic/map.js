@@ -262,17 +262,21 @@ window.MAP = (function () {
   var mem = null, M = null;
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function mount(vp, o) {
-    if (M) M.dead = true;
+    if (M) { if (M.full) M.full(false); M.dead = true; }
     var by = {}; o.places.forEach(function (p) { by[p.id] = p; });
     var f = CITY.pl[o.focus] || CITY.pl.medrese, cur = CITY.pl[o.cur] ? o.cur : '';
-    vp.innerHTML = '<canvas aria-hidden="true"></canvas><div class="mp-l"></div><div class="mp-w">Карта загружается…</div><div class="pxmap-bt"><button type="button" class="alt" id="ar-map-all">Общий вид</button><button type="button" id="ar-map-go" hidden>' + (cur ? 'К сцене' : 'В центр') + '</button></div>';
-    var c = vp.querySelector('canvas'), box = vp.querySelector('.mp-l'), wait = vp.querySelector('.mp-w'), all = vp.querySelector('#ar-map-all'), go = vp.querySelector('#ar-map-go');
+    vp.innerHTML = '<canvas aria-hidden="true"></canvas><div class="mp-l"></div><div class="mp-w">Карта загружается…</div><div class="pxmap-bt"><button type="button" class="alt full" id="ar-map-full">На весь экран</button><button type="button" class="alt" id="ar-map-all">Общий вид</button><button type="button" id="ar-map-go" hidden>' + (cur ? 'К сцене' : 'В центр') + '</button></div>';
+    var c = vp.querySelector('canvas'), box = vp.querySelector('.mp-l'), wait = vp.querySelector('.mp-w'), all = vp.querySelector('#ar-map-all'), go = vp.querySelector('#ar-map-go'), fb = vp.querySelector('#ar-map-full'), hole = null;
     var m = M = { cv: c, g: c.getContext('2d', { alpha: false }), dpr: Math.min(3, window.devicePixelRatio || 1), vw: 0, vh: 0, z: 1, x: 0, y: 0, dead: false }, labs = [], anim = 0, dirty = true;
     o.places.forEach(function (p) { var q = CITY.pl[p.id]; if (!q || !p.show) return; var e = document.createElement('span'); e.className = 'lb' + (p.id === cur ? ' cur' : p.seen ? ' seen' : ''); e.textContent = p.name; box.appendChild(e); labs.push({ e: e, x: q[0], y: q[1] + 5, cur: p.id === cur, w: 0 }); });
     if (cur) { var pu = document.createElement('i'); pu.className = 'mp-p'; box.appendChild(pu); labs.push({ e: pu, x: f[0], y: f[1] - 2, pulse: true }); }
     function size() {
       var w = vp.clientWidth, h = vp.clientHeight; if (!w || !h || (w === m.vw && h === m.vh)) return;
-      m.vw = w; m.vh = h; c.width = Math.round(w * m.dpr); c.height = Math.round(h * m.dpr); m.min = Math.max(w / W, h / H); labs.forEach(function (l) { l.w = l.e.offsetWidth; }); clamp(); dirty = true;
+      var mx = m.x + m.vw / 2 / m.z, my = m.y + m.vh / 2 / m.z, was = m.vw, ov = was && all.hidden;
+      m.dpr = Math.min(hole ? 2 : 3, window.devicePixelRatio || 1);   // на весь экран точек вшестеро больше – берегём плавность
+      m.vw = w; m.vh = h; c.width = Math.round(w * m.dpr); c.height = Math.round(h * m.dpr); m.min = Math.max(w / W, h / H); labs.forEach(function (l) { l.w = l.e.offsetWidth; });
+      if (was) look(mx, my, ov ? m.min : m.z); else clamp();   // смена размера не сдвигает то, на что смотрят
+      dirty = true;
     }
     function clamp() { m.z = Math.max(m.min, Math.min(3, m.z)); m.x = Math.max(0, Math.min(W - m.vw / m.z, m.x)); m.y = Math.max(0, Math.min(H - m.vh / m.z, m.y)); }
     function look(x, y, z) { m.z = z; m.x = x - m.vw / 2 / z; m.y = y - m.vh / 2 / z; clamp(); }
@@ -281,7 +285,7 @@ window.MAP = (function () {
     function place() {
       var ov = m.z < .6; clamp();
       labs.forEach(function (l) {
-        var x = (l.x - m.x) * m.z, y = (l.y - m.y) * m.z, on = l.cur || l.pulse || !ov; l.e.style.display = on ? '' : 'none'; if (!on) return;
+        var x = (l.x - m.x) * m.z, y = (l.y - m.y) * m.z, on = l.cur || l.pulse || !ov || hole; l.e.style.display = on ? '' : 'none'; if (!on) return;
         if (l.cur && ov) x = Math.max(l.w / 2 + 4, Math.min(m.vw - l.w / 2 - 4, x));
         l.e.style.transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0) translateX(-50%)';
       });
@@ -293,6 +297,17 @@ window.MAP = (function () {
       (function f_(t) { if (id !== anim || m.dead) return; if (!t0) t0 = t; var k = Math.min(1, (t - t0) / 420), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2, zz = Math.exp(Math.log(a[2]) + (Math.log(z) - Math.log(a[2])) * e), r = a[2] === z ? e : (1 / a[2] - 1 / zz) / (1 / a[2] - 1 / z); look(a[0] + (x - a[0]) * r, a[1] + (y - a[1]) * r, k < 1 ? zz : z); dirty = true; if (k < 1) requestAnimationFrame(f_); })(performance.now());
     }
     size(); if (mem && mem.cur === cur) { if (mem.ov) look(W * .508, H / 2, m.min); else look(mem.x, mem.y, mem.z); } else look.apply(null, homeAt()); place();
+    // Весь экран: сама карта переезжает в body, на её месте остаётся пустое окошко той же высоты
+    m.full = function (on) {
+      if (!!hole === !!on) return false;
+      if (on) { hole = document.createElement('div'); hole.className = vp.className; hole.style.height = vp.offsetHeight + 'px'; vp.parentNode.insertBefore(hole, vp); document.body.appendChild(vp); }
+      else { if (hole.parentNode) hole.parentNode.replaceChild(vp, hole); else vp.remove(); hole = null; }
+      vp.classList.toggle('mp-full', !!on); document.documentElement.classList.toggle('mp-lock', !!on);
+      fb.textContent = on ? 'Свернуть карту' : 'На весь экран'; anim++; size(); place(); if (ready) draw(m, performance.now() / 1000 % 5000);
+      if (document.contains(fb)) fb.focus({ preventScroll: true });
+      return true;
+    };
+    fb.onclick = function () { m.full(!hole); };
     all.onclick = function () { fly(W * .508, H / 2, m.min); }; go.onclick = function () { fly.apply(null, homeAt()); };
     // Telegram сворачивает приложение вертикальным свайпом – на время касания карты свайп выключаем
     var tg = window.Telegram && Telegram.WebApp, swOff = false, pt = {}, n = 0, st = null, last = null, vx = 0, vy = 0, moved = false;
@@ -359,5 +374,6 @@ window.MAP = (function () {
       })(performance.now());
     }).catch(function () { box.mapOn = false; box.classList.add('dpc-study'); });
   }
-  return { card: card, mount: mount, setHour: function (h) { fixed = h; litKey = ''; }, setSeason: function (n) { n = Math.max(1, Math.min(5, n | 0)); if (n !== season) { season = n; loading = null; ready = false; litKey = ''; } }, view: function () { return M; } };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && M && !M.dead) M.full(false); });
+  return { back: function () { return !!(M && !M.dead && M.full(false)); }, card: card, mount: mount, setHour: function (h) { fixed = h; litKey = ''; }, setSeason: function (n) { n = Math.max(1, Math.min(5, n | 0)); if (n !== season) { season = n; loading = null; ready = false; litKey = ''; } }, view: function () { return M; } };
 })();

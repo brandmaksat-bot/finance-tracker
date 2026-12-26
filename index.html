@@ -384,6 +384,10 @@ a.bk-see{display:inline-block;margin-top:8px;color:#A25BC8;font-size:13px;font-w
 .pxmap .mp-p{position:absolute;left:0;top:0;width:0;height:0}
 .pxmap .mp-p::after{content:"";position:absolute;left:-17px;top:-12px;width:34px;height:24px;box-sizing:border-box;border:2px solid #ffd36b;border-radius:50%;animation:mpulse 1.6s ease-out infinite}
 @media (prefers-reduced-motion:reduce){.pxmap .mp-p::after{animation:none}}
+.pxmap-bt .full{margin-right:auto}
+.pxmap.mp-full{position:fixed;inset:0;height:auto;max-width:none;margin:0;border-radius:0;z-index:60}
+.pxmap.mp-full .pxmap-bt{left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom))}
+.mp-lock,.mp-lock body{overflow:hidden}
 @keyframes mpulse{from{transform:scale(.35);opacity:1}to{transform:scale(1.25);opacity:0}}
 .pxmap-bt{position:absolute;right:8px;bottom:8px;display:flex;gap:8px}
 .pxmap-bt button{font:12px/1 "Tiny5",Onest,sans-serif;color:#1c0e08;background:#ffd36b;padding:7px 9px 8px;border:0;border-radius:0;box-shadow:0 0 0 2px #1c0e08}
@@ -744,7 +748,7 @@ h2+.rz-r{border-top:0}
 
 <script src="arabic/dice.js?v=1"></script>
 <script src="arabic/fx.js?v=2"></script>
-<script src="arabic/map.js?v=3"></script>
+<script src="arabic/map.js?v=4"></script>
 <script src="arabic/fit.js"></script>
 <script src="arabic/razbor.js"></script>
 <script src="books/books.js?v=12"></script>
@@ -1981,7 +1985,7 @@ h2+.rz-r{border-top:0}
     try {
       if (!tg || !tg.BackButton || !tg.isVersionAtLeast('6.1')) return;
       if (on || SECT[curView]) {
-        if (!arBackOn) { arBackOn = true; tg.BackButton.onClick(function () { if (!$('ar-ov').hidden) arClose(); else if (window.BK && BK.back()) return; else if (SECT[curView]) show('dop'); }); }
+        if (!arBackOn) { arBackOn = true; tg.BackButton.onClick(function () { if (MAP.back()) return; if (!$('ar-ov').hidden) arClose(); else if (window.BK && BK.back()) return; else if (SECT[curView]) show('dop'); }); }
         tg.BackButton.show();
       } else tg.BackButton.hide();
     } catch (e) {}
