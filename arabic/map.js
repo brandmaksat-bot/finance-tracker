@@ -7,7 +7,7 @@ window.MAP = (function () {
   var W = CITY.w, H = CITY.h, PX = CITY.k[0], CS = CITY.k[1], SN = CITY.k[2], SPY = CITY.k[3], OX = CITY.k[5], OY = CITY.k[6];
   function X(u, v) { return (u * CS + v * SN) * PX + OX; }
   function Y(u, v) { return (v * CS - u * SN) * SPY * PX + OY; }
-  var V = '?v=4', DIR = 'arabic/', season = 1; // 1 осень, 2 предзимье, 3 лёд на Булаке, 4 лёд на Кабане, 5 глубокий снег
+  var V = '?v=1', DIR = 'arabic/', season = 1; // 1 осень, 2 предзимье, 3 лёд на Булаке, 4 лёд на Кабане, 5 глубокий снег
   var img = {}, dep = null, winI = null, winT = null, wat = [], spr = null, ready = false, loading = null, fixed = null;
   var lit = null, half = null, litKey = '', litN = 0, tint = [1, 1, 1], dark = 0;
   var still = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)');
@@ -17,7 +17,7 @@ window.MAP = (function () {
     if (loading) return loading;
     var S = season, sx = S > 1 ? S : '';
     function pic(n, f) { return new Promise(function (ok, no) { var i = new Image(); i.onload = function () { function fin() { img[n] = i; ok(); } if (i.decode) i.decode().then(fin, fin); else fin(); }; i.onerror = function () { no(new Error('Карта не загрузилась')); }; i.src = DIR + f + V; }); }
-    loading = Promise.all([pic('day' + S, 'map_day' + sx + '.webp'), pic('mask' + S, 'map_mask' + sx + '.webp'), spr || pic('spr', 'map_sprites.png')]).then(function () {
+    loading = Promise.all([pic('day' + S, 'kazan_day' + sx + '.webp'), pic('mask' + S, 'kazan_mask' + sx + '.webp'), spr || pic('spr', 'kazan_sprites.png')]).then(function () {
       if (S !== season) return load();                 // пока грузилось, сцена ушла вперёд
       img.day = img['day' + S]; img.mask = img['mask' + S]; delete img['day' + S]; delete img['mask' + S]; wat = []; litKey = '';
       // маска: R – глубина (насколько ниже стоит предмет), G – порог окна, B – вода; читаем полосами, чтобы не держать лишнюю память
