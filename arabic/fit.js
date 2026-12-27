@@ -772,7 +772,7 @@
   }
   function tname(scene, choice) { var t = tagOf(scene, choice); return t ? T[t].name : ''; }
 
-  /* ---------- «Дыхание»: упражнения для языка и мягкого нёба (миофункциональная терапия) ----------
+  /* ---------- «Дыхание и голос»: упражнения для языка и мягкого нёба (миофункциональная терапия) ----------
      Протокол: 5 упражнений по 20 раз (щека – по 10 на сторону), 3 раза в день, 3 месяца.
      Старт – 2 круга по 12 (~10 мин); через 2 недели и 10 занятий – вопрос «Увеличить?»:
      2×20 (~16 мин), затем 3×20 (~25 мин, полная доза). */
@@ -790,6 +790,13 @@
       { name: 'Щека на палец', side: 1, cues: ['Указательный палец за щекой.', 'Щекой давите на палец.'] }
     ];
   }
+  /* Голос: звук через соломинку и мычание (упражнения с полузакрытым ртом).
+     У мужчин качество голоса лучшее после 5–7 минут соломинки, после 10 – хуже (Tetik-Hacıtahiroğlu 2023). */
+  var VOICE = [
+    { name: 'Соломинка в воде', sec: 120, cues: ['Соломинка в стакане воды на 2–5 см.', 'Тяните в неё ровный звук «у» на удобной высоте, пузыри идут ровно.', 'Шея и плечи расслаблены.'] },
+    { name: 'Соломинка: вверх и вниз', sec: 120, cues: ['Тот же звук в соломинку.', 'Плавно скользите от низкой ноты к высокой и обратно, как сирена.', 'На краях – без натуги.'] },
+    { name: 'Мычание', sec: 60, cues: ['Губы сомкнуты, мычите «м-м-м» на удобной низкой ноте.', 'Вибрация – на губах и в носу, горло свободно.', 'Затем «ммма», «мммо», «ммму».'] }
+  ];
   function brNorm(x, n) { return x.side ? Math.round(n / 2) : n; }
   function brAsk() {
     var lv = ST.br.lv, from = ST.br.at || BLOG[0];
@@ -799,19 +806,19 @@
   }
   function brCard() {
     var lv = BL[ST.br.lv], wk = brWeek(), done = BLOG.indexOf(today()) >= 0;
-    var h = '<div class="fbr pxf"><div class="t">Дыхание<small>' + (wk <= BR_WEEKS ? 'неделя ' + wk + ' из ' + BR_WEEKS : 'курс пройден') + '</small></div>';
+    var h = '<div class="fbr pxf"><div class="t">Дыхание и голос<small>' + (wk <= BR_WEEKS ? 'неделя ' + wk + ' из ' + BR_WEEKS : 'курс пройден') + '</small></div>';
     if (done) h += '<div class="fdone">Сегодня выполнено</div>';
-    else h += '<button class="fbtn alt" id="br-go">Начать<small>' + lv.min + ' минут · ' + lv.r + ' ' + plural(lv.r, 'круг', 'круга', 'кругов') + '</small></button>';
+    else h += '<button class="fbtn alt" id="br-go">Начать<small>' + (lv.min + 5) + ' минут · ' + lv.r + ' ' + plural(lv.r, 'круг', 'круга', 'кругов') + ' и голос</small></button>';
     if (brAsk()) {
       var nx = BL[ST.br.lv + 1];
-      h += '<div class="q">Получается? Увеличить до ' + nx.min + ' минут: ' + nx.r + ' ' + plural(nx.r, 'круг', 'круга', 'кругов') + ' по ' + nx.n + '.</div>' +
+      h += '<div class="q">Получается? Увеличить до ' + (nx.min + 5) + ' минут: ' + nx.r + ' ' + plural(nx.r, 'круг', 'круга', 'кругов') + ' по ' + nx.n + '.</div>' +
         '<div class="row3"><button class="go" id="br-up">Увеличить</button><button id="br-no">Пока нет</button></div>';
     }
     return h + '</div>';
   }
   function brSession() {
-    var ex = brEx(), lv = BL[ST.br.lv], R = lv.r, total = ex.length * R, i = 0, r = 1, hold = { id: 0 };
-    D.open('Дыхание');
+    var ex = brEx(), lv = BL[ST.br.lv], R = lv.r, total = ex.length * R + VOICE.length, i = 0, r = 1, v = -1, hold = { id: 0 };
+    D.open('Дыхание и голос');
     function stopHold() { clearInterval(hold.id); hold.id = 0; }
     function stepsHtml(pos) { var h = ''; for (var j = 0; j < total; j++) h += '<i class="' + (j < pos ? 'on' : (j === pos ? 'cur' : '')) + '"></i>'; return h; }
     function render() {
@@ -830,6 +837,27 @@
         D.haptic('tap'); audioUnlock(); stopHold();
         if (i < ex.length - 1) { i++; render(); return; }
         if (r < R) { i = 0; r++; rest(); return; }
+        v = 0; voice();
+      };
+    }
+    function voice() {
+      stopHold(); clearInterval(tm.id);
+      var x = VOICE[v], pos = ex.length * R + v;
+      D.prog(pos / total);
+      D.body('<div class="ftr pxf"><div class="sub">Голос · упражнение ' + (v + 1) + ' из ' + VOICE.length + '</div><h3>' + esc(x.name) + '</h3>' +
+        '<div class="steps">' + stepsHtml(pos) + '</div>' +
+        '<ul class="cue">' + x.cues.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' +
+        '<div class="timer" id="fit-t">0:00</div><div class="tlab" id="fit-tl"></div>' +
+        '<button class="tbig" id="fit-ts">Запустить</button><div class="row3 tc"><button id="fit-tp">Пауза</button><button id="fit-tr">Рестарт</button></div>' +
+        '<button class="fbtn big" id="br-done">Сделал</button></div>');
+      timerSet(x.sec, '');
+      document.getElementById('fit-ts').onclick = timerStart;
+      document.getElementById('fit-tp').onclick = timerPause;
+      document.getElementById('fit-tr').onclick = timerRestart;
+      document.getElementById('fit-t').onclick = timerToggle;
+      document.getElementById('br-done').onclick = function () {
+        D.haptic('tap'); clearInterval(tm.id); tm.run = false;
+        if (v < VOICE.length - 1) { v++; voice(); return; }
         brFinish();
       };
     }
@@ -867,7 +895,7 @@
     function rest() {
       var pos = (r - 1) * ex.length;
       D.prog(pos / total);
-      D.body('<div class="ftr pxf"><div class="sub">Дыхание</div><h3>Отдых</h3><div class="steps">' + stepsHtml(pos) + '</div>' +
+      D.body('<div class="ftr pxf"><div class="sub">Дыхание и голос</div><h3>Отдых</h3><div class="steps">' + stepsHtml(pos) + '</div>' +
         '<div class="timer rest" id="fit-t">0:00</div><div class="tlab" id="fit-tl"></div>' +
         '<div class="nx">Дальше<b>Круг ' + r + ' из ' + R + '</b></div>' +
         '<button class="fbtn big" id="br-next">К кругу</button></div>');
@@ -881,13 +909,13 @@
     var td = today(), first = BLOG.indexOf(td) < 0;
     if (first) { BLOG.push(td); if (!ST.br.at) ST.br.at = td; }
     D.prog(1);
-    D.body('<div class="ftr pxf"><div class="fdone">Дыхание выполнено</div>' +
+    D.body('<div class="ftr pxf"><div class="fdone">Дыхание и голос – выполнено</div>' +
       '<div class="tlab" id="fit-sv" style="margin-top:10px">Сохраняю…</div><button class="fbtn" id="fit-close">Закрыть</button></div>');
     document.getElementById('fit-close').onclick = function () { D.close(); };
     var pack = BLOG.slice(-200).map(function (d) { return d.replace(/-/g, '').slice(2); }).join(',');
     Promise.all([setItem('fit_b', pack), saveState()]).then(function () {
       var sv = document.getElementById('fit-sv'); if (sv) sv.textContent = 'Сохранено';
-      if (first) D.habitDone('Дыхание');
+      if (first) D.habitDone('Дыхание и голос');
     }).catch(function (e) { var sv = document.getElementById('fit-sv'); if (sv) sv.textContent = e.message; D.toast(e.message, true); });
     D.haptic('success');
   }
