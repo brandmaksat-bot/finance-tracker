@@ -1556,7 +1556,10 @@ h2+.rz-r{border-top:0}
       .replace(/[ً-ٰٟـۖ-ۭ​-‏؜⁦-⁩]/g, '')
       .replace(/ٱ/g, 'ا').replace(/\s+/g, ' ').trim();
   }
-  // Для проверки ответов: формы алифа с хамзой и мадда считаются одной буквой
+  // Любой написанный ответ (карточка, задание, плитки, пропись) сверяется только через arSame:
+  // огласовки не важны, буквы – все, включая хамзу (أ إ آ ≠ ا) и конечные ى/ي
+  function arSame(a, b) { return arBare(a) === arBare(b); }
+  // Только для поиска похожих слов (arLike), не для проверки ответов
   function arLoose(s) { return arBare(s).replace(/[أإآ]/g, 'ا').replace(/ى(?=\s|$)/g, 'ي'); }
   // Мини-разметка содержания: [[арабский]] – арабский текст, **жирный**, перевод строки – абзац
   function arMark(s) {
@@ -2239,7 +2242,7 @@ h2+.rz-r{border-top:0}
       var v = arBare(inp.value);
       if (!v) { shake(inp); return; }
       done = true; inp.disabled = true; $('ar-check').hidden = true; if ($('ar-idk')) $('ar-idk').hidden = true;
-      var ok = [w.bare].concat(w.alt || []).some(function (x) { return arBare(x) === v; });
+      var ok = [w.bare].concat(w.alt || []).some(function (x) { return arSame(x, v); });
       answer(ok, v);
       arFeedback(ok, w, next, v, !ok && here ? 'here' : false, it.line);
     }
@@ -2765,7 +2768,7 @@ h2+.rz-r{border-top:0}
         if (done) return;
         var v = arBare(inp.value); if (!v) { shake(inp); return; }
         done = true; inp.disabled = true; $('ar-check').hidden = true; if ($('ar-idk')) $('ar-idk').hidden = true;
-        var ok = [].concat(e.a).some(function (x) { return arLoose(x) === arLoose(v); });
+        var ok = [].concat(e.a).some(function (x) { return arSame(x, v); });
         answer(ok); fb(ok, ok ? '' : ' Правильно: <span class="ar">' + esc([].concat(e.a)[0]) + '</span>');
       };
       $('ar-check').onclick = check;
@@ -2786,8 +2789,8 @@ h2+.rz-r{border-top:0}
         });
         $('ar-check').onclick = function () {
           if (over || !got.length) return; over = true;
-          var v = arLoose(got.map(function (x) { return x.t; }).join(' '));
-          var ok = [].concat(e.a).some(function (x) { return arLoose(x) === v; });
+          var v = got.map(function (x) { return x.t; }).join(' ');
+          var ok = [].concat(e.a).some(function (x) { return arSame(x, v); });
           $('ar-check').hidden = true;
           answer(ok); fb(ok, ok ? '' : ' Правильно: <span class="ar">' + esc([].concat(e.a)[0]) + '</span>');
         };
@@ -3500,8 +3503,7 @@ h2+.rz-r{border-top:0}
   /* --- «Не помню»: слово уходит в пропись, в конце урока или повторений его пишут 5 раз --- */
   var arForgot = [], arNoIdk = false, AR_DRILL = 5;
   function arForget(x) {
-    var b = arLoose(x.bare);
-    if (!b || arForgot.some(function (y) { return arLoose(y.bare) === b; })) return;
+    if (!arBare(x.bare) || arForgot.some(function (y) { return arSame(y.bare, x.bare); })) return;
     arForgot.push(x);
   }
   // Пропись одного слова, начатая под карточкой, – в виде места остановки arDrill
@@ -3517,7 +3519,6 @@ h2+.rz-r{border-top:0}
     var ins = Array.prototype.slice.call(host.querySelectorAll('.dr-l input')), btn = host.querySelector('.dr-check'), fbx = host.querySelector('.dr-fb'), memo = host.querySelector('.dr-memo');
     var cur = Math.max(0, Math.min(start || 0, AR_DRILL - 1)), root = $('ar-body') || host.parentNode;
     ins.forEach(function (x, k) { if (k < cur) { x.value = want; x.classList.add('ok'); x.disabled = true; } else x.disabled = k > cur; });
-    want = arLoose(want);
     function src() {
       return Array.prototype.filter.call(root.querySelectorAll('.ar, .ai, .dr-src'), function (el) { return el.tagName !== 'INPUT' && !host.contains(el); });
     }
@@ -3542,7 +3543,7 @@ h2+.rz-r{border-top:0}
       if (btn.hidden) return;
       var inp = ins[cur];
       if (!arBare(inp.value)) { shake(inp); return; }
-      if (arLoose(inp.value) !== want) {
+      if (!arSame(inp.value, want)) {
         inp.classList.add('bad'); haptic('error');
         if (cur > 0) sample(true);
         fbx.innerHTML = '<div class="fb bad">' + (cur > 0 ? 'Ошибка. Посмотрите образец – он скроется, когда начнёте писать строку заново.' : 'Ошибка. Сверьтесь с образцом и исправьте строку.') + '</div>';

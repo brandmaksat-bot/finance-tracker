@@ -126,6 +126,9 @@ def main(path):
                 if not (0 <= e['a'] < len(e['opts'])): err.append('%s/%d: ответ вне вариантов' % (rid, j + 1))
                 if len(set(e['opts'])) != len(e['opts']): err.append('%s/%d: одинаковые варианты' % (rid, j + 1))
             elif e['t'] == 'type':
+                al = [bare(a) for a in (e['a'] if isinstance(e['a'], list) else [e['a']])]
+                if len({re.sub('[أإآ]', 'ا', a) for a in al}) < len(set(al)):
+                    err.append('%s/%d: среди ответов есть написание без хамзы' % (rid, j + 1))
                 for a in e['a']:
                     if HAR.search(a): err.append('%s/%d: ответ для набора с огласовками' % (rid, j + 1))
                     if not re.search('[ء-ي]', a): err.append('%s/%d: ответ не арабский' % (rid, j + 1))
