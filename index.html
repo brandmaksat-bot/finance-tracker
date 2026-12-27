@@ -452,7 +452,9 @@ body.ar-on main{visibility:hidden}
 .rd-fade{position:absolute;left:0;right:0;bottom:0;height:34px;border-radius:0 0 14px 14px;background:linear-gradient(transparent,var(--sunk));pointer-events:none;transition:opacity .2s}
 .rd-sc.end .rd-fade{opacity:0}.rd-sc.fit .rd-track,.rd-sc.fit .rd-fade{display:none}.rd-sc.fit .rd-ar{padding-left:14px}
 .rd-pin{position:fixed;left:12px;right:12px;max-width:456px;margin:8px auto 0;z-index:5;border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.28)}
+.rd-pin .rd-sc{margin-top:0}
 .rd-pin .rd-ar{font-size:24px;line-height:1.95;border:1px solid var(--line)}
+.rd-pin-n{background:var(--card);border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;margin-top:-12px;padding:12px 14px 6px}.rd-pin-n .rd-names{margin-top:0}
 .rule p{margin:0 0 10px}
 .rule .ar{font-size:22px}
 .ai{display:inline-block;max-width:100%;padding:0 5px;border-radius:7px;background:var(--line);text-indent:0}
@@ -2579,10 +2581,13 @@ h2+.rz-r{border-top:0}
         '<textarea class="rd-ta" id="rd-ta" placeholder="Ваш перевод" autocapitalize="sentences"></textarea>' +
         '<button class="btn-sys" id="rd-check">Проверить перевод</button>');
       bind(rdArHtml(T));
+      // сразу к вводу: плашка с текстом встаёт над клавиатурой. iOS открывает клавиатуру, только если фокус
+      // ставится в ответ на нажатие (здесь – «Дальше» после упражнений); иначе хватит одного нажатия на поле
+      try { $('rd-ta').focus({ preventScroll: true }); } catch (x) {}
     }
     // Пока поле ввода в фокусе, копия текста закреплена вверху видимой области: клавиатура закрывает низ экрана,
     // и без этого приходится прокручивать между текстом и переводом. Положение – по visualViewport (iOS, Android).
-    function pin(ta, html) {
+    function pin(ta, html, names) {
       var ov = $('ar-ov'), vv = window.visualViewport, el = null, t1 = 0;
       function fit() {
         if (!el) return;
@@ -2596,8 +2601,9 @@ h2+.rz-r{border-top:0}
       function later() { clearTimeout(t1); t1 = setTimeout(fit, 120); }
       ta.addEventListener('focus', function () {
         if (el) return;
-        var w = document.createElement('div'); w.innerHTML = rdBox(html, 'rd-pin');
-        el = w.firstChild; ov.appendChild(el); el.upd = rdBoxWire(el);
+        el = document.createElement('div'); el.className = 'rd-pin';
+        el.innerHTML = rdBox(html) + (names ? '<div class="rd-pin-n">' + names + '</div>' : '');
+        ov.appendChild(el); el.upd = rdBoxWire(el.firstChild);
         var base = $('ar-body').querySelector('.rd-sc .rd-box'); if (base) el.querySelector('.rd-box').scrollTop = base.scrollTop;
         fit(); later(); setTimeout(fit, 450);
         if (vv) { vv.addEventListener('resize', later); vv.addEventListener('scroll', later); }
@@ -2610,7 +2616,7 @@ h2+.rz-r{border-top:0}
     }
     function bind(arHtml) {
       var ta = $('rd-ta');
-      pin(ta, arHtml);
+      pin(ta, arHtml, names);
       ta.value = draft;
       ta.oninput = function () { draft = ta.value; place(); };
       $('rd-check').onclick = function () {
