@@ -121,7 +121,7 @@
   var FACE = [31, 27, 9, 15, 24];
   var BOOKS = {}, ST = null;
   OWN.forEach(function (b) { BOOKS[b[0]] = { id: b[0], t: b[1], a: b[2], h: b[3], c: b[4], s: b[5], x: b[6], w: b[7], col: b[8] }; });
-  var STAT = ['Хочу прочитать', 'Читаю', 'Прочитано'];
+  var STAT = ['Хочу прочитать', 'Читаю', 'Прочитано', 'Не понравилось'], SHELF = ['Прочитанное', 'Хочу прочитать', 'Не понравилось'];
   function def() { return { o: ORDER.slice(), f: FACE.slice(), p: {}, m: [] }; }
   ST = def();
 
@@ -132,7 +132,7 @@
   function words(n) { var a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? 'книга' : a > 1 && a < 5 && (b < 12 || b > 14) ? 'книги' : 'книг'); }
   // Состояние, пока человек его не менял: книги 81–105 сняты как «хочу прочитать», остальные прочитаны. Хранится только отличие
   function stat0(id) { return id > 80 && id < 106 ? 0 : 2; }
-  function stat(id) { var v = ST.p[id]; return v === 0 || v === 1 || v === 2 ? v : stat0(id); }
+  function stat(id) { var v = ST.p[id]; return v === 0 || v === 1 || v === 2 || v === 3 ? v : stat0(id); }
   function setStat(id, v) { if (v === stat0(id)) delete ST.p[id]; else ST.p[id] = v; }
   function isFace(b) { return ST.f.indexOf(b.id) >= 0 && !!coverUrl(b); }
   function coverUrl(b) { return b.ci || (own(b) ? DIR + pad(b.id) + 'c.webp' : ''); }
@@ -206,10 +206,16 @@
             BOOKS[i] = b;
           });
         });
-        return chain.then(function () { ST = s; ready = true; err = ''; });
+        return chain.then(function () { ST = s; ready = true; err = ''; reasons(ST.o.filter(function (i) { return stat(i) === 3; })).catch(function () {}); });
       });
     }).catch(function (e) { err = e.message; }).then(function () { loading = null; });
     return loading;
+  }
+  // Причины «Не понравилось»: по ключу bk_r_<id> на книгу. Нет записи в WHY – ещё не прочитано из хранилища
+  var WHY = {}, DRAFT = {};
+  function reasons(ids) {
+    ids = ids.filter(function (i) { return WHY[i] === undefined; });
+    return getItems(ids.map(function (i) { return 'bk_r_' + i; })).then(function (v) { ids.forEach(function (i) { if (WHY[i] === undefined) WHY[i] = String(v['bk_r_' + i] || ''); }); });
   }
   // Пока полка не прочитана, не пишем: иначе исходный порядок затёр бы сохранённый
   function save() {
@@ -218,9 +224,9 @@
   }
   function saveQuiet() { save().catch(function (e) { D.toast(e.message, true); }); }
   function list() { return ST.o.filter(function (i) { return BOOKS[i]; }); }
-  // Плашка 1 – хочу прочитать и то, что читается сейчас (с закладкой), с неё раздел открывается; 0 – прочитанное
+  // Плашка 1 – хочу прочитать и то, что читается сейчас (с закладкой), с неё раздел открывается; 0 – прочитанное, 2 – не понравилось
   var TAB = 1;
-  function tabOf(id) { return stat(id) === 2 ? 0 : 1; }
+  function tabOf(id) { return [1, 1, 0, 2][stat(id)]; }
   function shelf(t) { return list().filter(function (i) { return tabOf(i) === (t === undefined ? TAB : t); }); }
   function setTab(t) { TAB = t; zoom.reset(); window.scrollTo(0, 0); arrange(); prep(); }
 
@@ -367,8 +373,8 @@
     if (glow) glow.dirty = true; zoom.check(); view.draw();
     var all = list(), now = all.filter(function (i) { return stat(i) === 1; }).length;
     $('lib-n').textContent = words(all.length) + (now ? ', читаю ' + now : '');
-    [0, 1].forEach(function (t) { var e = $('lib-t' + t); e.classList.toggle('on', t === TAB); e.setAttribute('aria-pressed', String(t === TAB)); e.lastChild.textContent = shelf(t).length; });
-    $('lib-empty').hidden = !!ids.length; $('lib-empty').textContent = TAB ? 'Пока пусто. Добавьте книгу кнопкой «плюс» или откройте прочитанную и отметьте «Хочу прочитать»' : 'Здесь появятся прочитанные книги';
+    SHELF.forEach(function (x, t) { var e = $('lib-t' + t); e.classList.toggle('on', t === TAB); e.setAttribute('aria-pressed', String(t === TAB)); e.lastChild.textContent = shelf(t).length; });
+    $('lib-empty').hidden = !!ids.length; $('lib-empty').textContent = ['Здесь появятся прочитанные книги', 'Пока пусто. Добавьте книгу кнопкой «плюс» или откройте прочитанную и отметьте «Хочу прочитать»', 'Пока пусто. Откройте книгу на другой полке и отметьте «Не понравилось»'][TAB];
     return first;
   }
 
@@ -381,7 +387,7 @@
         '<button class="lib-i" id="lib-snd">' + ic('M12 3c1 3.500 5 5.500 5 10.500a5 5 0 0 1-10 0c0-2 1-3.500 2-4.500c.3 1.500 1 2.300 2 2.500c-.5-3 0-6 1-8.500') + '</button>' +
         '<button class="lib-i main" id="lib-add" aria-label="Добавить книгу">' + ic('M12 5v14M5 12h14') + '</button></div>' +
         '<input class="lib-q" id="lib-q" type="search" placeholder="Название или автор" autocomplete="off" enterkeyhint="search" hidden>' +
-        '<div class="lib-tabs"><button id="lib-t1">Хочу прочитать<span class="num"></span></button><button id="lib-t0">Прочитанное<span class="num"></span></button></div></div>' +
+        '<div class="lib-tabs">' + [1, 0, 2].map(function (t) { return '<button id="lib-t' + t + '">' + SHELF[t] + '<span class="num"></span></button>'; }).join('') + '</div></div>' +
         '<div id="lib-err"></div><div class="lib-pan" id="lib-pan"><div class="lib-sh" id="lib-sh"><div class="lib-ly" id="lib-ly"></div><div class="lib-empty" id="lib-empty" hidden></div></div></div>';
       $('lib-back').addEventListener('click', function () { D.exit(); });
       $('lib-find').addEventListener('click', function () {
@@ -390,10 +396,11 @@
       });
       $('lib-q').addEventListener('input', function () {
         query = this.value; var e = arrange();
-        if (!e && query.trim()) { TAB = 1 - TAB; e = arrange(); if (!e) { TAB = 1 - TAB; arrange(); } } // нашлось под другой плашкой – переходим туда
+        // нашлось под другой плашкой – переходим туда, не нашлось нигде – остаёмся
+        if (!e && query.trim()) { var was = TAB; [1, 0, 2].forEach(function (t) { if (!e && t !== was) { TAB = t; e = arrange(); } }); if (!e) { TAB = was; arrange(); } }
         toBook(e);
       });
-      [0, 1].forEach(function (t) { $('lib-t' + t).addEventListener('click', function () { if (t !== TAB) { D.haptic('tap'); setTab(t); } }); });
+      SHELF.forEach(function (x, t) { $('lib-t' + t).addEventListener('click', function () { if (t !== TAB) { D.haptic('tap'); setTab(t); } }); });
       $('lib-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
       $('lib-add').addEventListener('click', function () { if (ready) addStart(); else D.toast('Полка ещё загружается', true); });
       $('lib-snd').addEventListener('click', function () { fire.set(!fire.on); });
@@ -798,7 +805,23 @@
   function viewer(b, from) {
     var s3, o = overlay('view', function () { s3.home(); shut(); }), c = el('lib-card'), h = el('', 'h3'), p = el('', 'p');
     h.textContent = b.t; p.textContent = b.a; c.appendChild(h); if (b.a) c.appendChild(p);
-    c.appendChild(seg(stat(b.id), function (i) { if (!ready) return; setStat(b.id, i); D.haptic('tap'); arrange(); saveQuiet(); if (tabOf(b.id) !== TAB) D.toast('Теперь на полке «' + (TAB ? 'Прочитанное' : 'Хочу прочитать') + '»'); }));
+    c.appendChild(seg(stat(b.id), function (i) { if (!ready) return; setStat(b.id, i); D.haptic('tap'); arrange(); saveQuiet(); whyShow(); if (tabOf(b.id) !== TAB) D.toast('Теперь на полке «' + SHELF[tabOf(b.id)] + '»'); }));
+    // причина видна только у непонравившейся книги; нажатие открывает ввод
+    var wb = el('lib-why', 'button'), base = 0;
+    var whyShow = function () {
+      var w = WHY[b.id], on = stat(b.id) === 3; wb.hidden = !on; wb.className = 'lib-why' + (w ? ' has' : ''); wb.textContent = w || 'Указать причину';
+      wb.setAttribute('aria-label', w ? 'Изменить причину: ' + w : 'Указать причину');
+      if (on && w === undefined && ready) reasons([b.id]).then(function () { if (ov === o && WHY[b.id]) whyShow(); }).catch(function () {});
+      // карточка растёт поверх сцены, а книга остаётся на месте
+      if (base) c.style.marginTop = (base - c.offsetHeight) + 'px';
+    };
+    wb.addEventListener('click', function () {
+      if (!ready) return;
+      // сразу по нажатию, без ожидания: иначе iPhone не поднимет клавиатуру
+      if (WHY[b.id] !== undefined) { whyForm(b, from); return; }
+      reasons([b.id]).then(function () { if (ov === o) whyForm(b, from); }).catch(function (e) { D.toast(e.message, true); });
+    });
+    whyShow(); c.appendChild(wb);
     var row = el('lib-row');
     if (coverUrl(b)) {
       var fb = btn('soft', '', function () {
@@ -822,13 +845,27 @@
         var was = ST.o.slice(); ST.o = ST.o.filter(function (i) { return i !== b.id; });
         save().then(function () {
           delete ST.p[b.id]; ST.f = ST.f.filter(function (i) { return i !== b.id; }); delete BOOKS[b.id]; arrange(); shut();
-          return delItems(['bk_m_' + b.id].concat(dkeys(b.ps, 's', b.ns), dkeys(b.pc, 'c', b.nc)));
+          return delItems(['bk_m_' + b.id, 'bk_r_' + b.id].concat(dkeys(b.ps, 's', b.ns), dkeys(b.pc, 'c', b.nc)));
         }).catch(function (e) { ST.o = was; D.toast(e.message, true); });
       });
       row.appendChild(rm);
     }
     if (row.firstChild) c.appendChild(row);
     o.appendChild(c); s3 = stage3d(o, b, from);
+    var st = o.querySelector('.lib-3d'); st.style.flex = '0 0 ' + st.offsetHeight + 'px'; base = c.offsetHeight;
+  }
+  // Карточка стоит вверху экрана, чтобы клавиатура не закрывала поле и кнопку
+  function whyForm(b, from) {
+    var o = overlay('view', function () { DRAFT[b.id] = t.value; viewer(b, from); }), c = el('lib-card top'), h = el('', 'h3'), p = el('', 'p'), t = el('f', 'textarea');
+    h.textContent = 'Почему не понравилось'; p.textContent = b.t; t.maxLength = 2000; t.placeholder = 'Причина'; t.setAttribute('aria-label', 'Причина');
+    t.value = DRAFT[b.id] === undefined ? WHY[b.id] : DRAFT[b.id];
+    var go = btn('lib-go', 'Сохранить', function () {
+      var v = t.value.trim(); go.disabled = true;
+      (v ? setItem('bk_r_' + b.id, v) : delItems(['bk_r_' + b.id])).then(function () {
+        WHY[b.id] = v; delete DRAFT[b.id]; D.haptic('success'); if (ov === o) viewer(b, from);
+      }).catch(function (e) { go.disabled = false; D.toast(e.message, true); });
+    });
+    [h, p, t, go].forEach(function (x) { c.appendChild(x); }); o.appendChild(c); t.focus({ preventScroll: true });
   }
 
   /* ---------- новая книга: снимок, углы, выравнивание ---------- */
@@ -977,7 +1014,7 @@
     return pack(c, 12000);
   }
   function form(b, nb) {
-    var edit = !!b, x = b || nb, o = overlay('view'), c = el('lib-card'), t = el('f', 'input'), a = el('f', 'input'), st = edit ? stat(b.id) : TAB ? 0 : 2;
+    var edit = !!b, x = b || nb, o = overlay('view'), c = el('lib-card'), t = el('f', 'input'), a = el('f', 'input'), st = edit ? stat(b.id) : [2, 0, 3][TAB];
     if (!edit) { x.c = x.c || 0.65; x.t = ''; x.a = ''; }
     t.placeholder = 'Название'; a.placeholder = 'Автор'; t.maxLength = 160; a.maxLength = 80; t.value = x.t; a.value = x.a; t.setAttribute('aria-label', 'Название'); a.setAttribute('aria-label', 'Автор');
     var h = el('', 'h3'); h.textContent = edit ? 'Описание книги' : 'Новая книга'; c.appendChild(h); c.appendChild(t); c.appendChild(a);

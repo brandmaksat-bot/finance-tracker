@@ -44,10 +44,10 @@
 .lib-err{margin:0 16px 12px;padding:12px 14px;border-radius:14px;background:#FBF4E4;color:#7A2F17;font-size:14px}
 .lib-err button{font-weight:600;text-decoration:underline;margin-left:6px}
 /* плашки разделов полки */
-.lib-tabs{display:flex;gap:8px;margin:10px 0 0 8px}
-.lib-tabs button{flex:1;height:44px;border-radius:15px;font-size:15px;font-weight:500;color:#E3E8F0;background:rgba(236,242,255,.13);border:1px solid rgba(236,242,255,.16);white-space:nowrap}
+.lib-tabs{display:flex;gap:6px;margin:10px 0 0 4px}
+.lib-tabs button{flex:1 1 0;min-width:0;padding:0;height:50px;border-radius:15px;font-size:13.5px;line-height:1.3;font-weight:500;color:#E3E8F0;background:rgba(236,242,255,.13);border:1px solid rgba(236,242,255,.16);white-space:nowrap}
 .lib-tabs button.on{background:rgba(243,226,179,.34);border-color:rgba(243,226,179,.6);color:#FFF8E6}
-.lib-tabs span{margin-left:7px;opacity:.75}
+.lib-tabs span{display:block;font-size:13px;opacity:.75}
 .lib-empty{position:absolute;left:32px;right:32px;top:72px;font-size:16px;line-height:1.4;text-align:center;color:#E3E8F0}
 .lib-empty[hidden]{display:none}
 /* полка: ровная доска */
@@ -89,14 +89,20 @@
 .lib-ov.show .lib-card{transform:none}
 .lib-card h3{margin:0;font-family:ui-serif,"New York","Noto Serif","PT Serif",Georgia,serif;font-size:20px;line-height:1.25;font-weight:600;text-wrap:balance}
 .lib-card p{margin:4px 0 0;font-size:15px;color:#6A5D48}
-.lib-seg{display:flex;margin-top:14px;padding:3px;border-radius:15px;background:#F0DFC0}
-.lib-seg button{flex:1;height:42px;border-radius:12px;font-size:14px;font-weight:500;color:#5B4E3A}
+.lib-seg{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin-top:14px;padding:3px;border-radius:15px;background:#F0DFC0}
+.lib-seg button{height:40px;border-radius:12px;font-size:14px;font-weight:500;color:#5B4E3A}
 .lib-seg button.on{background:#7A2430;color:#FFF6E6}
 .lib-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .lib-row button:last-child:nth-child(odd){grid-column:1/3}
 .lib-row button{height:44px;border-radius:14px;font-size:15px;font-weight:500;color:#7A2430}
 .lib-row button.soft{background:#F0DFC0}
 .lib-card .f{display:block;width:100%;height:48px;margin-top:10px;border:1px solid #DCC79F;border-radius:14px;padding:0 14px;font-size:16px;background:#FFFAEE;color:#2A2118;outline:none;-webkit-user-select:text;user-select:text}
+.lib-card textarea.f{height:120px;padding:12px 14px;line-height:1.4;resize:none;font-family:inherit}
+.lib-card.top{margin-top:calc(64px + env(safe-area-inset-top))}
+.lib-why{display:block;width:100%;min-height:44px;margin-top:8px;border-radius:14px;font-size:15px;font-weight:500;color:#7A2430;background:#F0DFC0}
+.lib-why[hidden]{display:none}
+.lib-why.has{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;padding:0 14px;border:solid #F0DFC0;border-width:11px 0;text-align:left;font-weight:400;line-height:1.4;color:#2A2118;overflow-wrap:anywhere}
+.lib-why.has[hidden]{display:none}
 .lib-card .f:focus{border-color:#7A2430}
 .lib-go{width:100%;height:50px;margin-top:10px;border-radius:16px;background:#7A2430;color:#FFF6E6;font-size:16px;font-weight:600}
 .lib-go:disabled{opacity:.55}
@@ -113,4 +119,4 @@
 .lib-two button.w{flex-basis:100%;background:none;height:44px;font-weight:500;color:#D9D3BD}
 .lib-two button.y{background:#F3E2B3;color:#2A2418}
 @media (prefers-reduced-motion:reduce){.lib-b,.lib-bk.go,.lib-bk.go.home,.lib-ov,.lib-ov.view *,.lib-ov.view:before,.lib-card,.dpc{transition-duration:.01ms!important}}
-@media (max-width:350px){.lib-top h2{font-size:17px}.lib-tabs button{font-size:14px}.lib-tabs span{margin-left:5px}}
+@media (max-width:350px){.lib-top h2{font-size:17px}.lib-tabs{gap:4px}.lib-tabs button{font-size:11.5px}}
