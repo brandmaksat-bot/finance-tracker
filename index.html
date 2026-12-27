@@ -442,8 +442,17 @@ body.ar-on main{visibility:hidden}
 .rd-list b{flex:none;width:22px;height:22px;border-radius:6px;background:var(--bad);color:#fff;font-size:12px;display:grid;place-items:center}
 .rd-list .ar{font-size:22px;min-width:64px;text-align:center}
 .rd-note{font-size:13px;color:var(--ink2);margin-top:8px;text-align:center}
-/* при наборе перевода текст закреплён вверху видимой области (над клавиатурой) */
-.rd-pin{position:fixed;left:12px;right:12px;max-width:456px;margin:8px auto 0;z-index:5;overflow-y:auto;overscroll-behavior:contain;font-size:24px;line-height:1.95;box-shadow:0 6px 18px rgba(0,0,0,.28);border:1px solid var(--line)}
+/* текст в плашке с собственной прокруткой и индикатором; при наборе копия закреплена над клавиатурой */
+.rd-sc{position:relative;margin-top:10px}
+.rd-sc .rd-ar{margin-top:0;overflow-y:auto;overscroll-behavior:contain;padding-left:24px;scrollbar-width:none}
+.rd-sc .rd-ar::-webkit-scrollbar{display:none}
+.rd-box{max-height:44vh;max-height:44dvh}
+.rd-track{position:absolute;left:8px;top:12px;bottom:12px;width:4px;border-radius:2px;background:var(--line);pointer-events:none}
+.rd-track i{position:absolute;left:-4px;top:0;width:12px;height:12px;border-radius:50%;background:var(--sys);box-shadow:0 0 0 3px var(--sunk)}
+.rd-fade{position:absolute;left:0;right:0;bottom:0;height:34px;border-radius:0 0 14px 14px;background:linear-gradient(transparent,var(--sunk));pointer-events:none;transition:opacity .2s}
+.rd-sc.end .rd-fade{opacity:0}.rd-sc.fit .rd-track,.rd-sc.fit .rd-fade{display:none}.rd-sc.fit .rd-ar{padding-left:14px}
+.rd-pin{position:fixed;left:12px;right:12px;max-width:456px;margin:8px auto 0;z-index:5;border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.28)}
+.rd-pin .rd-ar{font-size:24px;line-height:1.95;border:1px solid var(--line)}
 .rule p{margin:0 0 10px}
 .rule .ar{font-size:22px}
 .ai{display:inline-block;max-width:100%;padding:0 5px;border-radius:7px;background:var(--line);text-indent:0}
@@ -2017,6 +2026,7 @@ h2+.rz-r{border-top:0}
     ov.style.overflowY = 'hidden'; ov.scrollTop = 0;
     Array.prototype.forEach.call(ov.querySelectorAll('.rd-pin'), function (x) { x.remove(); });
     $('ar-body').innerHTML = html;
+    Array.prototype.forEach.call($('ar-body').querySelectorAll('.rd-sc'), rdBoxWire);
     ov.scrollTop = 0;
     requestAnimationFrame(function () { requestAnimationFrame(function () { ov.style.overflowY = ''; ov.scrollTop = y || 0; }); });
   }
@@ -2530,6 +2540,25 @@ h2+.rz-r{border-top:0}
     Object.keys(ins).forEach(function (p) { ins[p].forEach(function (n) { h += ' <span class="rd-gap">пропуск<sup>' + n + '</sup></span>'; }); });
     return h;
   }
+  function rdBox(html, cls) {
+    return '<div class="rd-sc' + (cls ? ' ' + cls : '') + '"><div class="rd-ar rd-box ar" dir="rtl"><div>' + html + '</div></div><div class="rd-track"><i></i></div><div class="rd-fade"></div></div>';
+  }
+  // индикатор: кружок на полосе слева движется вместе с текстом, снизу затухание, пока текст не дочитан
+  function rdBoxWire(sc) {
+    var box = sc.querySelector('.rd-box'), tr = sc.querySelector('.rd-track'), dot = tr.querySelector('i');
+    function upd() {
+      var max = box.scrollHeight - box.clientHeight;
+      sc.classList.toggle('fit', max <= 2);
+      sc.classList.toggle('end', box.scrollTop >= max - 2);
+      dot.style.transform = 'translateY(' + (max > 0 ? (box.scrollTop / max) * (tr.clientHeight - 12) : 0) + 'px)';
+    }
+    box.addEventListener('scroll', upd, { passive: true });
+    // размер текста меняется, когда догружается арабский шрифт или поворачивается экран
+    if (window.ResizeObserver) new ResizeObserver(upd).observe(box.firstChild);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(upd);
+    upd(); requestAnimationFrame(upd);
+    return upd;
+  }
   function arRead(u, done, keep, from) {
     var T = u.read;
     if (!T || !T.s || !T.s.length) return done();
@@ -2545,7 +2574,7 @@ h2+.rz-r{border-top:0}
       head();
       arBody('<div class="card rule"><div class="label">Чтение и перевод</div><h2 class="sys-title">' + esc(T.t) + '</h2>' +
         '<p>Прочитайте текст без огласовок и переведите его на русский.</p>' +
-        '<div class="rd-ar ar" dir="rtl">' + rdArHtml(T) + '</div>' + names +
+        rdBox(rdArHtml(T)) + names +
         '<div class="rd-meta"><span>' + T.w + ' ' + plural(T.w, 'слово', 'слова', 'слов') + ', ' + T.s.length + ' ' + plural(T.s.length, 'предложение', 'предложения', 'предложений') + '</span></div></div>' +
         '<textarea class="rd-ta" id="rd-ta" placeholder="Ваш перевод" autocapitalize="sentences"></textarea>' +
         '<button class="btn-sys" id="rd-check">Проверить перевод</button>');
@@ -2559,16 +2588,17 @@ h2+.rz-r{border-top:0}
         if (!el) return;
         var top = vv ? vv.offsetTop : 0, h = vv ? vv.height : window.innerHeight;
         el.style.top = top + 'px';
-        el.style.maxHeight = Math.round(h * 0.42) + 'px';
+        el.querySelector('.rd-box').style.maxHeight = Math.round(h * 0.42) + 'px';
+        el.upd();
         var under = el.getBoundingClientRect().bottom + 10, r = ta.getBoundingClientRect();
         if (r.top < under || r.top > under + 40) ov.scrollTop += r.top - under;
       }
       function later() { clearTimeout(t1); t1 = setTimeout(fit, 120); }
       ta.addEventListener('focus', function () {
         if (el) return;
-        el = document.createElement('div');
-        el.className = 'rd-ar ar rd-pin'; el.dir = 'rtl'; el.innerHTML = html;
-        ov.appendChild(el);
+        var w = document.createElement('div'); w.innerHTML = rdBox(html, 'rd-pin');
+        el = w.firstChild; ov.appendChild(el); el.upd = rdBoxWire(el);
+        var base = $('ar-body').querySelector('.rd-sc .rd-box'); if (base) el.querySelector('.rd-box').scrollTop = base.scrollTop;
         fit(); later(); setTimeout(fit, 450);
         if (vv) { vv.addEventListener('resize', later); vv.addEventListener('scroll', later); }
       });
@@ -2598,7 +2628,7 @@ h2+.rz-r{border-top:0}
     }
     function errBlock(v, r, showRight) {
       return '<div class="card rule" style="margin-top:10px"><div class="label">Текст – слова с ошибкой отмечены</div>' +
-        '<div class="rd-ar ar" dir="rtl">' + rdArHtml(T, r.errs) + '</div>' + names +
+        rdBox(rdArHtml(T, r.errs)) + names +
         '<ul class="rd-list">' + r.errs.map(function (e) {
           var s = T.s[e.s], w = s.ar.split(' ')[s.u[e.k].t].replace(/[«»().،؟!:؛]/g, '');
           return '<li><b>' + e.n + '</b><span class="ar">' + esc(w) + '</span><span>' + RD_KIND[e.kind] + '</span></li>';
@@ -2630,7 +2660,7 @@ h2+.rz-r{border-top:0}
       head();
       arBody('<div class="fb ok"><b>Перевод верный.</b>' + (tries > 1 ? ' С попытки ' + tries + '.' : '') + '</div>' +
         '<div class="card rule" style="margin-top:10px"><div class="label">' + esc(T.t) + '</div>' +
-        '<div class="rd-ar ar" dir="rtl">' + rdArHtml(T) + '</div>' +
+        rdBox(rdArHtml(T)) +
         '<div class="label" style="margin-top:14px">Как можно перевести</div><div class="rd-ru rd-ref">' + T.s.map(function (s) { return esc(s.ru); }).join(' ') + '</div></div>' +
         '<button class="btn-sys" id="ar-next">Дальше</button>');
       $('ar-next').onclick = done;
