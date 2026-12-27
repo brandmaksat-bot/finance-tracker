@@ -188,6 +188,19 @@ button .ai{background:none;padding:0}
 .rd-list b{flex:none;width:22px;height:22px;border-radius:6px;background:var(--bad);color:#fff;font-size:12px;display:grid;place-items:center}
 .rd-list .ar{font-size:22px;min-width:64px;text-align:center}
 .rd-note{font-size:13px;color:var(--ink2);margin-top:8px;text-align:center}
+/* текст в плашке с собственной прокруткой и индикатором; при наборе копия закреплена над клавиатурой */
+.rd-sc{position:relative;margin-top:10px}
+.rd-sc .rd-ar{margin-top:0;overflow-y:auto;overscroll-behavior:contain;padding-left:24px;scrollbar-width:none}
+.rd-sc .rd-ar::-webkit-scrollbar{display:none}
+.rd-box{max-height:44vh;max-height:44dvh}
+.rd-track{position:absolute;left:8px;top:12px;bottom:12px;width:4px;border-radius:2px;background:var(--line);pointer-events:none}
+.rd-track i{position:absolute;left:-4px;top:0;width:12px;height:12px;border-radius:50%;background:var(--sys);box-shadow:0 0 0 3px var(--sunk)}
+.rd-fade{position:absolute;left:0;right:0;bottom:0;height:34px;border-radius:0 0 14px 14px;background:linear-gradient(transparent,var(--sunk));pointer-events:none;transition:opacity .2s}
+.rd-sc.end .rd-fade{opacity:0}.rd-sc.fit .rd-track,.rd-sc.fit .rd-fade{display:none}.rd-sc.fit .rd-ar{padding-left:14px}
+.rd-pin{position:fixed;left:12px;right:12px;max-width:456px;margin:8px auto 0;z-index:5;border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.28)}
+.rd-pin .rd-sc{margin-top:0}
+.rd-pin .rd-ar{font-size:24px;line-height:1.95;border:1px solid var(--line)}
+.rd-pin-n{background:var(--card);border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;margin-top:-12px;padding:12px 14px 6px}.rd-pin-n .rd-names{margin-top:0}
 .rule p{margin:0 0 10px}
 .rule .ar{font-size:22px}
 .reward{text-align:center;padding:26px 16px}
@@ -422,7 +435,9 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
   function body(html) {
     var ov = $('ar-ov');
     ov.style.overflowY = 'hidden'; ov.scrollTop = 0;
+    Array.prototype.forEach.call(ov.querySelectorAll('.rd-pin'), function (x) { x.remove(); });
     $('ar-body').innerHTML = html;
+    Array.prototype.forEach.call($('ar-body').querySelectorAll('.rd-sc'), rdBoxWire);
     ov.scrollTop = 0;
     requestAnimationFrame(function () { requestAnimationFrame(function () { ov.style.overflowY = ''; ov.scrollTop = 0; }); });
   }
@@ -943,12 +958,32 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
     Object.keys(ins).forEach(function (p) { ins[p].forEach(function (n) { h += ' <span class="rd-gap">пропуск<sup>' + n + '</sup></span>'; }); });
     return h.replace(/\n/g, '<br>');
   }
+  function rdBox(html) {
+    return '<div class="rd-sc"><div class="rd-ar rd-box ar" dir="rtl"><div>' + html + '</div></div><div class="rd-track"><i></i></div><div class="rd-fade"></div></div>';
+  }
+  // индикатор: кружок на полосе слева движется вместе с текстом, снизу затухание, пока текст не дочитан
+  function rdBoxWire(sc) {
+    var box = sc.querySelector('.rd-box'), tr = sc.querySelector('.rd-track'), dot = tr.querySelector('i');
+    function upd() {
+      var max = box.scrollHeight - box.clientHeight;
+      sc.classList.toggle('fit', max <= 2);
+      sc.classList.toggle('end', box.scrollTop >= max - 2);
+      dot.style.transform = 'translateY(' + (max > 0 ? (box.scrollTop / max) * (tr.clientHeight - 12) : 0) + 'px)';
+    }
+    box.addEventListener('scroll', upd, { passive: true });
+    // размер текста меняется, когда догружается арабский шрифт или поворачивается экран
+    if (window.ResizeObserver) new ResizeObserver(upd).observe(box.firstChild);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(upd);
+    upd(); requestAnimationFrame(upd);
+    return upd;
+  }
   function read(u, done) {
     var T = u.read;
     if (!T || !T.s || !T.s.length) return done();
     var tries = 0, draft = '';
     var names = (T.names || []).length ? '<div class="rd-names">Имена: ' + T.names.map(function (x) { return '<span><span class="ar">' + esc(x[0]) + '</span> – ' + esc(x[1]) + '</span>'; }).join(', ') + '</div>' : '';
-    var arText = function (errs) { return '<div class="rd-ar ar" dir="rtl"><p style="margin:0">' + rdArHtml(T, errs) + '</p></div>'; };
+    var arIn = function (errs) { return '<p style="margin:0">' + rdArHtml(T, errs) + '</p>'; };
+    var arText = function (errs) { return rdBox(arIn(errs)); };
     function head() { title('Урок ' + u.n + ' – чтение'); prog(1); }
     function task() {
       head();
@@ -957,10 +992,43 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
         '<div class="rd-meta"><span>' + T.w + ' ' + plural(T.w, 'слово', 'слова', 'слов') + ', ' + T.s.length + ' ' + plural(T.s.length, 'предложение', 'предложения', 'предложений') + '</span></div></div>' +
         '<textarea class="rd-ta" id="rd-ta" placeholder="Ваш перевод" autocapitalize="sentences"></textarea>' +
         '<button class="btn-sys" id="rd-check">Проверить перевод</button>');
-      bind();
+      bind(arIn());
+      // сразу к вводу: плашка с текстом встаёт над клавиатурой. iOS открывает клавиатуру, только если фокус
+      // ставится в ответ на нажатие (здесь – «Дальше» после упражнений); иначе хватит одного нажатия на поле
+      try { $('rd-ta').focus({ preventScroll: true }); } catch (x) {}
     }
-    function bind() {
+    // Пока поле ввода в фокусе, копия текста закреплена вверху видимой области: клавиатура закрывает низ экрана,
+    // и без этого приходится прокручивать между текстом и переводом. Положение – по visualViewport (iOS, Android).
+    function pin(ta, html) {
+      var ov = $('ar-ov'), vv = window.visualViewport, el = null, t1 = 0;
+      function fit() {
+        if (!el) return;
+        var top = vv ? vv.offsetTop : 0, h = vv ? vv.height : window.innerHeight;
+        el.style.top = top + 'px';
+        el.querySelector('.rd-box').style.maxHeight = Math.round(h * 0.42) + 'px';
+        el.upd();
+        var under = el.getBoundingClientRect().bottom + 10, r = ta.getBoundingClientRect();
+        if (r.top < under || r.top > under + 40) ov.scrollTop += r.top - under;
+      }
+      function later() { clearTimeout(t1); t1 = setTimeout(fit, 120); }
+      ta.addEventListener('focus', function () {
+        if (el) return;
+        el = document.createElement('div'); el.className = 'rd-pin';
+        el.innerHTML = rdBox(html) + (names ? '<div class="rd-pin-n">' + names + '</div>' : '');
+        ov.appendChild(el); el.upd = rdBoxWire(el.firstChild);
+        var base = $('ar-body').querySelector('.rd-sc .rd-box'); if (base) el.querySelector('.rd-box').scrollTop = base.scrollTop;
+        fit(); later(); setTimeout(fit, 450);
+        if (vv) { vv.addEventListener('resize', later); vv.addEventListener('scroll', later); }
+      });
+      ta.addEventListener('blur', function () {
+        if (vv) { vv.removeEventListener('resize', later); vv.removeEventListener('scroll', later); }
+        clearTimeout(t1);
+        if (el) { el.remove(); el = null; }
+      });
+    }
+    function bind(arHtml) {
       var ta = $('rd-ta');
+      pin(ta, arHtml);
       ta.value = draft;
       ta.oninput = function () { draft = ta.value; };
       $('rd-check').onclick = function () {
@@ -994,7 +1062,7 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
         '<textarea class="rd-ta" id="rd-ta" style="min-height:130px" autocapitalize="sentences"></textarea>' +
         '<button class="btn-sys" id="rd-check">Проверить снова</button>' +
         '<div class="rd-note">Проверка ' + tries + ' из 3. После третьей покажу верные варианты для оставшихся ошибок.</div>');
-      bind();
+      bind(arIn(r.errs));
     }
     function reveal(v, r) {
       head();
