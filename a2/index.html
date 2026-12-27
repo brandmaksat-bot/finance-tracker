@@ -401,12 +401,21 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
     return Object.keys(by).filter(function (w) { return by[w].r >= 2 && by[w].p >= 2 && C.W[w]; });
   }
   function introduced() { return Object.keys(CARDS); }
+  // график: уроки в пн, ср, сб (dow: 0 = пн). Пропущенный урок можно пройти в любой день до следующего по графику
+  var LESSON_DAYS = [0, 2, 5], DAY_ACC = ['в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу', 'в субботу', 'в воскресенье'];
+  function lastSlot(d) { while (LESSON_DAYS.indexOf(dow(d)) < 0) d = addDays(d, -1); return d; }
+  function nextSlot(d) { do d = addDays(d, 1); while (LESSON_DAYS.indexOf(dow(d)) < 0); return d; }
+  function lastDone() { var m = ''; Object.keys(ST.hist).forEach(function (n) { if (ST.hist[n][0] > m) m = ST.hist[n][0]; }); return m; }
+  function lessonDue() { return lastDone() < lastSlot(today()); }
+  function nextLessonText() { var d = nextSlot(today()); return d === addDays(today(), 1) ? 'завтра' : DAY_ACC[dow(d)]; }
   function doneToday() { return Object.keys(ST.hist).some(function (n) { return ST.hist[n][0] === today(); }); }
+  // занятия подряд по графику: слот – день урока до следующего дня урока; текущий незакрытый слот серию не рвёт
   function streak() {
-    var days = {}; Object.keys(ST.hist).forEach(function (n) { days[ST.hist[n][0]] = 1; });
-    var d = today(), s = 0;
-    if (!days[d]) d = addDays(d, -1);
-    while (days[d]) { s++; d = addDays(d, -1); }
+    var dates = Object.keys(ST.hist).map(function (n) { return ST.hist[n][0]; });
+    function hit(d) { var e = nextSlot(d); return dates.some(function (x) { return x >= d && x < e; }); }
+    var d = lastSlot(today()), s = 0;
+    if (!hit(d)) d = lastSlot(addDays(d, -1));
+    while (hit(d)) { s++; d = lastSlot(addDays(d, -1)); }
     return s;
   }
 
@@ -819,9 +828,9 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
     draw();
   }
 
-  /* ---------- повторение всех правил: вт и пт перед уроком ---------- */
-  var RECAP_DAYS = [1, 4], RECAP_MIN = 10;
-  function recapDue() { return RECAP_DAYS.indexOf(dow(today())) >= 0 && ST.recap !== today() && !doneToday() && passedParts().length >= 2; }
+  /* ---------- повторение всех правил: ср и сб перед уроком ---------- */
+  var RECAP_DAYS = [2, 5], RECAP_MIN = 10;
+  function recapDue() { return RECAP_DAYS.indexOf(dow(lastSlot(today()))) >= 0 && !(ST.recap >= lastSlot(today())) && lessonDue() && passedParts().length >= 2; }
   function recapSet(parts) {
     var exs = [], pool = [];
     parts.forEach(function (pid) { var ex = shuffle(C.P[pid].ex); if (ex[0]) exs.push(ex[0]); ex.slice(1).forEach(function (e) { pool.push(e); }); });
@@ -831,7 +840,7 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
   function recap(then) {
     var parts = passedParts(), rc = recapSet(parts);
     title('Повторение правил');
-    body('<div class="card rule"><div class="label">Вторник и пятница</div><h2 class="sys-title">Повторение пройденных правил</h2><p>' +
+    body('<div class="card rule"><div class="label">Среда и суббота</div><h2 class="sys-title">Повторение пройденных правил</h2><p>' +
       parts.map(function (pid) { return esc(C.P[pid].title); }).join('<br>') + '</p><p class="label">Из каждого правила – хотя бы одно задание. За ошибку – штрафные задания.</p></div><button class="btn-sys" id="ar-next">К упражнениям</button>');
     $('ar-next').onclick = function () {
       exercises(rc.exs, 'Повторение правил', function (right, total) {
@@ -1215,11 +1224,11 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
 
   /* ---------- главный экран ---------- */
   function home() {
-    var n = ST.next, total = C.units.length, u = C.units[n - 1], due = dueKeys().length, dt = doneToday();
+    var n = ST.next, total = C.units.length, u = C.units[n - 1], due = dueKeys().length, dt = !lessonDue();
     var plan = '';
     if (u) {
       var items = [];
-      if (!dt && recapDue()) items.push('Повторение всех правил (вт и пт)');
+      if (!dt && recapDue()) items.push('Повторение всех правил (ср и сб)');
       items.push(u.words.length + ' новых слов и проверка');
       if (due) items.push('Повторение слов: ' + Math.min(due, OLD_MAX));
       items.push(u.part ? 'Правило: ' + C.P[u.part].title : u.title);
@@ -1230,16 +1239,16 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
     var main;
     if (!u) main = '<div class="card"><div class="label">Сезон пройден</div><div class="sys-title">Все ' + total + ' уроков позади</div>' +
       '<p class="tip">Карточки слов продолжают приходить на повторение.</p>' + (due ? '<button class="btn-sys" id="go-rev">Повторить слова · ' + due + '</button>' : '') + '</div>';
-    else if (dt) main = '<div class="card"><div class="label">Сегодня</div><div class="sys-title">Урок пройден</div><p class="tip">Следующий – урок ' + n + ', завтра.</p>' +
-      (due ? '<button class="btn-sys" id="go-rev">Повторить слова · ' + due + '</button>' : '') +
-      '<button class="ghost" id="go-next">Пройти урок ' + n + ' сегодня</button></div>';
+    else if (dt) main = '<div class="card"><div class="label">' + (doneToday() ? 'Сегодня' : 'Сегодня нет урока') + '</div><div class="sys-title">' + (doneToday() ? 'Урок пройден' : 'Уроки – пн, ср, сб') + '</div>' +
+      '<p class="tip">Следующий – урок ' + n + ', ' + nextLessonText() + '.' + (due ? ' Пока можно повторить слова.' : '') + '</p>' +
+      (due ? '<button class="btn-sys" id="go-rev">Повторить слова · ' + due + '</button>' : '') + '</div>';
     else main = '<div class="card"><div class="label">Урок ' + n + ' из ' + total + '</div><div class="sys-title">' + esc(u.title) + '</div>' + plan +
       '<button class="btn-sys" id="go">' + (n === 1 ? 'Начать первый урок' : 'Начать урок') + '</button></div>';
     var words = Object.keys(C.W).filter(function (id) { return CARDS[id + ':r']; }).length;
     $('app').innerHTML = '<div class="label">Литературный арабский · повторение</div><h1>Урок дня</h1>' + main +
       '<div class="stats"><div class="stat"><b class="num">' + (n - 1) + '/' + total + '</b><span>уроков</span></div>' +
       '<div class="stat"><b class="num">' + words + '</b><span>слов</span></div>' +
-      '<div class="stat"><b class="num">' + streak() + '</b><span>' + plural(streak(), 'день', 'дня', 'дней') + ' подряд</span></div></div>' +
+      '<div class="stat"><b class="num">' + streak() + '</b><span>' + plural(streak(), 'занятие', 'занятия', 'занятий') + ' подряд</span></div></div>' +
       '<div class="links"><button id="go-rules">Правила<span>перечитать и потренировать</span></button><button id="go-words">Слова<span>все пройденные</span></button></div>' +
       (cloudOk() ? '' : '<p class="tip" style="margin-top:14px">' + (inTg ? 'Эта версия Telegram не хранит прогресс в облаке – он сохраняется только на этом устройстве.' : 'Демо без Telegram: прогресс хранится в этом браузере.') + '</p>');
     if ($('go')) $('go').onclick = start;
