@@ -1408,8 +1408,10 @@ h2+.rz-r{border-top:0}
   }
 
   // «Тренировка» – с днём отдыха, поэтому вместо серии – число тренировок за текущую неделю (пн–вс)
+  // «Тренировка» – из 6 дней (день отдыха), «Дыхание» – из 7
+  function habWeekMax(h) { var n = habOrig(h).toLowerCase(); return n === 'тренировка' ? 6 : (n === 'дыхание' ? 7 : 0); }
   function habWeekly(h) {
-    if (habOrig(h).toLowerCase() !== 'тренировка') return null;
+    if (!habWeekMax(h)) return null;
     var mon = addDays(S.today, -dow(S.today));
     return h.dates.filter(function (d) { return d >= mon && d <= S.today; }).length;
   }
@@ -1424,7 +1426,7 @@ h2+.rz-r{border-top:0}
       return '<div class="hrow">' +
         '<button class="hcheck' + (done ? ' on' : '') + '" data-id="' + esc(h.id) + '" aria-pressed="' + done + '" aria-label="' + esc(h.name) + ': отметить за ' + dayWord(date) + '">' + CHECK_SVG + '</button>' +
         '<button class="hname" data-ren="' + esc(h.id) + '" aria-label="' + esc(h.name) + ': переименовать">' + esc(h.name) + '</button>' +
-        (wk != null ? '<span class="hs num' + (wk ? '' : ' zero') + '"><b>' + wk + '</b>из 6 на неделе</span>' :
+        (wk != null ? '<span class="hs num' + (wk ? '' : ' zero') + '"><b>' + wk + '</b>из ' + habWeekMax(h) + ' на неделе</span>' :
         '<span class="hs num' + (streak ? '' : ' zero') + '"><b>' + streak + '</b>' + plural(streak, 'день', 'дня', 'дней') + ' подряд</span>') +
         '</div>';
     }).join('');
@@ -1457,7 +1459,7 @@ h2+.rz-r{border-top:0}
         cells += '<i class="' + (on ? 'on' : (off ? 'off' : '')) + (date === S.today ? ' cur' : '') + '" title="' + shortDate(date) + (on ? ', сделано' : '') + '">' + (on ? CHECK_SVG : '') + '</i>';
       }
       var streak = habStreak(h.dates, S.today), best = habBest(h.dates);
-      var sub = habWeekly(h) != null ? habWeekly(h) + ' из 6 на неделе' : streak + ' ' + plural(streak, 'день', 'дня', 'дней') + ' подряд' + (best > streak && best > 1 ? ' · рекорд ' + best : '');
+      var sub = habWeekly(h) != null ? habWeekly(h) + ' из ' + habWeekMax(h) + ' на неделе' : streak + ' ' + plural(streak, 'день', 'дня', 'дней') + ' подряд' + (best > streak && best > 1 ? ' · рекорд ' + best : '');
       var nav = function (step, hide, label, svg) { return '<button class="arrow" data-hstep="' + step + '" aria-label="' + label + '"' + (hide ? ' hidden' : '') + '>' + svg + '</button>'; };
       return '<div class="hnav">' + nav(-1, habIdx === 0, 'Предыдущая привычка', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>') +
         '<div class="hnav-mid"><div class="hm-t"><button class="hm-name" data-del="' + esc(h.id) + '" aria-label="' + esc(h.name) + ': убрать привычку">' + esc(h.name) + '</button>' +
@@ -1618,11 +1620,12 @@ h2+.rz-r{border-top:0}
       open: arOpen, body: arBody, prog: arProg, close: arClose, toast: toast, haptic: haptic, rerender: function () { if (AR && ARC) arRender(); }, habitDone: fitHabit });
   }
   // Привычка «Тренировка» отмечается сама после тренировки, как «Арабский» после урока
-  function fitHabit() {
+  function fitHabit(name) {
     if (DEMO || !S || !S.habits) return;
-    var find = function (d) { return (d.habits || []).filter(function (h) { return !h.removed && habOrig(h).toLowerCase() === 'тренировка'; })[0]; };
+    name = name || 'Тренировка';
+    var find = function (d) { return (d.habits || []).filter(function (h) { return !h.removed && habOrig(h).toLowerCase() === name.toLowerCase(); })[0]; };
     var h = find(S);
-    var p = h ? Promise.resolve(h.id) : api('habitAdd', { name: 'Тренировка' }).then(function (d) { var x = find(d); return x && x.id; });
+    var p = h ? Promise.resolve(h.id) : api('habitAdd', { name: name }).then(function (d) { var x = find(d); return x && x.id; });
     p.then(function (id) { return id ? api('habitMark', { id: id, date: S.today, done: true }) : null; })
       .then(function (d) { if (d && pending === 0) { S = d; saveCache(); render(); } })
       .catch(function () {});

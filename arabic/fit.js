@@ -4,7 +4,7 @@
    Подключается из index.html: FIT.init(deps), затем FIT.load(). */
 (function () {
   'use strict';
-  var D = null, ST = null, LOG = [], MEAS = [], ready = false, loadErr = '', loadP = null, mem = {};
+  var D = null, ST = null, LOG = [], MEAS = [], BLOG = [], ready = false, loadErr = '', loadP = null, mem = {};
   var DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
   var CYCLE = ['s', 'n', 'k'];
   var T = {
@@ -144,12 +144,14 @@
 
   function load() {
     if (loadP) return loadP;
-    loadP = getItems(['fit_s', 'fit_l', 'fit_m']).then(function (v) {
+    loadP = getItems(['fit_s', 'fit_l', 'fit_m', 'fit_b']).then(function (v) {
       var s = null; try { s = v.fit_s ? JSON.parse(v.fit_s) : null; } catch (e) { s = null; }
       ST = s && s.v === 1 ? s : fresh();
       var f = fresh();
       Object.keys(f.ex).forEach(function (id) { if (!ST.ex[id]) ST.ex[id] = f.ex[id]; });
       ['rb', 'top'].forEach(function (k) { if (!ST[k]) ST[k] = f[k]; });
+      if (!ST.br) ST.br = { lv: 0, at: '', no: '' };
+      BLOG = String(v.fit_b || '').split(',').filter(Boolean).map(function (x) { return '20' + x.slice(0, 2) + '-' + x.slice(2, 4) + '-' + x.slice(4, 6); });
       LOG = unpackLog(v.fit_l); MEAS = unpackMeas(v.fit_m);
       if (decay()) saveState().catch(function () {});
       ready = true; loadErr = '';
@@ -425,6 +427,10 @@
     '.flock .t{font-family:Tiny5,Onest,sans-serif;font-size:18px;color:#ae394a}' +
     '.flock .need{display:flex;justify-content:space-between;font-family:Tiny5,Onest,sans-serif;font-size:15px;margin-top:8px}' +
     '.fdone{font-family:Tiny5,Onest,sans-serif;font-size:22px;color:var(--px-acc);text-align:center;margin:18px 0 4px}' +
+    '.fbr{margin:16px 3px 0;padding:10px;background:var(--px-bg);color:var(--px-ink);box-shadow:0 -3px 0 0 var(--px-line),0 3px 0 0 var(--px-line),-3px 0 0 0 var(--px-line),3px 0 0 0 var(--px-line)}' +
+    '.fbr .t{display:flex;justify-content:space-between;align-items:baseline;font-family:Tiny5,Onest,sans-serif;font-size:16px}.fbr .t small{font-family:Onest,sans-serif;font-size:12px;opacity:.7}' +
+    '.fbr .fbtn{margin:12px 0 0;width:100%}.fbr .fdone{font-size:17px;margin:12px 0 2px}.fbr .q{font-size:13px;margin-top:10px}' +
+    '.fbr .row3{display:flex;gap:6px;margin-top:8px}.fbr .row3 button{flex:1;padding:12px 0;border:0;border-radius:0;background:var(--px-btn);color:var(--px-ink);font-family:Tiny5,Onest,sans-serif;font-size:15px;box-shadow:inset 0 -3px 0 var(--px-btn-lo)}.fbr .row3 button.go{background:#2C5DA8;color:#fff;box-shadow:none}' +
     '.fgain{display:flex;justify-content:center;gap:16px;font-family:Tiny5,Onest,sans-serif;font-size:16px;margin-top:8px}';
   function injectCss() { if (document.getElementById('fit-css')) return; var s = document.createElement('style'); s.id = 'fit-css'; s.textContent = css; document.head.appendChild(s); }
 
@@ -478,7 +484,7 @@
       h += '<button class="fbtn" id="fit-go">Сегодня: ' + T[tp.t].name + '<small>' + minutes(tp.t, sets) + ' ' + plural(minutes(tp.t, sets), 'минута', 'минуты', 'минут') + ' · ' + n + ' ' + plural(n, 'упражнение', 'упражнения', 'упражнений') + '</small></button>' +
         '<button class="flink" id="fit-min">Только минимум – по одному подходу</button>';
     }
-    h += '<button class="flink" id="fit-set">Настройки</button></div>';
+    h += brCard() + '<button class="flink" id="fit-set">Настройки</button></div>';
     return h;
   }
   function bind() {
@@ -493,6 +499,9 @@
     on('fit-anyway', function () { session(ST.next, false); });
     on('fit-meas', measOpen);
     on('fit-set', settings);
+    on('br-go', brSession);
+    on('br-up', function () { ST.br.lv = Math.min(BL.length - 1, ST.br.lv + 1); ST.br.at = today(); ST.br.no = ''; saveState().catch(function (e) { D.toast(e.message, true); }); if (D.rerender) D.rerender(); });
+    on('br-no', function () { ST.br.no = today(); saveState().catch(function (e) { D.toast(e.message, true); }); if (D.rerender) D.rerender(); });
   }
   function quest() {
     if (!ready) return null;
@@ -762,6 +771,126 @@
       '<div class="tip2">Примерно ' + n + ' ' + plural(n, 'тренировка', 'тренировки', 'тренировок') + ' «' + T[g.t].name + '».</div></div>' };
   }
   function tname(scene, choice) { var t = tagOf(scene, choice); return t ? T[t].name : ''; }
+
+  /* ---------- «Дыхание»: упражнения для языка и мягкого нёба (миофункциональная терапия) ----------
+     Протокол: 5 упражнений по 20 раз (щека – по 10 на сторону), 3 раза в день, 3 месяца.
+     Старт – 2 круга по 12 (~10 мин); через 2 недели и 10 занятий – вопрос «Увеличить?»:
+     2×20 (~16 мин), затем 3×20 (~25 мин, полная доза). */
+  var BL = [{ r: 2, n: 12, min: 10 }, { r: 2, n: 20, min: 16 }, { r: 3, n: 20, min: 25 }];
+  var BR_REST = 30, BR_HOLD = 5, BR_REL = 3, BR_WEEKS = 12;
+  function brWeek() { return BLOG.length ? Math.floor(diff(today(), BLOG[0]) / 7) + 1 : 1; }
+  function brEx() {
+    var silent = brWeek() >= 5;
+    return [
+      { name: 'Язык по нёбу', cues: ['Кончик языка прижат к нёбу сразу за верхними зубами.', 'Ведите его назад по нёбу, не отрывая, и верните.'] },
+      { name: 'Язык присоской', cues: ['Присосите весь язык к нёбу и прижмите.', 'Отпустите – это один раз.'] },
+      { name: 'Корень языка вниз', cues: ['Кончик языка упирается в нижние передние зубы.', 'Корень языка прижимайте ко дну рта.'] },
+      silent ? { name: 'Нёбо вверх', hold: 1, cues: ['Поднимите мягкое нёбо, как в начале зевка, губы сомкнуты. Без звука.', 'Держите, пока идёт отсчёт, затем расслабьте.'] }
+             : { name: 'Нёбо вверх', cues: ['Отрывисто произносите «А».', 'Мягкое нёбо и язычок при этом поднимаются.'] },
+      { name: 'Щека на палец', side: 1, cues: ['Указательный палец за щекой.', 'Щекой давите на палец.'] }
+    ];
+  }
+  function brNorm(x, n) { return x.side ? Math.round(n / 2) : n; }
+  function brAsk() {
+    var lv = ST.br.lv, from = ST.br.at || BLOG[0];
+    if (lv >= BL.length - 1 || !from || diff(today(), from) < 14) return false;
+    if (BLOG.filter(function (d) { return d >= from; }).length < 10) return false;
+    return !ST.br.no || diff(today(), ST.br.no) >= 14;
+  }
+  function brCard() {
+    var lv = BL[ST.br.lv], wk = brWeek(), done = BLOG.indexOf(today()) >= 0;
+    var h = '<div class="fbr pxf"><div class="t">Дыхание<small>' + (wk <= BR_WEEKS ? 'неделя ' + wk + ' из ' + BR_WEEKS : 'курс пройден') + '</small></div>';
+    if (done) h += '<div class="fdone">Сегодня выполнено</div>';
+    else h += '<button class="fbtn alt" id="br-go">Начать<small>' + lv.min + ' минут · ' + lv.r + ' ' + plural(lv.r, 'круг', 'круга', 'кругов') + '</small></button>';
+    if (brAsk()) {
+      var nx = BL[ST.br.lv + 1];
+      h += '<div class="q">Получается? Увеличить до ' + nx.min + ' минут: ' + nx.r + ' ' + plural(nx.r, 'круг', 'круга', 'кругов') + ' по ' + nx.n + '.</div>' +
+        '<div class="row3"><button class="go" id="br-up">Увеличить</button><button id="br-no">Пока нет</button></div>';
+    }
+    return h + '</div>';
+  }
+  function brSession() {
+    var ex = brEx(), lv = BL[ST.br.lv], R = lv.r, total = ex.length * R, i = 0, r = 1, hold = { id: 0 };
+    D.open('Дыхание');
+    function stopHold() { clearInterval(hold.id); hold.id = 0; }
+    function stepsHtml(pos) { var h = ''; for (var j = 0; j < total; j++) h += '<i class="' + (j < pos ? 'on' : (j === pos ? 'cur' : '')) + '"></i>'; return h; }
+    function render() {
+      stopHold(); clearInterval(tm.id);
+      var x = ex[i], pos = (r - 1) * ex.length + i, n = brNorm(x, lv.n);
+      D.prog(pos / total);
+      D.body('<div class="ftr pxf"><div class="sub">Дыхание · круг ' + r + ' из ' + R + '</div><h3>' + esc(x.name) + '</h3>' +
+        '<div class="steps">' + stepsHtml(pos) + '</div>' +
+        '<ul class="cue">' + x.cues.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' +
+        '<div class="set"><span>Норма</span><b>' + n + ' <small>' + (x.hold ? 'раз по ' + BR_HOLD + ' сек' : (x.side ? 'на сторону' : 'раз')) + '</small></b></div>' +
+        (x.hold ? '<div class="timer" id="br-t">0:0' + BR_HOLD + '</div><div class="nx" id="br-l">0 из ' + n + '<b>&nbsp;</b></div>' +
+          '<button class="tbig" id="br-ts">Запустить</button><div class="row3 tc"><button id="br-tr">Рестарт</button></div>' : '') +
+        '<button class="fbtn big" id="br-done">Сделал</button></div>');
+      if (x.hold) holdBind(n);
+      document.getElementById('br-done').onclick = function () {
+        D.haptic('tap'); audioUnlock(); stopHold();
+        if (i < ex.length - 1) { i++; render(); return; }
+        if (r < R) { i = 0; r++; rest(); return; }
+        brFinish();
+      };
+    }
+    // удержание: держать 5 с, расслабить 3 с, и так n раз; счёт ведёт таймер
+    function holdBind(n) {
+      var st = { k: 0, ph: 'h', end: 0, left: BR_HOLD * 1000, run: false };
+      var t = document.getElementById('br-t'), l = document.getElementById('br-l'), b = document.getElementById('br-ts');
+      function show() {
+        var sec = Math.max(0, Math.ceil(st.left / 1000));
+        t.textContent = '0:' + (sec < 10 ? '0' : '') + sec;
+        t.classList.toggle('run', st.run); b.classList.toggle('run', st.run);
+        b.textContent = st.run ? 'Пауза' : (st.k || st.ph === 'r' || st.left < BR_HOLD * 1000 ? 'Продолжить' : 'Запустить');
+        l.innerHTML = st.k + ' из ' + n + '<b>' + (st.k >= n ? 'Готово' : (st.run || st.k || st.ph === 'r' ? (st.ph === 'h' ? 'Держать' : 'Расслабить') : '&nbsp;')) + '</b>';
+      }
+      function tick() {
+        if (!document.getElementById('br-t')) { stopHold(); return; }
+        st.left = st.end - Date.now();
+        if (st.left <= 0) {
+          if (st.ph === 'h') {
+            st.k++;
+            if (st.k >= n) { stopHold(); st.run = false; st.left = 0; show(); D.haptic('success'); beep(); return; }
+            st.ph = 'r'; st.left = BR_REL * 1000;
+          } else { st.ph = 'h'; st.left = BR_HOLD * 1000; }
+          st.end = Date.now() + st.left; D.haptic('tap');
+        }
+        show();
+      }
+      function start() { if (st.run || st.k >= n) return; audioUnlock(); st.run = true; st.end = Date.now() + st.left; hold.id = setInterval(tick, 200); show(); }
+      function pause() { if (!st.run) return; stopHold(); st.run = false; st.left = Math.max(0, st.end - Date.now()); show(); }
+      b.onclick = function () { if (st.run) pause(); else start(); };
+      t.onclick = b.onclick;
+      document.getElementById('br-tr').onclick = function () { stopHold(); st = { k: 0, ph: 'h', end: 0, left: BR_HOLD * 1000, run: false }; show(); };
+      show();
+    }
+    function rest() {
+      var pos = (r - 1) * ex.length;
+      D.prog(pos / total);
+      D.body('<div class="ftr pxf"><div class="sub">Дыхание</div><h3>Отдых</h3><div class="steps">' + stepsHtml(pos) + '</div>' +
+        '<div class="timer rest" id="fit-t">0:00</div><div class="tlab" id="fit-tl"></div>' +
+        '<div class="nx">Дальше<b>Круг ' + r + ' из ' + R + '</b></div>' +
+        '<button class="fbtn big" id="br-next">К кругу</button></div>');
+      timerSet(BR_REST, '', function () { var e = document.getElementById('fit-tl'); if (e) e.textContent = 'Пора'; });
+      timerStart();
+      document.getElementById('br-next').onclick = function () { D.haptic('tap'); clearInterval(tm.id); tm.run = false; render(); };
+    }
+    render();
+  }
+  function brFinish() {
+    var td = today(), first = BLOG.indexOf(td) < 0;
+    if (first) { BLOG.push(td); if (!ST.br.at) ST.br.at = td; }
+    D.prog(1);
+    D.body('<div class="ftr pxf"><div class="fdone">Дыхание выполнено</div>' +
+      '<div class="tlab" id="fit-sv" style="margin-top:10px">Сохраняю…</div><button class="fbtn" id="fit-close">Закрыть</button></div>');
+    document.getElementById('fit-close').onclick = function () { D.close(); };
+    var pack = BLOG.slice(-200).map(function (d) { return d.replace(/-/g, '').slice(2); }).join(',');
+    Promise.all([setItem('fit_b', pack), saveState()]).then(function () {
+      var sv = document.getElementById('fit-sv'); if (sv) sv.textContent = 'Сохранено';
+      if (first) D.habitDone('Дыхание');
+    }).catch(function (e) { var sv = document.getElementById('fit-sv'); if (sv) sv.textContent = e.message; D.toast(e.message, true); });
+    D.haptic('success');
+  }
 
   window.FIT = {
     init: function (deps) { D = deps; injectCss(); },
