@@ -414,7 +414,9 @@
     '.ftr .row3 button.on{background:#4f884c;color:#fff;box-shadow:none}.ftr .row3 button.go{background:#2C5DA8;color:#fff;box-shadow:none}' +
     '.ftr .timer{font-family:Tiny5,Onest,sans-serif;font-size:56px;text-align:center;margin:14px 0 0;color:var(--px-acc);cursor:pointer;user-select:none}' +
     '.ftr .tbig.run{background:#7A3FB8}.ftr .timer.run:not(.rest){color:#7A3FB8}html[data-theme="dark"] .ftr .timer.run:not(.rest){color:#B48AF0}' +
-    '.ftr .tlab{font-size:12px;opacity:.7;text-align:center}' +
+    '.ftr .sds{display:flex;gap:6px;margin:14px 3px 0}.ftr .sds span{flex:1;text-align:center;padding:9px 0;background:var(--px-btn-lo);font-family:Tiny5,Onest,sans-serif;font-size:15px}' +
+    '.ftr .sds .cur{background:#E8C060;color:#3b2112}.ftr .sds .ok{background:#4f884c;color:#fff}' +
+    '.ftr .tlab{font-size:12px;opacity:.7;text-align:center}.ftr .tbig:disabled{opacity:.35}' +
     '.ftr .mrow{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-family:Tiny5,Onest,sans-serif;font-size:16px}' +
     '.ftr .stp2{display:flex;align-items:center}.ftr .stp2 button{width:40px;height:40px;border:0;border-radius:0;background:var(--px-btn);color:var(--px-ink);font-size:20px;box-shadow:inset 0 -3px 0 var(--px-btn-lo)}' +
     '.ftr .stp2 input{width:80px;text-align:center;font-family:Tiny5,Onest,sans-serif;font-size:22px;border:0;background:transparent;color:var(--px-ink)}' +
@@ -510,6 +512,14 @@
     return { t: 'Тренировка тела', n: tp.done ? '1 / 1' : '0 / 1', ok: tp.done };
   }
 
+  /* ---------- стороны ----------
+     Удержание на каждую сторону (боковая планка): «Сделал первую сторону» сразу запускает таймер второй,
+     «Завершил подход» заканчивает. Какая сторона идёт, видно на экране. */
+  function sideShow(sd) {
+    Array.prototype.forEach.call(document.querySelectorAll('#fit-sds span'), function (x, j) { x.className = j < sd ? 'ok' : (j === sd ? 'cur' : ''); });
+    document.getElementById('fit-done').textContent = sd ? 'Завершил подход' : 'Сделал первую сторону';
+  }
+
   /* ---------- тренировка ---------- */
   // Место остановки: тип, номер подхода, оценки, конец отдыха. Хранится до завершения тренировки, в тот же день
   // (и ещё 3 часа, если занятие перешло через полночь)
@@ -574,10 +584,10 @@
       ST.brk = last;
     }
     // круговая схема: k-й подход каждого упражнения по очереди, затем следующий круг
-    var list = dayEx(t), sets = minimum ? 1 : setsNow(), i = 0, k = 1, feel = {};
-    if (from) { list = from.l; sets = from.sets; i = from.i; k = from.k; feel = from.feel || {}; }
+    var list = dayEx(t), sets = minimum ? 1 : setsNow(), i = 0, k = 1, sd = 0, feel = {};
+    if (from) { list = from.l; sets = from.sets; i = from.i; k = from.k; sd = from.sd ? 1 : 0; feel = from.feel || {}; }
     // начатая тренировка запоминается после первого «Сделал»
-    function place(end) { if (i || k > 1) nowSet({ t: t, m: minimum, l: list, sets: sets, i: i, k: k, feel: feel, end: end || 0 }); }
+    function place(end) { if (i || k > 1 || sd) nowSet({ t: t, m: minimum, l: list, sets: sets, i: i, k: k, sd: sd, feel: feel, end: end || 0 }); }
     var total = list.length * sets;
     D.open(T[t].name);
     function stepsHtml(pos) { var h = ''; for (var j = 0; j < total; j++) h += '<i class="' + (j < pos ? 'on' : (j === pos ? 'cur' : '')) + '"></i>'; return h; }
@@ -593,6 +603,7 @@
         '<div class="ex">Подход ' + k + ' из ' + sets + '</div><ul class="cue">' + s.cues.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' +
         '<div class="set"><span>Норма подхода</span><b>' + e.n + (unit || s.side ? ' <small>' + (unit ? 'сек' : '') + (s.side ? (unit ? ' ' : '') + 'на сторону' : '') + '</small>' : '') + '</b></div>' +
         '<div class="note">ступень ' + (e.st + 1) + ' из ' + EX[id].length + '</div>' +
+        (s.sec && s.side ? '<div class="sds" id="fit-sds"><span>Левая сторона</span><span>Правая сторона</span></div>' : '') +
         (s.sec ? '<div class="timer" id="fit-t">0:00</div>' +
         '<button class="tbig" id="fit-ts">Запустить</button>' +
         '<div class="row3 tc"><button id="fit-tp">Пауза</button><button id="fit-tr">Рестарт</button></div>' : '') +
@@ -604,6 +615,7 @@
       clearInterval(tm.id);
       if (s.sec) {
         timerSet(e.n, '');
+        if (s.side) sideShow(sd);
         document.getElementById('fit-ts').onclick = timerStart;
         document.getElementById('fit-tp').onclick = timerPause;
         document.getElementById('fit-tr').onclick = timerRestart;
@@ -616,6 +628,13 @@
       document.getElementById('fit-done').onclick = function () {
         D.haptic('tap');
         audioUnlock();
+        if (s.sec && s.side && !sd) {
+          sd = 1; place(); sideShow(1); timerSet(e.n, ''); timerStart();
+          // двойное касание не должно завершить и вторую сторону
+          var btn = this; btn.disabled = true; setTimeout(function () { btn.disabled = false; }, 700);
+          return;
+        }
+        sd = 0;
         var restSec = REST[id];
         if (i < list.length - 1) i++;
         else if (k < sets) { i = 0; k++; }
@@ -831,7 +850,7 @@
         '<div class="set"><span>Норма</span><b>' + n + ' <small>' + (x.hold ? 'раз по ' + BR_HOLD + ' сек' : (x.side ? 'на сторону' : 'раз')) + '</small></b></div>' +
         (x.hold ? '<div class="timer" id="br-t">0:0' + BR_HOLD + '</div><div class="nx" id="br-l">0 из ' + n + '<b>&nbsp;</b></div>' +
           '<button class="tbig" id="br-ts">Запустить</button><div class="row3 tc"><button id="br-tr">Рестарт</button></div>' : '') +
-        '<button class="fbtn big" id="br-done">Сделал</button></div>');
+        '<button class="fbtn big' + (x.hold ? ' alt' : '') + '" id="br-done">' + (x.hold ? 'Завершил подход' : 'Сделал') + '</button></div>');
       if (x.hold) holdBind(n);
       document.getElementById('br-done').onclick = function () {
         D.haptic('tap'); audioUnlock(); stopHold();
@@ -857,7 +876,12 @@
       document.getElementById('fit-t').onclick = timerToggle;
       document.getElementById('br-done').onclick = function () {
         D.haptic('tap'); clearInterval(tm.id); tm.run = false;
-        if (v < VOICE.length - 1) { v++; voice(); return; }
+        // таймер следующего голосового упражнения стартует сразу
+        if (v < VOICE.length - 1) {
+          v++; voice(); timerStart();
+          var btn = document.getElementById('br-done'); btn.disabled = true; setTimeout(function () { btn.disabled = false; }, 700); // двойное касание
+          return;
+        }
         brFinish();
       };
     }
@@ -868,8 +892,10 @@
       function show() {
         var sec = Math.max(0, Math.ceil(st.left / 1000));
         t.textContent = '0:' + (sec < 10 ? '0' : '') + sec;
+        document.getElementById('br-done').classList.toggle('alt', st.k < n);
         t.classList.toggle('run', st.run); b.classList.toggle('run', st.run);
-        b.textContent = st.run ? 'Пауза' : (st.k || st.ph === 'r' || st.left < BR_HOLD * 1000 ? 'Продолжить' : 'Запустить');
+        b.disabled = st.k >= n;
+        b.textContent = st.run ? 'Пауза' : (st.k >= n ? 'Запустить' : st.k || st.ph === 'r' || st.left < BR_HOLD * 1000 ? 'Продолжить' : 'Запустить');
         l.innerHTML = st.k + ' из ' + n + '<b>' + (st.k >= n ? 'Готово' : (st.run || st.k || st.ph === 'r' ? (st.ph === 'h' ? 'Держать' : 'Расслабить') : '&nbsp;')) + '</b>';
       }
       function tick() {
