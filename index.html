@@ -442,6 +442,8 @@ body.ar-on main{visibility:hidden}
 .rd-list b{flex:none;width:22px;height:22px;border-radius:6px;background:var(--bad);color:#fff;font-size:12px;display:grid;place-items:center}
 .rd-list .ar{font-size:22px;min-width:64px;text-align:center}
 .rd-note{font-size:13px;color:var(--ink2);margin-top:8px;text-align:center}
+/* при наборе перевода текст закреплён вверху видимой области (над клавиатурой) */
+.rd-pin{position:fixed;left:12px;right:12px;max-width:456px;margin:8px auto 0;z-index:5;overflow-y:auto;overscroll-behavior:contain;font-size:24px;line-height:1.95;box-shadow:0 6px 18px rgba(0,0,0,.28);border:1px solid var(--line)}
 .rule p{margin:0 0 10px}
 .rule .ar{font-size:22px}
 .ai{display:inline-block;max-width:100%;padding:0 5px;border-radius:7px;background:var(--line);text-indent:0}
@@ -2013,6 +2015,7 @@ h2+.rz-r{border-top:0}
   function arBody(html, y) {
     var ov = $('ar-ov');
     ov.style.overflowY = 'hidden'; ov.scrollTop = 0;
+    Array.prototype.forEach.call(ov.querySelectorAll('.rd-pin'), function (x) { x.remove(); });
     $('ar-body').innerHTML = html;
     ov.scrollTop = 0;
     requestAnimationFrame(function () { requestAnimationFrame(function () { ov.style.overflowY = ''; ov.scrollTop = y || 0; }); });
@@ -2546,10 +2549,38 @@ h2+.rz-r{border-top:0}
         '<div class="rd-meta"><span>' + T.w + ' ' + plural(T.w, 'слово', 'слова', 'слов') + ', ' + T.s.length + ' ' + plural(T.s.length, 'предложение', 'предложения', 'предложений') + '</span></div></div>' +
         '<textarea class="rd-ta" id="rd-ta" placeholder="Ваш перевод" autocapitalize="sentences"></textarea>' +
         '<button class="btn-sys" id="rd-check">Проверить перевод</button>');
-      bind();
+      bind(rdArHtml(T));
     }
-    function bind() {
+    // Пока поле ввода в фокусе, копия текста закреплена вверху видимой области: клавиатура закрывает низ экрана,
+    // и без этого приходится прокручивать между текстом и переводом. Положение – по visualViewport (iOS, Android).
+    function pin(ta, html) {
+      var ov = $('ar-ov'), vv = window.visualViewport, el = null, t1 = 0;
+      function fit() {
+        if (!el) return;
+        var top = vv ? vv.offsetTop : 0, h = vv ? vv.height : window.innerHeight;
+        el.style.top = top + 'px';
+        el.style.maxHeight = Math.round(h * 0.42) + 'px';
+        var under = el.getBoundingClientRect().bottom + 10, r = ta.getBoundingClientRect();
+        if (r.top < under || r.top > under + 40) ov.scrollTop += r.top - under;
+      }
+      function later() { clearTimeout(t1); t1 = setTimeout(fit, 120); }
+      ta.addEventListener('focus', function () {
+        if (el) return;
+        el = document.createElement('div');
+        el.className = 'rd-ar ar rd-pin'; el.dir = 'rtl'; el.innerHTML = html;
+        ov.appendChild(el);
+        fit(); later(); setTimeout(fit, 450);
+        if (vv) { vv.addEventListener('resize', later); vv.addEventListener('scroll', later); }
+      });
+      ta.addEventListener('blur', function () {
+        if (vv) { vv.removeEventListener('resize', later); vv.removeEventListener('scroll', later); }
+        clearTimeout(t1);
+        if (el) { el.remove(); el = null; }
+      });
+    }
+    function bind(arHtml) {
       var ta = $('rd-ta');
+      pin(ta, arHtml);
       ta.value = draft;
       ta.oninput = function () { draft = ta.value; place(); };
       $('rd-check').onclick = function () {
@@ -2586,7 +2617,7 @@ h2+.rz-r{border-top:0}
         '<textarea class="rd-ta" id="rd-ta" style="min-height:130px" autocapitalize="sentences"></textarea>' +
         '<button class="btn-sys" id="rd-check">Проверить снова</button>' +
         '<div class="rd-note">Проверка ' + tries + ' из 3. После третьей покажу верные варианты для оставшихся ошибок.</div>');
-      bind();
+      bind(rdArHtml(T, r.errs));
     }
     function reveal(v, r) {
       head();
