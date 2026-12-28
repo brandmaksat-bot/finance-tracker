@@ -197,10 +197,16 @@ button .ai{background:none;padding:0}
 .rd-track i{position:absolute;left:-4px;top:0;width:12px;height:12px;border-radius:50%;background:var(--sys);box-shadow:0 0 0 3px var(--sunk)}
 .rd-fade{position:absolute;left:0;right:0;bottom:0;height:34px;border-radius:0 0 14px 14px;background:linear-gradient(transparent,var(--sunk));pointer-events:none;transition:opacity .2s}
 .rd-sc.end .rd-fade{opacity:0}.rd-sc.fit .rd-track,.rd-sc.fit .rd-fade{display:none}.rd-sc.fit .rd-ar{padding-left:14px}
-.rd-pin{position:fixed;left:12px;right:12px;max-width:456px;margin:8px auto 0;z-index:5;border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.28)}
-.rd-pin .rd-sc{margin-top:0}
-.rd-pin .rd-ar{font-size:24px;line-height:1.95;border:1px solid var(--line)}
-.rd-pin-n{background:var(--card);border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;margin-top:-12px;padding:12px 14px 6px}.rd-pin-n .rd-names{margin-top:0}
+.rd-tbox{display:none}
+/* при наборе текст, поле и кнопка – одна панель во всю видимую область над клавиатурой; остальной экран под ней */
+.arov.rd-lock{overflow:hidden}
+.rd-work.on{position:fixed;left:0;right:0;top:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:8px;padding:10px 12px;box-sizing:border-box}
+.rd-work.on>*{width:100%;max-width:456px;margin:0 auto!important}
+.rd-work.on .rd-tbox{display:block;flex:none}
+.rd-work.on .rd-tbox .rd-sc{margin-top:0}.rd-work.on .rd-tbox .rd-names{margin-top:6px}
+.rd-work.on .rd-ar{font-size:24px;line-height:1.95}
+.rd-work.on .rd-ta{flex:1 1 0;min-height:60px;resize:none}
+.rd-work.on .btn-sys{flex:none}
 .rule p{margin:0 0 10px}
 .rule .ar{font-size:22px}
 .reward{text-align:center;padding:26px 16px}
@@ -444,7 +450,7 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
   function body(html) {
     var ov = $('ar-ov');
     ov.style.overflowY = 'hidden'; ov.scrollTop = 0;
-    Array.prototype.forEach.call(ov.querySelectorAll('.rd-pin'), function (x) { x.remove(); });
+    ov.classList.remove('rd-lock');
     $('ar-body').innerHTML = html;
     Array.prototype.forEach.call($('ar-body').querySelectorAll('.rd-sc'), rdBoxWire);
     ov.scrollTop = 0;
@@ -999,48 +1005,57 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
       body('<div class="card rule"><div class="label">Чтение и перевод</div><h2 class="sys-title">' + esc(T.t) + '</h2>' +
         '<p>Прочитайте текст без огласовок и переведите его на русский.</p>' + arText() + names +
         '<div class="rd-meta"><span>' + T.w + ' ' + plural(T.w, 'слово', 'слова', 'слов') + ', ' + T.s.length + ' ' + plural(T.s.length, 'предложение', 'предложения', 'предложений') + '</span></div></div>' +
-        '<textarea class="rd-ta" id="rd-ta" placeholder="Ваш перевод" autocapitalize="sentences"></textarea>' +
-        '<button class="btn-sys" id="rd-check">Проверить перевод</button>');
-      bind(arIn());
+        work(arIn(), 'Проверить перевод'));
+      bind();
       // сразу к вводу: плашка с текстом встаёт над клавиатурой. iOS открывает клавиатуру, только если фокус
       // ставится в ответ на нажатие (здесь – «Дальше» после упражнений); иначе хватит одного нажатия на поле
       try { $('rd-ta').focus({ preventScroll: true }); } catch (x) {}
     }
-    // Пока поле ввода в фокусе, копия текста закреплена вверху видимой области: клавиатура закрывает низ экрана,
-    // и без этого приходится прокручивать между текстом и переводом. Положение – по visualViewport (iOS, Android).
-    function pin(ta, html) {
-      var ov = $('ar-ov'), vv = window.visualViewport, el = null, t1 = 0;
-      function fit() {
-        if (!el) return;
-        var top = vv ? vv.offsetTop : 0, h = vv ? vv.height : window.innerHeight;
-        el.style.top = top + 'px';
-        el.querySelector('.rd-box').style.maxHeight = Math.round(h * 0.42) + 'px';
-        el.upd();
-        var under = el.getBoundingClientRect().bottom + 10, r = ta.getBoundingClientRect();
-        if (r.top < under || r.top > under + 40) ov.scrollTop += r.top - under;
-      }
-      function later() { clearTimeout(t1); t1 = setTimeout(fit, 120); }
-      ta.addEventListener('focus', function () {
-        if (el) return;
-        el = document.createElement('div'); el.className = 'rd-pin';
-        el.innerHTML = rdBox(html) + (names ? '<div class="rd-pin-n">' + names + '</div>' : '');
-        ov.appendChild(el); el.upd = rdBoxWire(el.firstChild);
-        var base = $('ar-body').querySelector('.rd-sc .rd-box'); if (base) el.querySelector('.rd-box').scrollTop = base.scrollTop;
-        fit(); later(); setTimeout(fit, 450);
-        if (vv) { vv.addEventListener('resize', later); vv.addEventListener('scroll', later); }
-      });
-      ta.addEventListener('blur', function () {
-        if (vv) { vv.removeEventListener('resize', later); vv.removeEventListener('scroll', later); }
-        clearTimeout(t1);
-        if (el) { el.remove(); el = null; }
-      });
+    // Поле, кнопка и скрытая до набора копия текста – один блок rd-work. В фокусе он становится панелью во всю
+    // видимую область (visualViewport: над клавиатурой, iOS и Android), текст наверху, поле под ним. Остальной экран
+    // закрыт и не прокручивается, поэтому iOS не двигает страницу и ничего не дублируется.
+    function work(html, btn) {
+      return '<div class="rd-work"><div class="rd-tbox">' + rdBox(html) + names + '</div>' +
+        '<textarea class="rd-ta" id="rd-ta" placeholder="Ваш перевод" autocapitalize="sentences"></textarea>' +
+        '<button class="btn-sys" id="rd-check">' + btn + '</button></div>';
     }
-    function bind(arHtml) {
+    function typing(ta, check) {
+      var ov = $('ar-ov'), vv = window.visualViewport, wk = ta.parentNode, box = wk.querySelector('.rd-box'), raf = 0;
+      function fit() {
+        raf = 0;
+        if (!wk.classList.contains('on')) return;
+        var h = vv ? vv.height : window.innerHeight;
+        wk.style.top = (vv ? vv.offsetTop : 0) + 'px'; wk.style.height = h + 'px';
+        box.style.maxHeight = Math.round(h * 0.4) + 'px';
+      }
+      function later() { if (!raf) raf = requestAnimationFrame(fit); }
+      function off() {
+        wk.classList.remove('on'); wk.style.top = wk.style.height = ''; ov.classList.remove('rd-lock');
+        if (vv) { vv.removeEventListener('resize', later); vv.removeEventListener('scroll', later); }
+      }
+      ta.addEventListener('focus', function () {
+        if (wk.classList.contains('on')) return;
+        var base = $('ar-body').querySelector('.card .rd-box');
+        wk.classList.add('on'); ov.classList.add('rd-lock'); fit();
+        if (base) box.scrollTop = base.scrollTop;
+        if (vv) { vv.addEventListener('resize', later); vv.addEventListener('scroll', later); }
+        setTimeout(fit, 350);
+      });
+      ta.addEventListener('blur', off);
+      // нажатие мимо поля сворачивает клавиатуру (на iOS само по себе фокус не снимается)
+      wk.addEventListener('click', function (e) { if (e.target !== ta && !e.target.closest('.btn-sys')) ta.blur(); });
+      // кнопка срабатывает на touchend: иначе фокус уходит раньше нажатия, панель исчезает и кнопка уезжает из-под пальца
+      var bt = wk.querySelector('#rd-check');
+      bt.addEventListener('touchend', function (e) { if (wk.classList.contains('on')) { e.preventDefault(); check(); } });
+      bt.addEventListener('mousedown', function (e) { if (wk.classList.contains('on')) e.preventDefault(); });
+    }
+    function bind() {
       var ta = $('rd-ta');
-      pin(ta, arHtml);
+      typing(ta, check);
       ta.value = draft;
       ta.oninput = function () { draft = ta.value; };
-      $('rd-check').onclick = function () {
+      $('rd-check').onclick = check;
+      function check() {
         var v = ta.value.trim();
         if (!v) { shake(ta); return; }
         draft = ta.value; tries++;
@@ -1049,7 +1064,7 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
         haptic('error');
         if (tries >= 3) return reveal(v, r);
         fail(v, r);
-      };
+      }
     }
     function errBlock(v, r, showRight) {
       return '<div class="card rule" style="margin-top:10px"><div class="label">Текст – слова с ошибкой отмечены</div>' + arText(r.errs) + names +
@@ -1068,10 +1083,9 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
       head();
       body('<div class="fb bad"><b>Ошибок в смысле: ' + r.errs.length + '.</b> Исправьте перевод и проверьте снова.</div>' + errBlock(v, r) +
         '<div class="label" style="margin-top:4px">Перепишите перевод</div>' +
-        '<textarea class="rd-ta" id="rd-ta" style="min-height:130px" autocapitalize="sentences"></textarea>' +
-        '<button class="btn-sys" id="rd-check">Проверить снова</button>' +
+        work(arIn(r.errs), 'Проверить снова') +
         '<div class="rd-note">Проверка ' + tries + ' из 3. После третьей покажу верные варианты для оставшихся ошибок.</div>');
-      bind(arIn(r.errs));
+      bind();
     }
     function reveal(v, r) {
       head();
