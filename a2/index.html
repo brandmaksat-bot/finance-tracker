@@ -1041,20 +1041,34 @@ h1{font-size:24px;font-weight:600;margin:6px 0 2px;letter-spacing:-.01em}
         if (vv) { vv.addEventListener('resize', later); vv.addEventListener('scroll', later); }
         setTimeout(fit, 350);
       });
-      ta.addEventListener('blur', off);
+      var closing = false;
+      ta.addEventListener('blur', function () { if (!closing) off(); });
       // нажатие мимо поля сворачивает клавиатуру (на iOS само по себе фокус не снимается)
       wk.addEventListener('click', function (e) { if (e.target !== ta && !e.target.closest('.btn-sys')) ta.blur(); });
       // кнопка срабатывает на touchend: иначе фокус уходит раньше нажатия, панель исчезает и кнопка уезжает из-под пальца
       var bt = wk.querySelector('#rd-check');
-      bt.addEventListener('touchend', function (e) { if (wk.classList.contains('on')) { e.preventDefault(); check(); } });
+      bt.addEventListener('touchend', function (e) { if (wk.classList.contains('on')) { e.preventDefault(); submit(); } });
       bt.addEventListener('mousedown', function (e) { if (wk.classList.contains('on')) e.preventDefault(); });
+      // проверка: сначала клавиатура уезжает, панель растёт вслед за ней, и только потом экран меняется –
+      // одна смена вместо рывка (смена экрана во время анимации клавиатуры дёргает страницу в iOS)
+      function submit() {
+        if (closing) return;
+        if (!wk.classList.contains('on') || !ta.value.trim()) return check();
+        closing = true; ta.blur();
+        var full = window.innerHeight, t0 = Date.now();
+        (function wait() {
+          if ((vv ? vv.height >= full - 40 : true) || Date.now() - t0 > 600) { off(); closing = false; check(); }
+          else requestAnimationFrame(wait);
+        })();
+      }
+      return submit;
     }
     function bind() {
       var ta = $('rd-ta');
-      typing(ta, check);
+      var submit = typing(ta, check);
       ta.value = draft;
       ta.oninput = function () { draft = ta.value; };
-      $('rd-check').onclick = check;
+      $('rd-check').onclick = submit;
       function check() {
         var v = ta.value.trim();
         if (!v) { shake(ta); return; }
