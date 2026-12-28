@@ -13,7 +13,9 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Масштаб закреплён: иначе iOS после поворота экрана туда и обратно оставляет страницу увеличенной.
+     Зум полки книг и карты свой, на него это не влияет -->
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Трекер</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -4037,8 +4039,19 @@ h2+.rz-r{border-top:0}
     function range(from, to) { var r = []; for (var j = from; j <= to; j++) r.push(addDays(today, j)); return r; }
   }
 
+  // Экран не поворачивается вслед за телефоном. Telegram закрепляет текущее положение,
+  // поэтому закрепляем только вертикальное: открыли боком – ждём, пока телефон повернут
+  function lockPortrait() {
+    try {
+      if (!tg || !tg.lockOrientation || !tg.isVersionAtLeast('8.0')) return;
+      var mq = window.matchMedia('(orientation: portrait)'), lock = function () { if (mq.matches && !tg.isOrientationLocked) tg.lockOrientation(); };
+      lock(); mq.addEventListener('change', lock);
+    } catch (e) {}
+  }
+
   /* ---------- запуск ---------- */
   function start() {
+    lockPortrait();
     if (tg) { try { tg.ready(); tg.expand(); if (tg.isVersionAtLeast('7.7')) tg.disableVerticalSwipes(); tg.onEvent('themeChanged', applyTheme); } catch (e) {} }
     applyTheme();
     if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
