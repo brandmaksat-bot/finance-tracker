@@ -52,7 +52,7 @@
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   /* ---- браузер ---- */
-  var V = 2, DIR = 'arabic/stage/', META = null, metaP = null, IMG = {}, SETS = {}, CH = {}, cv = null, cx = null, run = 0, raf = 0, host = null;
+  var V = 3, DIR = 'arabic/stage/', META = null, metaP = null, IMG = {}, SETS = {}, CH = {}, cv = null, cx = null, run = 0, raf = 0, host = null;
   var FAM = { up: 'med', low: 'med', cellar: 'med', yard: 'med', yard5: 'med', mosque: 'mos', myard: 'mos', bai: 'bai', baiext: 'bai', police: 'pol', polext: 'pol', bulak: 'bul', kaban: 'kab', lodge: 'lod', uprava: 'upr' };
   var OUT = { yard: 1, yard5: 1, myard: 1, baiext: 1, polext: 1, bulak: 1, kaban: 1 };
   var STAIR = { cellar: [15.95, 21.4, 1.9, 3.65], myard: [10.6, 16.4, 12.9, 16.6], bulak: [-15, -8.8, 5, 12.4], yard: [12.9, 17.1, 12.4, 14.2], yard5: [12.9, 17.1, 12.4, 14.2] };
