@@ -2502,10 +2502,7 @@ h2+.rz-r{border-top:0}
   }
   function arCardR(it, answer, next) {
     var w = arWordOf(it.k);
-    var pool = shuffle(ARC.words.filter(function (x) { return x.id !== w.id && x.ru !== w.ru && x.bare !== w.bare && (arIntroduced().indexOf(x.id + ':r') >= 0 || x.unit <= AR.nextUnit); }));
-    // трудные слова: 6 вариантов, отвлекающие – похожие (тот же урок, похожее написание)
-    if (it.n) pool = pool.map(function (x) { return [arLike(w, x) + Math.random(), x]; }).sort(function (a, b) { return b[0] - a[0]; }).map(function (y) { return y[1]; });
-    pool = pool.slice(0, (it.n || 4) - 1);
+    var pool = arNear(w, (it.n || 4) - 1, it.n ? 4 : 1.5);
     var opts = shuffle(pool.concat([w]));
     arBody('<div class="label" style="text-align:center">' + (it.label ? esc(it.label) : it.practice ? 'Ещё раз' : 'Что значит') + '</div><div class="big-ar ar">' + esc(w.bare) + '</div>' +
       '<div class="opts">' + opts.map(function (o, j) { return '<button class="opt" data-j="' + j + '">' + esc(o.ru) + '</button>'; }).join('') + '</div><div id="ar-fb"></div>');
@@ -3925,11 +3922,27 @@ h2+.rz-r{border-top:0}
     list.forEach(function (b) { seen[b.w] = b.lap; });
     try { localStorage.setItem(AR_HARD_KEY, JSON.stringify(seen)); } catch (e) {}
   }
-  // похожесть слов для отвлекающих вариантов: тот же урок, общие буквы, близкая длина
+  // Неверные варианты к слову w – самые близкие из пройденных: общая смысловая группа (g), часть речи (pos),
+  // тот же урок, похожее написание (вес spell; у трудных слов больше). Случайная добавка меняет набор от раза к разу.
+  // no – синонимы: рядом не ставятся, иначе верных ответов два
+  function arNear(w, n, spell) {
+    var known = {}, out = [];
+    arIntroduced().forEach(function (k) { known[k.split(':')[0]] = 1; });
+    var clash = function (a, b) { return a.ru === b.ru || a.bare === b.bare || (a.no || []).indexOf(b.id) >= 0; };
+    var ok = ARC.words.filter(function (x) { return x.id !== w.id && !clash(w, x) && (known[x.id] || x.unit < AR.nextUnit || x.unit <= w.unit); });
+    ok.map(function (x) {
+      var g = (w.g || []).filter(function (y) { return (x.g || []).indexOf(y) >= 0; }).length;
+      return [(g ? 4 + g : 0) + (w.pos === x.pos ? 4 : 0) + (w.unit === x.unit ? 1.5 : 0) + spell * arLike(w, x) + 3 * Math.random(), x];
+    }).sort(function (a, b) { return b[0] - a[0]; }).forEach(function (y) {
+      if (out.length < n && !out.some(function (o) { return clash(o, y[1]); })) out.push(y[1]);
+    });
+    return out;
+  }
+  // доля общих букв в написании двух слов, 0–1
   function arLike(w, x) {
     var a = arLoose(w.bare).replace(/\s/g, ''), b = arLoose(x.bare).replace(/\s/g, ''), pool = b.split(''), common = 0;
     a.split('').forEach(function (ch) { var j = pool.indexOf(ch); if (j >= 0) { common++; pool.splice(j, 1); } });
-    return (w.unit === x.unit ? 2 : 0) + 4 * common / Math.max(a.length, b.length, 1) + (Math.abs(a.length - b.length) <= 1 ? 1 : 0);
+    return common / Math.max(a.length, b.length, 1);
   }
   function arLesson(u) {
     if (arHardList().length) return arHard(function () { arLesson(u); });
