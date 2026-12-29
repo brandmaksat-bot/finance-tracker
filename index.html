@@ -1660,8 +1660,7 @@ h2+.rz-r{border-top:0}
   }
 
   // «Тренировка» – с днём отдыха, поэтому вместо серии – число тренировок за текущую неделю (пн–вс)
-  // «Тренировка» – из 6 дней (день отдыха), «Дыхание и голос» – из 7
-  function habWeekMax(h) { var n = habOrig(h).toLowerCase(); return n === 'тренировка' ? 6 : (n === 'дыхание и голос' || n === 'дыхание' ? 7 : 0); }
+  function habWeekMax(h) { var n = habOrig(h).toLowerCase(); return n === 'тренировка' ? 6 : 0; }
   function habWeekly(h) {
     if (!habWeekMax(h)) return null;
     var mon = addDays(S.today, -dow(S.today));
