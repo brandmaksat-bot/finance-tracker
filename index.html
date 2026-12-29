@@ -85,6 +85,22 @@ main{max-width:480px;margin:0 auto;padding:calc(var(--tp) + var(--ft)) 16px calc
 @keyframes shake{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{height:33px;padding:0 12px;border-radius:18px;border:1px solid var(--line);font-size:14px;display:inline-flex;align-items:center;gap:7px;transition:background .15s,color .15s,border-color .15s}
+/* категории: каждый ряд занимает всю ширину, в конце – значок настройки */
+#chips .chip{flex:1 0 auto;justify-content:center}
+/* последняя категория и значок не разрываются на два ряда */
+#chips .cat-last{flex:1 0 auto;display:flex;gap:6px}
+#chips .cat-set{flex:none;width:40px;height:33px;border-radius:18px;border:1px solid var(--line);display:grid;place-items:center;color:var(--ink2)}
+.cat-set svg{width:18px;height:18px}
+.cat-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.cat-list .chip{flex:1 0 auto;justify-content:space-between;height:42px;border-radius:14px;padding:0 10px 0 14px;font-size:15px;background:var(--sunk);border-color:transparent}
+.cat-list .chip svg{flex:none;width:16px;height:16px;color:var(--ink3)}
+.cat-list.off .chip{background:none;border:1px dashed var(--ink3);color:var(--ink2)}
+.cat-add{display:flex;gap:8px;margin-top:14px}
+.cat-add .field{margin:0}
+.cat-add input{flex:1;min-width:0;margin:0}
+.cat-add button{flex:none;width:50px;border-radius:14px;background:var(--ink);color:var(--bg);display:grid;place-items:center}
+.cat-add button svg{width:20px;height:20px}
+#cat-ov .sheet{max-height:100%;overflow-y:auto;overscroll-behavior:contain}
 .chip i{width:7px;height:7px;border-radius:50%;display:inline-block}
 .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .k-weekend i{background:var(--ok)} .k-reserve i{background:var(--warn)} .k-savings i{background:var(--blue)}
@@ -811,6 +827,17 @@ h2+.rz-r{border-top:0}
     </div>
   </div>
 </div>
+<div class="overlay" id="cat-ov" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cat-title">
+    <h3 id="cat-title">Категории</h3>
+    <div class="label" style="margin-top:2px">Нажмите на категорию, чтобы убрать её с экрана ввода. Записанные траты останутся</div>
+    <div class="cat-list" id="cat-on"></div>
+    <div class="cat-add"><input class="field" id="cat-new" maxlength="20" placeholder="Новая категория" autocomplete="off" enterkeyhint="done"><button id="cat-plus" aria-label="Добавить категорию"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
+    <div class="hint" id="cat-hint" style="text-align:left"></div>
+    <div id="cat-offbox"><div class="label">Убранные – нажмите, чтобы вернуть</div><div class="cat-list off" id="cat-off"></div></div>
+    <div class="sheet-actions"><button class="save" id="cat-done">Готово</button></div>
+  </div>
+</div>
 <div id="toast"></div>
 
 <script src="arabic/dice.js?v=1"></script>
@@ -1022,18 +1049,101 @@ h2+.rz-r{border-top:0}
     });
   }
 
+  /* ---------- категории ---------- */
+  // Свой набор: { off: [убранные], add: [добавленные] } в CloudStorage Telegram, копия в localStorage.
+  // Добавленные – обычные траты недели (living). Записи в таблице от набора не зависят
+  var CAT_KEY = 'cats', catSet = { off: [], add: [] }, catTouched = false, catSaving = Promise.resolve();
+  function parseCats(v) {
+    var o = {}; try { o = JSON.parse(v || '{}') || {}; } catch (e) {}
+    var list = function (x) { return Array.isArray(x) ? x.filter(function (n) { return typeof n === 'string' && n; }) : []; };
+    return { off: list(o.off), add: list(o.add) };
+  }
+  function allCats() { return CATS.concat(catSet.add.map(function (n) { return [n, 'living']; })); }
+  function shownCats() { return allCats().filter(function (c) { return catSet.off.indexOf(c[0]) < 0; }); }
+  function useCats(o) {
+    catSet = o; catSet.add.forEach(function (n) { KIND[n] = 'living'; });
+    var on = shownCats(); if (!on.some(function (c) { return c[0] === F.category; })) F.category = on.length ? on[0][0] : 'Другое';
+    renderChips(); renderForm();
+  }
+  function loadCats() {
+    if (DEMO) return;
+    try { useCats(parseCats(localStorage.getItem(CAT_KEY))); } catch (e) {}
+    var c = habCloud(); if (!c) return;
+    c.getItem(CAT_KEY, function (err, v) {
+      if (err || catTouched) return; // не прочиталось или набор уже меняют – остаёмся на своём
+      useCats(parseCats(v)); try { localStorage.setItem(CAT_KEY, v || '{}'); } catch (e) {}
+    });
+  }
+  function setCats(o) {
+    catTouched = true; useCats(o); renderCats(); haptic('tap');
+    if (DEMO) return;
+    var v = JSON.stringify(o); try { localStorage.setItem(CAT_KEY, v); } catch (e) {}
+    var c = habCloud(); if (!c) return;
+    catSaving = catSaving.then(function () {
+      return new Promise(function (res) { c.setItem(CAT_KEY, v, function (err) { if (err) { toast('Не удалось сохранить категории в Telegram', true); haptic('error'); } res(); }); });
+    });
+  }
+  function catDot(c) { return c[1] === 'living' ? '' : '<i></i>'; }
+  function renderChips() {
+    var on = shownCats();
+    $('chips').innerHTML = on.map(function (c, i) {
+      return (i === on.length - 1 ? '<span class="cat-last">' : '') + '<button class="chip k-' + c[1] + '" data-cat="' + esc(c[0]) + '">' + catDot(c) + esc(c[0]) + '</button>';
+    }).join('') + '<button class="cat-set" aria-label="Настроить категории"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></span>';
+  }
+  function renderCats() {
+    var row = function (icon) { return function (c) { return '<button class="chip k-' + c[1] + '" data-cat="' + esc(c[0]) + '"><span style="display:inline-flex;align-items:center;gap:7px">' + catDot(c) + esc(c[0]) + '</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="' + icon + '"/></svg></button>'; }; };
+    var off = allCats().filter(function (c) { return catSet.off.indexOf(c[0]) >= 0; });
+    $('cat-on').innerHTML = shownCats().map(row('M6 6l12 12M18 6L6 18')).join('');
+    $('cat-off').innerHTML = off.map(row('M12 5v14M5 12h14')).join('');
+    $('cat-offbox').hidden = !off.length;
+  }
+  function openCats() {
+    haptic('tap'); renderCats(); $('cat-new').value = ''; $('cat-hint').textContent = '';
+    var o = $('cat-ov'); o.hidden = false; document.body.style.overflow = 'hidden'; requestAnimationFrame(function () { o.classList.add('show'); });
+  }
+  function closeCats() {
+    var o = $('cat-ov'); $('cat-new').blur(); o.classList.remove('show'); document.body.style.overflow = '';
+    setTimeout(function () { o.hidden = true; }, 220);
+  }
+  function addCat() {
+    var n = $('cat-new').value.replace(/\s+/g, ' ').trim(), same = function (c) { return c[0].toLowerCase() === n.toLowerCase(); };
+    if (!n) { $('cat-hint').textContent = 'Напишите название'; shake($('cat-new')); haptic('error'); return; }
+    var old = allCats().filter(same)[0];
+    if (old && catSet.off.indexOf(old[0]) < 0 || n.toLowerCase() === 'без трат') { $('cat-hint').textContent = 'Такая категория уже есть'; shake($('cat-new')); haptic('error'); return; }
+    if (!old) { n = n.charAt(0).toUpperCase() + n.slice(1); setCats({ off: catSet.off, add: catSet.add.concat([n]) }); }
+    else setCats({ off: catSet.off.filter(function (x) { return x !== old[0]; }), add: catSet.add });
+    $('cat-new').value = ''; $('cat-hint').textContent = '';
+  }
+  function bindCats() {
+    $('cat-on').addEventListener('click', function (ev) {
+      var b = ev.target.closest('.chip'); if (!b) return;
+      if (shownCats().length < 2) { $('cat-hint').textContent = 'Хотя бы одна категория должна остаться'; haptic('error'); return; }
+      $('cat-hint').textContent = ''; var n = b.getAttribute('data-cat');
+      // свою категорию удаляем совсем, встроенная уходит в «Убранные»
+      if (catSet.add.indexOf(n) >= 0) setCats({ off: catSet.off, add: catSet.add.filter(function (x) { return x !== n; }) });
+      else setCats({ off: catSet.off.concat([n]), add: catSet.add });
+    });
+    $('cat-off').addEventListener('click', function (ev) {
+      var b = ev.target.closest('.chip'); if (!b) return; var n = b.getAttribute('data-cat');
+      setCats({ off: catSet.off.filter(function (x) { return x !== n; }), add: catSet.add });
+    });
+    $('cat-plus').addEventListener('click', addCat);
+    $('cat-new').addEventListener('input', function () { $('cat-hint').textContent = ''; });
+    $('cat-new').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); addCat(); } });
+    $('cat-done').addEventListener('click', closeCats);
+    $('cat-ov').addEventListener('click', function (ev) { if (ev.target === this) closeCats(); });
+  }
+
   /* ---------- ввод ---------- */
   function buildForm() {
-    $('chips').innerHTML = CATS.map(function (c) {
-      var cls = 'k-' + c[1];
-      return '<button class="chip ' + cls + '" data-cat="' + esc(c[0]) + '">' + (cls === 'k-living' ? '' : '<i></i>') + esc(c[0]) + '</button>';
-    }).join('');
+    renderChips(); bindCats();
     var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'];
     $('pad').innerHTML = keys.map(function (k) {
       return '<button class="key num" data-key="' + k + '"' + (k === '⌫' ? ' aria-label="Стереть"' : '') + '>' + k + '</button>';
     }).join('');
 
     $('chips').addEventListener('click', function (ev) {
+      if (ev.target.closest('.cat-set')) { openCats(); return; }
       var b = ev.target.closest('.chip'); if (!b) return;
       F.category = b.getAttribute('data-cat'); haptic('tap'); renderForm();
     });
@@ -1071,6 +1181,7 @@ h2+.rz-r{border-top:0}
     });
 
     document.addEventListener('keydown', function (ev) {
+      if (!$('cat-ov').hidden) { if (ev.key === 'Escape') closeCats(); return; }
       if (noteOpen) { if (ev.key === 'Escape') closeNote(); return; }
       if (calOpen) { if (ev.key === 'Escape') closeCal(); return; }
       if (ev.target.tagName === 'INPUT' || $('view-add').hidden) return;
@@ -1092,7 +1203,7 @@ h2+.rz-r{border-top:0}
     var el = $('amount');
     el.innerHTML = fmt(a) + '<small>₽</small>';
     el.classList.toggle('zero', !a);
-    Array.prototype.forEach.call($('chips').children, function (b) { b.classList.toggle('on', b.getAttribute('data-cat') === F.category); });
+    Array.prototype.forEach.call($('chips').querySelectorAll('.chip'), function (b) { b.classList.toggle('on', b.getAttribute('data-cat') === F.category); });
     var living = KIND[F.category] === 'living';
     $('intent').hidden = !living;
     Array.prototype.forEach.call($('intent').children, function (b) { b.classList.toggle('on', (b.getAttribute('data-imp') === '1') === F.impulse); });
@@ -4270,7 +4381,7 @@ h2+.rz-r{border-top:0}
     if (!/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/.test(API)) {
       fatal('Не задан адрес сервера. Откройте трекер кнопкой в чате с ботом.'); return;
     }
-    loadHabNames();
+    loadHabNames(); loadCats();
     var cached = loadCache();
     if (cached && cached.months) { S = cached; render(); }
     api('state').then(function (data) {
