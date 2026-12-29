@@ -758,6 +758,11 @@
     var st = el('lib-3d'); o.insertBefore(st, o.querySelector('.lib-card'));
     var r = st.getBoundingClientRect(), H = Math.min(r.height - 96, (r.width - 90) / Math.max(b.c, 0.6), 420), k = box3d(st, b, Math.max(140, H)), hh = Math.max(140, H);
     var rest = { x: 0, y: 14, s: 1, rx: -4, ry: 30 }, cur = Object.assign({}, rest);
+    // на весь экран просвет над книгой и под ней одинаковый: меряем её видимые края в повёрнутой позе
+    if (document.documentElement.classList.contains('fs')) for (var n = 0; n < 2; n++) {
+      pose(k, rest); var t = 1e9, d = -1e9; Array.prototype.forEach.call(k.children, function (f) { var q = f.getBoundingClientRect(); t = Math.min(t, q.top); d = Math.max(d, q.bottom); });
+      rest.y += (r.top + r.bottom - t - d) / 2; cur.y = rest.y;
+    }
     function shade(v) { var e = els[b.id]; if (v && e && glow) k._sd.forEach(function (d) { d.style.background = glow.shade(e.getBoundingClientRect()); }); k._sd.forEach(function (d) { d.style.opacity = v; }); }
     // Поза, в которой книга совпадает с собой на полке. По глубине она сплющена: иначе перспектива показывает бок
     function origin() {

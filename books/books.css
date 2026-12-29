@@ -130,9 +130,12 @@ html.fs.ios .lib-bar{justify-content:center;gap:10px;height:44px;margin:0 86px 0
 html.fs.ios .lib-bar>div{display:none}
 html.fs.ios .lib-i.main{position:relative;width:36px;height:36px}
 html.fs.ios .lib-i.main:after{content:"";position:absolute;inset:-4px}
-html.fs.ios .lib-tabs{margin-top:-1px}
+html.fs.ios .lib-tabs{margin-top:7px}
 html.fs.ios .lib-q:not([hidden])+.lib-tabs{margin-top:8px}
-html.fs.ios .lib-q{margin-top:-1px}
+html.fs.ios .lib-q{margin-top:7px}
+/* книга стоит посередине между кнопками Telegram и карточкой */
+html.fs .lib-3d{margin-top:var(--ft)}
+html.fs.ios .lib-3d{margin-top:calc(var(--ft) - 8px)}
 html.fs.ios .lib-tools{top:calc(var(--st) + 1px);left:104px;right:98px;justify-content:center}
 html.fs.ios .lib-tl{background:none}
 html.fs.ios .lib-cap{margin-top:var(--ft)}
