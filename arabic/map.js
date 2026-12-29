@@ -258,31 +258,28 @@ window.MAP = (function () {
     g.globalAlpha = 1;
     // список фигур
     var L = [], N = Math.round(ppl.length * crowd(h)), glow = [];
-    for (i = 0; i < N; i++) { var w = ppl[i], A = node[w.a], B = node[w.b], u = A[0] + (B[0] - A[0]) * w.s + w.o[0], v = A[1] + (B[1] - A[1]) * w.s + w.o[1], x = X(u, v), y = Y(u, v); if (vis(x, y, 14)) { L.push({ x: x, y: y, w: w, f: w.wait > 0 ? 0 : Math.floor(w.ph * 1.6) % 2, fl: X(B[0], B[1]) < X(A[0], A[1]) }); if (dark > .6 && w.lamp && w.t !== 'dog') glow.push([x, y - 3, 17, .55]); } }
+    for (i = 0; i < N; i++) { var w = ppl[i], A = node[w.a], B = node[w.b], u = A[0] + (B[0] - A[0]) * w.s + w.o[0], v = A[1] + (B[1] - A[1]) * w.s + w.o[1], x = X(u, v), y = Y(u, v); if (vis(x, y, 14)) { L.push({ x: x, y: y, w: w, f: w.wait > 0 ? 0 : Math.floor(w.ph * 1.6) % 2, fl: X(B[0], B[1]) < X(A[0], A[1]) }); if (dark > .6 && w.lamp && w.t !== 'dog') glow.push([x, y - 3, 17, .55, L[L.length - 1]]); } }
     stay.forEach(function (w, j) { if (h < w.from || h > w.to || (w.ice ? season < w.ice : 0) || (w.t === 'hen' && season > 4) || (season > 1 && w.autumn)) return; if (w.ice) { var sa = t * .5 + w.ph, su = w.u + Math.sin(sa) * (w.ice > 3 ? 7 : 2), sv = w.v + Math.sin(sa * .7 + 1) * 6, sx = X(su, sv), sy = Y(su, sv); if (vis(sx, sy, 12)) L.push({ x: sx, y: sy, w: w, f: Math.sin(sa * 6) > 0 ? 1 : 0, fl: Math.cos(sa) < 0 }); return; } var x = X(w.u, w.v), y = Y(w.u, w.v); if (vis(x, y, 12)) L.push({ x: x + Math.round(Math.sin(t * .25 + w.ph) * (w.t === 'hen' ? 4 : 1.4)), y: y, w: w, f: w.t === 'hen' ? (Math.sin(t * 3 + w.ph) > .4 ? 1 : 0) : 0, fl: j % 2 }); });
     var nc = Math.max(2, Math.round(cars.length * Math.min(1, crowd(h) * 1.2)));
     for (i = 0; i < nc; i++) {
       var c = cars[i], a = node[c.a], b = node[c.b], cu = a[0] + (b[0] - a[0]) * c.s + c.o[0], cv_ = a[1] + (b[1] - a[1]) * c.s + c.o[1], hd = heading(b[0] - a[0], b[1] - a[1]), cx = X(cu, cv_), cy = Y(cu, cv_);
-      if (!vis(cx, cy, 40)) continue; L.push({ x: cx, y: cy, k: (season > 3 ? 's' : '') + c.t + hd + (c.wait > 0 ? 1 : [0, 1, 2, 1][Math.floor(c.ph * .8) % 4]) }); if (dark > .5) glow.push([cx, cy - 6, 26, .6]);
+      if (!vis(cx, cy, 40)) continue; L.push({ x: cx, y: cy, k: (season > 3 ? 's' : '') + c.t + hd + (c.wait > 0 ? 1 : [0, 1, 2, 1][Math.floor(c.ph * .8) % 4]) }); if (dark > .5) glow.push([cx, cy - 6, 26, .6, L[L.length - 1]]);
     }
     if ((h >= 6 && h < 21.6) || tram.s > 5) {
       for (i = 1; i < TR.length - 1 && tram.s > trL[i]; i++); var tq = (tram.s - trL[i - 1]) / (trL[i] - trL[i - 1]), P = TR[i - 1], Q = TR[i], tu = P[0] + (Q[0] - P[0]) * tq, tv = P[1] + (Q[1] - P[1]) * tq, tx = X(tu, tv), ty = Y(tu, tv);
-      if (vis(tx, ty, 50)) { L.push({ x: tx, y: ty, k: 'tram' + heading((Q[0] - P[0]) * tram.d, (Q[1] - P[1]) * tram.d) + '0', fy: 8 }); if (dark > .3) glow.push([tx, ty - 6, 58, .8]); }
+      if (vis(tx, ty, 50)) { L.push({ x: tx, y: ty, k: 'tram' + heading((Q[0] - P[0]) * tram.d, (Q[1] - P[1]) * tram.d) + '0', fy: 8 }); if (dark > .3) glow.push([tx, ty - 6, 58, .8, L[L.length - 1]]); }
     }
     if (season < 2 && h > 7 && h < 18) boats.forEach(function (b) { var u = b.u + Math.cos(b.a) * b.ru, v = b.v0 + Math.sin(b.a) * b.rv, du = -Math.sin(b.a) * b.ru * b.v, dv = Math.cos(b.a) * b.rv * b.v, x = X(u, v), y = Y(u, v); if (vis(x, y, 24)) L.push({ x: x, y: y, k: 'boat' + heading(du, dv) + '0' }); });
     L.sort(function (a, b) { return a.y - b.y; });
-    // тени и свет под ногами
-    g.fillStyle = '#1a1712'; g.globalAlpha = .26 * (.4 + .6 * day);
-    L.forEach(function (e) { if (e.w && e.w.t !== 'hen' && Y(0, 0)) g.fillRect(Math.round(e.x) - 1, Math.round(e.y) - 1, e.w.t === 'kid' ? 4 : 6, 2); }); g.globalAlpha = 1;
-    if (glow.length) { g.globalCompositeOperation = 'lighter'; glow.forEach(function (q) { var x = q[0], y = q[1], r = q[2], G = g.createRadialGradient(x, y, 0, x, y, r); G.addColorStop(0, 'rgba(255,184,96,' + .34 * q[3] * dark + ')'); G.addColorStop(1, 'rgba(255,150,60,0)'); g.fillStyle = G; g.fillRect(x - r, y - r, r * 2, r * 2); }); g.globalCompositeOperation = 'source-over'; }
     // фигуры собираются в один лист с учётом глубины: дом или дерево впереди закрывает прохожего
     if (!atlas) { atlas = cv(AW, AH); ag = atlas.getContext('2d', { willReadFrequently: true }); aim = ag.createImageData(AW, AH); ad = aim.data; }
+    function open(mx, my, base) { return mx >= 0 && mx < W && my >= 0 && my < H && dep[my * W + mx] * 2 + my <= base + 3; } // точку не закрывает то, что стоит ближе
     ad.fill(0); var px = 0, py = 0, rh = 0, put = [], T0 = Math.min(1, tint[0] + dark * .3), T1 = Math.min(1, tint[1] + dark * .22), T2 = Math.min(1, tint[2] + dark * .12);
     L.forEach(function (e) {
       var ex = Math.round(e.x), ey = Math.round(e.y), w, h_, ax, ay, sh, S;
       if (e.k) { S = SPR[e.k]; if (!S) return; w = S[2]; h_ = S[3]; ax = S[4]; ay = S[5]; } else { sh = SHAPE[e.w.t][e.f]; w = sh[0].length; h_ = sh.length; ax = -(w >> 1); ay = -h_; }
       if (px + w > AW) { px = 0; py += rh + 1; rh = 0; } if (py + h_ > AH) return;
-      var base = ey + (e.k ? 5 : 1);
+      var base = ey + (e.k ? 5 : 1); e.all = e.seen = 0;
       for (var j = 0; j < h_; j++) {
         var my = ey + ay + j; if (my < 0 || my >= H) continue;
         for (var i = 0; i < w; i++) {
@@ -290,16 +287,23 @@ window.MAP = (function () {
           var r, G, b, o = ((py + j) * AW + px + i) * 4, lum = false;
           if (e.k) { var sp = ((S[1] + j) * spr.w + S[0] + i) * 4, al = spr.d[sp + spr.half * 4]; if (al < 64) continue; r = spr.d[sp]; G = spr.d[sp + 1]; b = spr.d[sp + 2]; lum = al < 200 && dark > .3; }
           else { var ch = sh[j].charAt(e.fl ? w - 1 - i : i); if (ch === '.') continue; var C = e.w.c[ch]; r = C[0]; G = C[1]; b = C[2]; if (j > 2 && (e.fl ? i === 0 : i === w - 1)) { r *= .78; G *= .78; b *= .78; } }
-          if (dep[my * W + mx] * 2 + my > base + 3) continue;
+          e.all++; if (dep[my * W + mx] * 2 + my > base + 3) continue; e.seen++;
           if (lum) { ad[o] = 255; ad[o + 1] = 206; ad[o + 2] = 120; } else { ad[o] = r * T0; ad[o + 1] = G * T1; ad[o + 2] = b * T2; }
           ad[o + 3] = 255;
         }
       }
       put.push([px, py, w, h_, ex + ax, ey + ay]); px += w + 1; rh = Math.max(rh, h_);
     });
+    // тени и свет под ногами: у того, кто зашёл за дом, их не видно, у выглядывающего свет слабее
+    g.fillStyle = '#1a1712'; g.globalAlpha = .26 * (.4 + .6 * day);
+    L.forEach(function (e) { if (e.w && e.w.t !== 'hen' && open(Math.round(e.x), Math.round(e.y), Math.round(e.y) + 1)) g.fillRect(Math.round(e.x) - 1, Math.round(e.y) - 1, e.w.t === 'kid' ? 4 : 6, 2); }); g.globalAlpha = 1;
+    if (glow.length) { g.globalCompositeOperation = 'lighter'; glow.forEach(function (q) { var e = q[4], see = e.all ? e.seen / e.all : 0; if (!see) return; var x = q[0], y = q[1], r = q[2], G = g.createRadialGradient(x, y, 0, x, y, r); G.addColorStop(0, 'rgba(255,184,96,' + .34 * q[3] * see * dark + ')'); G.addColorStop(1, 'rgba(255,150,60,0)'); g.fillStyle = G; g.fillRect(x - r, y - r, r * 2, r * 2); }); g.globalCompositeOperation = 'source-over'; }
     ag.putImageData(aim, 0, 0); g.imageSmoothingEnabled = !big;
     put.forEach(function (p) { g.drawImage(atlas, p[0], p[1], p[2], p[3], p[4], p[5], p[2], p[3]); });
-    if (dark > .6) L.forEach(function (e) { if (e.w && e.w.lamp && e.w.t !== 'dog') { g.fillStyle = '#ffdf9a'; g.fillRect(Math.round(e.x) + 2, Math.round(e.y) - 4, 2, 2); } });
+    if (dark > .6) { g.fillStyle = '#ffdf9a'; L.forEach(function (e) { // фонарик прячется за домом вместе с тем, кто его несёт
+      if (!e.w || !e.w.lamp || e.w.t === 'dog' || !e.seen) return; var lx = Math.round(e.x) + 2, ly = Math.round(e.y) - 4, b = ly + 5;
+      for (var j = 0; j < 2; j++) { var p = open(lx, ly + j, b), q = open(lx + 1, ly + j, b); if (p || q) g.fillRect(p ? lx : lx + 1, ly + j, p && q ? 2 : 1, 1); }
+    }); }
     // дым из труб
     g.imageSmoothingEnabled = true;
     var many = h > 5 && h < 9.5 || h > 16 && h < 21 ? .75 : h > 9 && h < 17 ? .4 : .14;
