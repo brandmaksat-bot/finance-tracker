@@ -1113,6 +1113,7 @@ h2+.rz-r{border-top:0}
   function addCat() {
     var n = $('cat-new').value.replace(/\s+/g, ' ').trim(), same = function (c) { return c[0].toLowerCase() === n.toLowerCase(); };
     if (!n) { $('cat-hint').textContent = 'Напишите название'; shake($('cat-new')); haptic('error'); return; }
+    if (!/^[A-Za-zА-Яа-яЁё0-9]/.test(n)) { $('cat-hint').textContent = 'Начните название с буквы или цифры'; shake($('cat-new')); haptic('error'); return; }
     if (shownCats().some(same) || n.toLowerCase() === 'без трат') { $('cat-hint').textContent = 'Такая категория уже есть'; shake($('cat-new')); haptic('error'); return; }
     var sp = special(n), std = CATS.filter(same)[0];
     if (sp) setCats({ off: catSet.off.filter(function (x) { return x !== sp[0]; }), add: catSet.add });
@@ -1238,6 +1239,7 @@ h2+.rz-r{border-top:0}
     var date = pickedDate(F.date);
     var payload = { category: F.category, amount: a, impulse: living && F.impulse, note: note, date: date };
     var entry = Object.assign({ id: 'tmp-' + Date.now(), kind: KIND[F.category] }, payload);
+    if (catSet.add.some(function (x) { return x.n === F.category; })) payload.custom = true; // сервер не знает её названия
     applyLocal(entry, 1);
     var said = F.category + ', ' + fmt(a) + ' ₽' + (date === S.today ? '' : ' (' + dayWord(date) + ')');
     F.amount = ''; F.impulse = false; F.note = ''; F.date = '';
