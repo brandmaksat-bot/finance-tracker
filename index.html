@@ -1102,7 +1102,8 @@ h2+.rz-r{border-top:0}
     var c = habCloud(); if (!c) return;
     c.getItem(CAT_KEY, function (err, v) {
       if (err || catTouched) return; // не прочиталось или набор уже меняют – остаёмся на своём
-      useCats(parseCats(v)); try { localStorage.setItem(CAT_KEY, v || '{}'); } catch (e) {}
+      if (!v) { if (catSet.off.length || catSet.add.length) c.setItem(CAT_KEY, JSON.stringify(catSet), function () {}); return; } // в Telegram пусто – свой набор не стираем
+      useCats(parseCats(v)); try { localStorage.setItem(CAT_KEY, v); } catch (e) {}
     });
   }
   function setCats(o) {
@@ -1164,6 +1165,7 @@ h2+.rz-r{border-top:0}
   // Вопросы видны, пока пишут название новой категории; у категорий с особым учётом правила свои
   function renderOpts() {
     var n = $('cat-new').value.trim().toLowerCase();
+    $('cat-done').textContent = n ? 'Добавить' : 'Готово';
     $('cat-opts').hidden = !n || !!special(n) || shownCats().some(function (c) { return c[0].toLowerCase() === n; });
     [['cat-note', 'c'], ['cat-int', 'i']].forEach(function (x) { Array.prototype.forEach.call($(x[0]).children, function (b) { var on = +b.getAttribute('data-v') === catOpt[x[1]]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); });
   }
@@ -1182,8 +1184,11 @@ h2+.rz-r{border-top:0}
       $(x[0]).addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (!b) return; catOpt[x[1]] = +b.getAttribute('data-v'); haptic('tap'); renderOpts(); });
     });
     $('cat-new').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); addCat(); } });
-    $('cat-done').addEventListener('click', closeCats);
-    $('cat-ov').addEventListener('click', function (ev) { if (ev.target === this) closeCats(); });
+    // Пока в поле есть название, нижняя кнопка добавляет его, а нажатие мимо окна только прячет клавиатуру: набранное не теряется
+    $('cat-done').addEventListener('click', function () { if ($('cat-new').value.trim()) addCat(); else closeCats(); });
+    $('cat-ov').addEventListener('click', function (ev) { if (ev.target !== this) return; if ($('cat-new').value.trim()) $('cat-new').blur(); else closeCats(); });
+    // Без этого iOS прячет клавиатуру до нажатия, окно сдвигается и нажатие теряется
+    ['cat-plus', 'cat-done'].forEach(function (id) { $(id).addEventListener('mousedown', function (ev) { ev.preventDefault(); }); });
   }
 
   /* ---------- ввод ---------- */
