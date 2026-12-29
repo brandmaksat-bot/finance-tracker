@@ -114,6 +114,28 @@ main{max-width:480px;margin:0 auto;padding:calc(var(--tp) + var(--ft)) 16px calc
 .key:active{transform:scale(.96);background:var(--sunk-press)}
 .save{width:100%;height:52px;margin-top:8px;border-radius:16px;background:var(--ink);color:var(--bg);font-size:16px;font-weight:600;transition:transform .08s}
 .save:active{transform:scale(.98)}
+/* Экран ввода целиком виден без прокрутки: --k от 1 (просторно) до 0 (плотно) подбирает fitAdd().
+   Не хватает и плотного – остаток недели встаёт в одну строку, затем прокручиваются сами категории */
+#view-add.fit .hero{padding:calc(9px + 5px*var(--k)) 16px;margin-bottom:calc(8px + 2px*var(--k))}
+#view-add.fit .hero .hero-num{font-size:calc(29px + 5px*var(--k))}
+#view-add.fit .hero .track{margin-top:calc(6px + 4px*var(--k))}
+#view-add.fit .entry{padding-top:calc(11px + 5px*var(--k))}
+#view-add.fit .entry .day{margin-bottom:calc(9px + 5px*var(--k))}
+#view-add.fit .entry .seg button{height:calc(31px + 3px*var(--k))}
+#view-add.fit .amount-row{margin:calc(2px*var(--k)) 0 calc(9px + 5px*var(--k))}
+#view-add.fit .amount{font-size:calc(36px + 8px*var(--k))}
+#view-add.fit #chips{gap:calc(5px + 1px*var(--k)) 6px}
+#view-add.fit #chips .chip,#view-add.fit #chips .cat-set{height:calc(30px + 3px*var(--k))}
+#view-add.fit #intent{margin-top:calc(7px + 3px*var(--k))}
+#view-add.fit .pad{gap:calc(5px + 2px*var(--k)) 7px;margin-top:calc(8px + 4px*var(--k))}
+#view-add.fit .key{height:calc(39px + 7px*var(--k))}
+#view-add.fit .save{height:calc(46px + 6px*var(--k))}
+#view-add.fit1 .hero{display:grid;grid-template-columns:1fr auto;align-items:center}
+#view-add.fit1 .hero .hero-num{font-size:24px;margin:0;grid-row:1/3;grid-column:2}
+#view-add.fit1 .hero .hero-num small{font-size:18px}
+#view-add.fit1 .hero .label{font-size:12px;line-height:1.3;grid-column:1}
+#view-add.fit1 .hero .track{grid-column:1/3}
+#view-add.fit2 #chips{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 .hint{min-height:18px;margin-top:6px;text-align:center;font-size:13px;color:var(--bad)}
 .list-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);width:100%;text-align:left}
 .list-row:first-child{border-top:0}
@@ -691,7 +713,7 @@ h2+.rz-r{border-top:0}
       <div class="track"><div class="fill" id="hero-fill"></div></div>
     </div>
 
-    <div class="card">
+    <div class="card entry">
       <div class="seg wide day" id="day-seg"><button data-day="0" class="on">Сегодня</button><button data-day="1">Вчера</button><button data-day="other" class="other">Другой день</button></div>
       <div class="row-top amount-row">
         <div class="amount num zero" id="amount" aria-live="polite">0<small>₽</small></div>
@@ -1072,7 +1094,7 @@ h2+.rz-r{border-top:0}
     catSet = o;
     catSet.add.forEach(function (x) { KIND[x.n] = 'living'; NOTE_REQ[x.n] = x.c; NO_INTENT[x.n] = !x.i; });
     var on = shownCats(); if (!on.some(function (c) { return c[0] === F.category; })) F.category = on.length ? on[0][0] : 'Другое';
-    renderChips(); renderForm();
+    renderChips(); renderForm(); fitAdd();
   }
   function loadCats() {
     if (DEMO) return;
@@ -1093,6 +1115,25 @@ h2+.rz-r{border-top:0}
     });
   }
   function catDot(c) { return c[1] === 'living' ? '' : '<i></i>'; }
+  // Подгоняет экран ввода под высоту телефона: «Записать» целиком видна над полоской iOS.
+  // Ряд «Планировал / Импульс» в расчёте есть всегда, чтобы кнопки не меняли размер при выборе категории
+  function fitAdd() {
+    var v = $('view-add'), ch = $('chips'), it = $('intent'), f = document.activeElement;
+    if (!v || v.hidden || !tg || !/^(ios|android|android_x)$/.test(tg.platform) || (f && /^(INPUT|TEXTAREA)$/.test(f.tagName))) return;
+    var hid = it.hidden, top = ch.scrollTop, sb = parseFloat(getComputedStyle($('app')).paddingBottom) - 28, room = window.innerHeight - sb - 10;
+    var end = function (k) { v.style.setProperty('--k', k); return $('save').getBoundingClientRect().bottom + window.scrollY; };
+    var step = function (cls) {
+      v.className = cls; var a = end(0), b = end(1), k = b <= room ? 1 : (room - a) / (b - a);
+      if (k >= 0) end(Math.floor(k * 1000) / 1000);
+      return k >= 0 ? 0 : (end(0), a - room);
+    };
+    it.hidden = false; ch.style.maxHeight = '';
+    if (step('fit') > 0) {
+      var over = step('fit fit1');
+      if (over > 0) { v.className = 'fit fit1 fit2'; ch.style.maxHeight = Math.max(84, Math.floor(ch.offsetHeight - over)) + 'px'; ch.scrollTop = top; }
+    }
+    it.hidden = hid;
+  }
   function renderChips() {
     var on = shownCats();
     $('chips').innerHTML = on.map(function (c, i) {
@@ -1147,7 +1188,9 @@ h2+.rz-r{border-top:0}
 
   /* ---------- ввод ---------- */
   function buildForm() {
-    renderChips(); bindCats();
+    renderChips(); bindCats(); fitAdd();
+    window.addEventListener('resize', fitAdd); document.addEventListener('focusout', function () { setTimeout(fitAdd, 300); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAdd);
     var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'];
     $('pad').innerHTML = keys.map(function (k) {
       return '<button class="key num" data-key="' + k + '"' + (k === '⌫' ? ' aria-label="Стереть"' : '') + '>' + k + '</button>';
@@ -1218,7 +1261,9 @@ h2+.rz-r{border-top:0}
     var living = hasIntent(F.category);
     $('intent').hidden = !living;
     Array.prototype.forEach.call($('intent').children, function (b) { b.classList.toggle('on', (b.getAttribute('data-imp') === '1') === F.impulse); });
+    var was = $('note').hidden;
     $('note').hidden = !(living && F.impulse && !NOTE_REQ[F.category]);
+    if ($('note').hidden !== was) fitAdd();
     $('note').value = F.note;
     renderDaySeg('day-seg', F.date);
     var verb = F.category === 'С накоплений' ? 'Записать перевод' : 'Записать';
@@ -4271,6 +4316,7 @@ h2+.rz-r{border-top:0}
     curView = view; document.body.classList.toggle('in-books', view === 'books'); fsHeader();
     $(VIEWS[view][1]).classList.add('on');
     $('tabs').hidden = !!SECT[view];
+    if (view === 'add') fitAdd();
     arTgBack(false);
     if (view === 'dop') { dopText(); RZ.load().then(dopText); dopMap(); dopShelf(); BK.load().then(dopShelf); }
     if (view === 'razbor') RZ.open();
