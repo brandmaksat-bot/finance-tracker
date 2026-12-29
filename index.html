@@ -100,6 +100,9 @@ main{max-width:480px;margin:0 auto;padding:calc(var(--tp) + var(--ft)) 16px calc
 .cat-add input{flex:1;min-width:0}
 .cat-add button{flex:none;width:50px;border-radius:14px;background:var(--ink);color:var(--bg);display:grid;place-items:center}
 .cat-add button svg{width:20px;height:20px}
+.cat-q{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;font-size:15px;line-height:1.3}
+.cat-q small{display:block;font-size:13px;color:var(--ink2)}
+.cat-q .seg{flex:none;width:124px;margin:0}
 #cat-ov .sheet{max-height:100%;overflow-y:auto;overscroll-behavior:contain}
 .chip i{width:7px;height:7px;border-radius:50%;display:inline-block}
 .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -830,11 +833,15 @@ h2+.rz-r{border-top:0}
 <div class="overlay" id="cat-ov" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cat-title">
     <h3 id="cat-title">Категории</h3>
+    <div class="cat-add"><input class="field" id="cat-new" maxlength="20" placeholder="Новая категория" autocomplete="off" enterkeyhint="done"><button id="cat-plus" aria-label="Добавить категорию"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
+    <div id="cat-opts" hidden>
+      <div class="cat-q"><span>Комментарий<small>Спрашивать, на что потрачено</small></span><div class="seg wide" id="cat-note"><button data-v="1">Да</button><button data-v="0">Нет</button></div></div>
+      <div class="cat-q"><span>Планировал / Импульс<small>Показывать эти две кнопки</small></span><div class="seg wide" id="cat-int"><button data-v="1">Да</button><button data-v="0">Нет</button></div></div>
+    </div>
+    <div class="hint" id="cat-hint" style="text-align:left"></div>
     <div class="label" style="margin-top:2px">Нажмите на категорию, чтобы убрать её с экрана ввода. Записанные траты останутся</div>
     <div class="cat-list" id="cat-on"></div>
-    <div class="cat-add"><input class="field" id="cat-new" maxlength="20" placeholder="Новая категория" autocomplete="off" enterkeyhint="done"><button id="cat-plus" aria-label="Добавить категорию"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
-    <div class="hint" id="cat-hint" style="text-align:left"></div>
-    <div id="cat-offbox"><div class="label">Убранные – нажмите, чтобы вернуть</div><div class="cat-list off" id="cat-off"></div></div>
+    <div id="cat-offbox" style="margin-top:16px"><div class="label">Убранные – нажмите, чтобы вернуть</div><div class="cat-list off" id="cat-off"></div></div>
     <div class="sheet-actions"><button class="save" id="cat-done">Готово</button></div>
   </div>
 </div>
@@ -1050,18 +1057,21 @@ h2+.rz-r{border-top:0}
   }
 
   /* ---------- категории ---------- */
-  // Свой набор: { off: [убранные], add: [добавленные] } в CloudStorage Telegram, копия в localStorage.
+  // Свой набор: { off: [убранные], add: [{ n: название, c: 1 – нужен комментарий, i: 1 – есть «Планировал / Импульс» }] } в CloudStorage Telegram, копия в localStorage.
   // Добавленные – обычные траты недели (living). Записи в таблице от набора не зависят
+  var NO_INTENT = {}, catOpt = { c: 0, i: 1 };
+  function hasIntent(n) { return KIND[n] === 'living' && !NO_INTENT[n]; }
   var CAT_KEY = 'cats', catSet = { off: [], add: [] }, catTouched = false, catSaving = Promise.resolve();
   function parseCats(v) {
     var o = {}; try { o = JSON.parse(v || '{}') || {}; } catch (e) {}
     var list = function (x) { return Array.isArray(x) ? x.filter(function (n) { return typeof n === 'string' && n; }) : []; };
-    return { off: list(o.off), add: list(o.add) };
+    return { off: list(o.off), add: (Array.isArray(o.add) ? o.add : []).filter(function (x) { return x && typeof x.n === 'string' && x.n; }).map(function (x) { return { n: x.n, c: x.c ? 1 : 0, i: x.i ? 1 : 0 }; }) };
   }
-  function allCats() { return CATS.concat(catSet.add.map(function (n) { return [n, 'living']; })); }
+  function allCats() { return CATS.concat(catSet.add.map(function (x) { return [x.n, 'living']; })); }
   function shownCats() { return allCats().filter(function (c) { return catSet.off.indexOf(c[0]) < 0; }); }
   function useCats(o) {
-    catSet = o; catSet.add.forEach(function (n) { KIND[n] = 'living'; });
+    catSet = o;
+    catSet.add.forEach(function (x) { KIND[x.n] = 'living'; NOTE_REQ[x.n] = x.c; NO_INTENT[x.n] = !x.i; });
     var on = shownCats(); if (!on.some(function (c) { return c[0] === F.category; })) F.category = on.length ? on[0][0] : 'Другое';
     renderChips(); renderForm();
   }
@@ -1098,7 +1108,7 @@ h2+.rz-r{border-top:0}
     $('cat-offbox').hidden = !off.length;
   }
   function openCats() {
-    haptic('tap'); renderCats(); $('cat-new').value = ''; $('cat-hint').textContent = '';
+    haptic('tap'); renderCats(); $('cat-new').value = ''; catOpt = { c: 0, i: 1 }; renderOpts(); $('cat-hint').textContent = '';
     var o = $('cat-ov'); o.hidden = false; document.body.style.overflow = 'hidden'; requestAnimationFrame(function () { o.classList.add('show'); });
   }
   function closeCats() {
@@ -1110,9 +1120,15 @@ h2+.rz-r{border-top:0}
     if (!n) { $('cat-hint').textContent = 'Напишите название'; shake($('cat-new')); haptic('error'); return; }
     var old = allCats().filter(same)[0];
     if (old && catSet.off.indexOf(old[0]) < 0 || n.toLowerCase() === 'без трат') { $('cat-hint').textContent = 'Такая категория уже есть'; shake($('cat-new')); haptic('error'); return; }
-    if (!old) { n = n.charAt(0).toUpperCase() + n.slice(1); setCats({ off: catSet.off, add: catSet.add.concat([n]) }); }
+    if (!old) { n = n.charAt(0).toUpperCase() + n.slice(1); setCats({ off: catSet.off, add: catSet.add.concat([{ n: n, c: catOpt.c, i: catOpt.i }]) }); }
     else setCats({ off: catSet.off.filter(function (x) { return x !== old[0]; }), add: catSet.add });
-    $('cat-new').value = ''; $('cat-hint').textContent = '';
+    $('cat-new').value = ''; $('cat-hint').textContent = ''; catOpt = { c: 0, i: 1 }; renderOpts();
+  }
+  // Вопросы видны, пока пишут название новой категории; у встроенной, которую возвращают, свои правила
+  function renderOpts() {
+    var n = $('cat-new').value.trim().toLowerCase();
+    $('cat-opts').hidden = !n || allCats().some(function (c) { return c[0].toLowerCase() === n; });
+    [['cat-note', 'c'], ['cat-int', 'i']].forEach(function (x) { Array.prototype.forEach.call($(x[0]).children, function (b) { var on = +b.getAttribute('data-v') === catOpt[x[1]]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); });
   }
   function bindCats() {
     $('cat-on').addEventListener('click', function (ev) {
@@ -1120,7 +1136,7 @@ h2+.rz-r{border-top:0}
       if (shownCats().length < 2) { $('cat-hint').textContent = 'Хотя бы одна категория должна остаться'; haptic('error'); return; }
       $('cat-hint').textContent = ''; var n = b.getAttribute('data-cat');
       // свою категорию удаляем совсем, встроенная уходит в «Убранные»
-      if (catSet.add.indexOf(n) >= 0) setCats({ off: catSet.off, add: catSet.add.filter(function (x) { return x !== n; }) });
+      if (catSet.add.some(function (x) { return x.n === n; })) setCats({ off: catSet.off, add: catSet.add.filter(function (x) { return x.n !== n; }) });
       else setCats({ off: catSet.off.concat([n]), add: catSet.add });
     });
     $('cat-off').addEventListener('click', function (ev) {
@@ -1128,7 +1144,11 @@ h2+.rz-r{border-top:0}
       setCats({ off: catSet.off.filter(function (x) { return x !== n; }), add: catSet.add });
     });
     $('cat-plus').addEventListener('click', addCat);
-    $('cat-new').addEventListener('input', function () { $('cat-hint').textContent = ''; });
+    $('cat-new').addEventListener('input', function () { $('cat-hint').textContent = ''; renderOpts(); });
+    [['cat-note', 'c'], ['cat-int', 'i']].forEach(function (x) {
+      $(x[0]).addEventListener('mousedown', function (ev) { ev.preventDefault(); }); // клавиатура не прячется, окно не прыгает
+      $(x[0]).addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (!b) return; catOpt[x[1]] = +b.getAttribute('data-v'); haptic('tap'); renderOpts(); });
+    });
     $('cat-new').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); addCat(); } });
     $('cat-done').addEventListener('click', closeCats);
     $('cat-ov').addEventListener('click', function (ev) { if (ev.target === this) closeCats(); });
@@ -1204,7 +1224,7 @@ h2+.rz-r{border-top:0}
     el.innerHTML = fmt(a) + '<small>₽</small>';
     el.classList.toggle('zero', !a);
     Array.prototype.forEach.call($('chips').querySelectorAll('.chip'), function (b) { b.classList.toggle('on', b.getAttribute('data-cat') === F.category); });
-    var living = KIND[F.category] === 'living';
+    var living = hasIntent(F.category);
     $('intent').hidden = !living;
     Array.prototype.forEach.call($('intent').children, function (b) { b.classList.toggle('on', (b.getAttribute('data-imp') === '1') === F.impulse); });
     $('note').hidden = !(living && F.impulse && !NOTE_REQ[F.category]);
@@ -1219,12 +1239,12 @@ h2+.rz-r{border-top:0}
     var a = parseInt(F.amount || '0', 10);
     if (!a) { $('hint').textContent = 'Наберите сумму'; haptic('error'); shake($('amount')); return; }
     if (NOTE_REQ[F.category]) { openNote(); return; }
-    save(F.impulse && KIND[F.category] === 'living' ? F.note.trim() : '');
+    save(F.impulse && hasIntent(F.category) ? F.note.trim() : '');
   }
 
   function save(note) {
     var a = parseInt(F.amount || '0', 10);
-    var living = KIND[F.category] === 'living';
+    var living = hasIntent(F.category);
     var date = pickedDate(F.date);
     var payload = { category: F.category, amount: a, impulse: living && F.impulse, note: note, date: date };
     var entry = Object.assign({ id: 'tmp-' + Date.now(), kind: KIND[F.category] }, payload);
