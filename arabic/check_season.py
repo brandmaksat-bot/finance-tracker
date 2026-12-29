@@ -67,6 +67,10 @@ def main(path):
         if not re.fullmatch('[a-z0-9_]{1,20}', w['id']): err.append('плохой id слова %s' % w['id'])
         if bare(w['ar']) != w['bare']: err.append('%s: bare не совпадает с ar' % w['id'])
         if not HAR.search(w['ar']) and len(w['bare']) > 1: warn.append('%s: нет огласовок' % w['id'])
+        # варианты ответа подбираются по части речи, смысловым группам и списку синонимов
+        if not w.get('pos') or not w.get('g'): err.append('%s: нет pos или g (часть речи, смысловые группы)' % w['id'])
+        for x in w.get('no', []):
+            if x == w['id'] or x not in W or w['id'] not in W[x].get('no', []): err.append('%s: no – %s не взаимно или нет такого слова' % (w['id'], x))
     bares = {}
     for w in c['words']:
         bares.setdefault((w['bare'], w['ru']), []).append(w['id'])
