@@ -21,8 +21,8 @@
 .lib-frame{position:absolute;inset:0;background:linear-gradient(90deg,#1E1511,#33241B 60%,#120C09) 34% 0/8px 100% no-repeat,linear-gradient(90deg,#1E1511,#33241B 60%,#120C09) 82% 0/8px 100% no-repeat,radial-gradient(120% 60% at 0 88%,rgba(255,128,44,.2),rgba(255,128,44,0) 70%)}
 .lib-glow{position:absolute;left:0;top:0;width:100%;height:100%;z-index:3;pointer-events:none}
 .lib-mini .lib-view{background-size:cover;background-position:50% 52%}
-#view-bk{position:relative;background:#1B2738;margin:-12px -16px calc(-28px - env(safe-area-inset-bottom));min-height:100vh;color:#FBF4E4;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.lib-top{position:sticky;top:0;z-index:5;padding:10px 12px 20px 8px;background:linear-gradient(rgba(16,22,34,.92),rgba(16,22,34,.72) 62%,rgba(16,22,34,0))}
+#view-bk{position:relative;background:#1B2738;margin:calc(-12px - var(--ft)) -16px calc(-28px - var(--sb));min-height:100vh;color:#FBF4E4;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.lib-top{position:sticky;top:0;z-index:5;padding:calc(10px + var(--ft)) 12px 20px 8px;background:linear-gradient(rgba(16,22,34,.92),rgba(16,22,34,.72) 62%,rgba(16,22,34,0))}
 .lib-bar{display:flex;align-items:center;gap:6px}
 .lib-bar>div{flex:1;min-width:0}
 .lib-h{margin:0;font-family:ui-serif,"New York","Noto Serif","PT Serif",Georgia,serif;font-size:20px;font-weight:600;line-height:1.2}
@@ -70,9 +70,9 @@
 .lib-ov.view:not(.show):before,.lib-ov.view:not(.show) .lib-card,.lib-ov.view:not(.show) .lib-x,.lib-ov.view:not(.show) .lib-tools{transition-duration:.24s}
 .lib-ov.view.show:before,.lib-ov.view.show .lib-x,.lib-ov.view.show .lib-tools,.lib-ov.view.show .lib-card{opacity:1}
 .lib-ov.view.bye .lib-3d{opacity:0;transition:opacity .26s}
-.lib-x{position:absolute;top:calc(10px + env(safe-area-inset-top));left:12px;z-index:3;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(251,244,228,.14);color:#FBF4E4}
+.lib-x{position:absolute;top:calc(10px + max(env(safe-area-inset-top,0px),var(--ft)));left:12px;z-index:3;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(251,244,228,.14);color:#FBF4E4}
 .lib-x svg{width:20px;height:20px}
-.lib-tools{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:3;display:flex;gap:8px}
+.lib-tools{position:absolute;top:calc(10px + max(env(safe-area-inset-top,0px),var(--ft)));right:12px;z-index:3;display:flex;gap:8px}
 .lib-tl{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(251,244,228,.14);color:#FBF4E4}
 .lib-tl svg{width:22px;height:22px}
 .lib-3d{flex:1;width:100%;min-height:0;position:relative;perspective:1100px;touch-action:none;cursor:grab}
@@ -85,7 +85,7 @@
 .lib-bk .fr{display:flex;align-items:center;justify-content:center;padding:14px;text-align:center;font-style:normal;font-weight:600;font-size:20px;line-height:1.25}
 .lib-bk .pg{background:repeating-linear-gradient(90deg,#EFE4C8 0 1px,#D8C9A4 1px 2px)}
 .lib-bk .pt{background:repeating-linear-gradient(#EFE4C8 0 1px,#D8C9A4 1px 2px)}
-.lib-card{position:relative;width:calc(100% - 24px);max-width:456px;margin:0 0 calc(12px + env(safe-area-inset-bottom));padding:18px 16px 14px;border-radius:26px;background:#FBF2DF;color:#2A2118;text-align:center;transform:translateY(24px);transition:transform .4s cubic-bezier(.2,.8,.2,1)}
+.lib-card{position:relative;width:calc(100% - 24px);max-width:456px;margin:0 0 calc(12px + var(--sb));padding:18px 16px 14px;border-radius:26px;background:#FBF2DF;color:#2A2118;text-align:center;transform:translateY(24px);transition:transform .4s cubic-bezier(.2,.8,.2,1)}
 .lib-ov.show .lib-card{transform:none}
 .lib-card h3{margin:0;font-family:ui-serif,"New York","Noto Serif","PT Serif",Georgia,serif;font-size:20px;line-height:1.25;font-weight:600;text-wrap:balance}
 .lib-card p{margin:4px 0 0;font-size:15px;color:#6A5D48}
@@ -98,7 +98,7 @@
 .lib-row button.soft{background:#F0DFC0}
 .lib-card .f{display:block;width:100%;height:48px;margin-top:10px;border:1px solid #DCC79F;border-radius:14px;padding:0 14px;font-size:16px;background:#FFFAEE;color:#2A2118;outline:none;-webkit-user-select:text;user-select:text}
 .lib-card textarea.f{height:120px;padding:12px 14px;line-height:1.4;resize:none;font-family:inherit}
-.lib-card.top{margin-top:calc(64px + env(safe-area-inset-top))}
+.lib-card.top{margin-top:calc(64px + max(env(safe-area-inset-top,0px),var(--ft)))}
 .lib-why{display:block;width:100%;min-height:44px;margin-top:8px;border-radius:14px;font-size:15px;font-weight:500;color:#7A2430;background:#F0DFC0}
 .lib-why[hidden]{display:none}
 .lib-why.has{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;padding:0 14px;border:solid #F0DFC0;border-width:11px 0;text-align:left;font-weight:400;line-height:1.4;color:#2A2118;overflow-wrap:anywhere}
@@ -107,14 +107,14 @@
 .lib-go{width:100%;height:50px;margin-top:10px;border-radius:16px;background:#7A2430;color:#FFF6E6;font-size:16px;font-weight:600}
 .lib-go:disabled{opacity:.55}
 
-.lib-cap{margin:calc(16px + env(safe-area-inset-top)) 64px 10px;min-height:32px;font-size:16px;font-weight:500;text-align:center;line-height:1.3}
+.lib-cap{margin:calc(16px + max(env(safe-area-inset-top,0px),var(--ft))) 64px 10px;min-height:32px;font-size:16px;font-weight:500;text-align:center;line-height:1.3}
 .lib-crop{flex:1;width:100%;min-height:0;position:relative;touch-action:none}
 .lib-crop canvas{position:absolute}
 .lib-crop svg{position:absolute;overflow:visible;pointer-events:none}
 .lib-hd{position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;touch-action:none}
 .lib-hd:after{content:"";position:absolute;left:14px;top:14px;width:20px;height:20px;border-radius:50%;background:#F3E2B3;box-shadow:0 0 0 2px rgba(20,16,13,.55)}
 .lib-loupe{width:112px;height:112px;border-radius:50%;border:2px solid #F3E2B3;z-index:4;pointer-events:none}
-.lib-two{display:flex;flex-wrap:wrap;gap:10px;width:calc(100% - 32px);max-width:448px;margin:12px 0 calc(16px + env(safe-area-inset-bottom))}
+.lib-two{display:flex;flex-wrap:wrap;gap:10px;width:calc(100% - 32px);max-width:448px;margin:12px 0 calc(16px + var(--sb))}
 .lib-two button{flex:1 1 40%;height:50px;border-radius:16px;font-size:16px;font-weight:600;background:rgba(251,244,228,.16)}
 .lib-two button.w{flex-basis:100%;background:none;height:44px;font-weight:500;color:#D9D3BD}
 .lib-two button.y{background:#F3E2B3;color:#2A2418}

@@ -28,7 +28,14 @@
   --seg-on:#FFFFFF;--ok:#2F6B57;--ok-soft:#E1EEE7;--warn:#875810;--warn-soft:#F5EAD5;--bad:#A0461F;--bad-soft:#F7E4DA;--blue:#335E99;
   --scrim:rgba(28,27,25,.18);
   --r:22px;
+  /* отступы под вырез и кнопки Telegram: --ft сверху (только в полноэкранном режиме), --sb снизу */
+  --ft:0px;--sb:env(safe-area-inset-bottom,0px);
 }
+html.fs{--ft:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));--sb:max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px))}
+/* полоса под часами и кнопками Telegram: содержимое при прокрутке уходит под неё */
+html.fs body::before,html.fs .arov::before{content:"";position:fixed;left:0;right:0;top:0;height:var(--ft);background:var(--bg);z-index:20;pointer-events:none}
+html.fs .arov::before{z-index:4}
+html.fs body.in-books::before,html.fs .arov.stg::before{display:none}
 html[data-theme="dark"]{
   --bg:#121211;--card:#1C1B19;--sunk:#272623;--sunk-press:#33312D;
   --ink:#F1EEE7;--ink2:#B6B1A7;--ink3:#8F8A81;--line:rgba(255,255,255,.08);
@@ -42,7 +49,7 @@ body{font-family:Onest,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:1
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
 input{font:inherit;color:inherit}
 .num{font-variant-numeric:tabular-nums}
-main{max-width:480px;margin:0 auto;padding:12px 16px calc(28px + env(safe-area-inset-bottom))}
+main{max-width:480px;margin:0 auto;padding:calc(12px + var(--ft)) 16px calc(28px + var(--sb))}
 .tabs{display:flex;background:var(--sunk);border-radius:14px;padding:3px;margin-bottom:10px}
 .tabs button{flex:1;height:36px;border-radius:11px;font-weight:500;color:var(--ink2);transition:background .2s,color .2s}
 .tabs button.on{background:var(--seg-on);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.06)}
@@ -136,7 +143,7 @@ main{max-width:480px;margin:0 auto;padding:12px 16px calc(28px + env(safe-area-i
 .cat .track{height:4px;margin-top:6px}
 .cat .fill{background:var(--ink2)}
 .h{font-size:17px;font-weight:600;margin:0 0 12px}
-.overlay{position:fixed;inset:0;z-index:30;display:flex;align-items:flex-start;justify-content:center;padding:14vh 16px 16px;background:var(--scrim);-webkit-backdrop-filter:blur(12px) saturate(1.1);backdrop-filter:blur(12px) saturate(1.1);opacity:0;transition:opacity .22s}
+.overlay{position:fixed;inset:0;z-index:30;display:flex;align-items:flex-start;justify-content:center;padding:max(14vh,calc(var(--ft) + 12px)) 16px 16px;background:var(--scrim);-webkit-backdrop-filter:blur(12px) saturate(1.1);backdrop-filter:blur(12px) saturate(1.1);opacity:0;transition:opacity .22s}
 .overlay.show{opacity:1}
 .sheet{width:100%;max-width:440px;background:var(--card);border-radius:24px;padding:20px;box-shadow:0 18px 50px rgba(0,0,0,.18);transform:translateY(14px) scale(.98);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
 .overlay.show .sheet{transform:none}
@@ -147,7 +154,7 @@ main{max-width:480px;margin:0 auto;padding:12px 16px calc(28px + env(safe-area-i
 .sheet-actions{display:flex;gap:8px;margin-top:16px}
 .sheet-actions .btn2{flex:0 0 38%;height:50px;border-radius:16px;background:var(--sunk);font-weight:500}
 .sheet-actions .save{flex:1;margin-top:0;height:50px}
-#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:14px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:calc(100% - 32px);text-align:center;z-index:40}
+#toast{position:fixed;left:50%;bottom:calc(20px + var(--sb));transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:14px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:calc(100% - 32px);text-align:center;z-index:40}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #toast.err{background:var(--bad);color:#fff}
 .hhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:2px}
@@ -388,7 +395,7 @@ a.bk-see{display:inline-block;margin-top:8px;color:#A25BC8;font-size:13px;font-w
 @media (prefers-reduced-motion:reduce){.pxmap .mp-p::after{animation:none}}
 .pxmap-bt .full{margin-right:auto}
 .pxmap.mp-full{position:fixed;inset:0;height:auto;max-width:none;margin:0;border-radius:0;z-index:60}
-.pxmap.mp-full .pxmap-bt{left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom))}
+.pxmap.mp-full .pxmap-bt{left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right));bottom:calc(16px + var(--sb))}
 .mp-lock,.mp-lock body{overflow:hidden}
 @keyframes mpulse{from{transform:scale(.35);opacity:1}to{transform:scale(1.25);opacity:0}}
 .pxmap-bt{position:absolute;right:8px;bottom:8px;display:flex;gap:8px}
@@ -398,7 +405,7 @@ a.bk-see{display:inline-block;margin-top:8px;color:#A25BC8;font-size:13px;font-w
 .arov{position:fixed;inset:0;z-index:35;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
 /* Под открытым окном страница не рисуется: на iOS слои карты и страницы под окном вызывали чёрные пятна при листании */
 body.ar-on main{visibility:hidden}
-.arov-in{max-width:480px;margin:0 auto;padding:14px 16px calc(28px + env(safe-area-inset-bottom))}
+.arov-in{max-width:480px;margin:0 auto;padding:calc(14px + var(--ft)) 16px calc(28px + var(--sb))}
 .arov-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
 /* Закрытие окна – справа, подальше от системного крестика Telegram слева вверху; красный пиксельный квадрат */
 .arov-top .x{flex:none;width:44px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:#C2412D;box-shadow:inset 0 -4px 0 #7E2416,0 0 0 2px #3B1209;cursor:pointer}
@@ -456,7 +463,7 @@ body.ar-on main{visibility:hidden}
 .rd-tbox{display:none}
 /* при наборе текст, поле и кнопка – одна панель во всю видимую область над клавиатурой; остальной экран под ней */
 .arov.rd-lock{overflow:hidden}
-.rd-work.on{position:fixed;left:0;right:0;top:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:8px;padding:10px 12px;box-sizing:border-box}
+.rd-work.on{position:fixed;left:0;right:0;top:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:8px;padding:calc(10px + var(--ft)) 12px 10px;box-sizing:border-box}
 .rd-work.on>*{width:100%;max-width:456px;margin:0 auto!important}
 .rd-work.on .rd-tbox{display:block;flex:none}
 .rd-work.on .rd-tbox .rd-sc{margin-top:0}.rd-work.on .rd-tbox .rd-names{margin-top:6px}
@@ -545,7 +552,7 @@ html[data-theme="dark"] .sum-r.ok b{color:#63C79B}html[data-theme="dark"] .sum-r
 .arov.stg{background:#0e1016;overflow:hidden}
 #ar-stage{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;transition:filter .35s,transform .35s}
 #ar-stage.dim{filter:blur(7px) brightness(.5);transform:scale(1.06)}
-.arov.stg .arov-in{position:relative;height:100%;max-width:none;display:flex;flex-direction:column;padding-left:12px;padding-right:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom));pointer-events:none}
+.arov.stg .arov-in{position:relative;height:100%;max-width:none;display:flex;flex-direction:column;padding-left:12px;padding-right:12px;padding-bottom:calc(12px + var(--sb));pointer-events:none}
 .arov.stg .arov-top{flex:none;width:100%;max-width:480px;margin:0 auto 8px;pointer-events:auto}
 .arov.stg .prog{background:rgba(14,16,22,.55)}
 .arov.stg #ar-ov-title{align-self:center;max-width:480px;padding:3px 9px 4px;background:rgba(14,16,22,.72);color:#FFE9BE;font:15px/1.25 "Tiny5",Onest,sans-serif;letter-spacing:.02em}
@@ -633,7 +640,7 @@ h2+.rz-r{border-top:0}
 .rz-e p span{color:var(--ink2)}
 [hidden]{display:none!important}
 </style>
-<link rel="stylesheet" href="books/books.css?v=14">
+<link rel="stylesheet" href="books/books.css?v=15">
 </head>
 <body>
 <main id="app">
@@ -798,7 +805,7 @@ h2+.rz-r{border-top:0}
 <script src="arabic/stage.js?v=3"></script>
 <script src="arabic/fit.js"></script>
 <script src="arabic/razbor.js"></script>
-<script src="books/books.js?v=13"></script>
+<script src="books/books.js?v=14"></script>
 <script>
 (function () {
   'use strict';
@@ -875,8 +882,36 @@ h2+.rz-r{border-top:0}
     var dark = tg && initData ? tg.colorScheme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
     var bg = dark ? '#121211' : '#F4F2ED';
-    try { if (tg && tg.isVersionAtLeast('6.9')) { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); } } catch (e) {}
+    fsHeader();
+    try { if (tg && tg.isVersionAtLeast('6.9')) tg.setBackgroundColor(bg); } catch (e) {}
     try { if (tg && tg.isVersionAtLeast('7.10')) tg.setBottomBarColor(bg); } catch (e) {}
+  }
+
+  // Цвет шапки. На весь экран она прозрачная, но по этому цвету Telegram выбирает, светлыми или тёмными
+  // рисовать часы и кнопки: на полке книг и в сценах на карте фон тёмный при любой теме
+  function fsHeader() {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark', c = dark ? '#121211' : '#F4F2ED';
+    if (isFs()) { if (arStgOn()) c = '#0E1016'; else if (curView === 'books') c = '#1B2738'; }
+    try { if (tg && tg.isVersionAtLeast('6.9')) tg.setHeaderColor(c); } catch (e) {}
+  }
+
+  /* ---------- весь экран ---------- */
+  // Отступ сверху больше нуля = кнопки Telegram лежат поверх страницы, даже если событие о смене режима не пришло
+  function isFs() { return !!tg && !!(tg.isFullscreen || (tg.contentSafeAreaInset && tg.contentSafeAreaInset.top > 0)); }
+  function fsTop() { return isFs() ? ((tg.safeAreaInset || {}).top || 0) + ((tg.contentSafeAreaInset || {}).top || 0) : 0; }
+  // Только телефоны: на компьютере Telegram развернул бы окно на весь монитор. Bot API 8.0+, в старых версиях всё как раньше
+  function goFullscreen() {
+    try {
+      if (!tg || !tg.requestFullscreen || !tg.isVersionAtLeast('8.0')) return;
+      var was = '', sync = function () {
+        document.documentElement.classList.toggle('fs', isFs());
+        var now = isFs() + ' ' + fsTop(); if (now === was) return;
+        was = now; fsHeader(); window.dispatchEvent(new Event('resize'));
+      };
+      ['fullscreenChanged', 'safeAreaChanged', 'contentSafeAreaChanged'].forEach(function (n) { tg.onEvent(n, sync); });
+      sync();
+      if (/^(ios|android|android_x)$/.test(tg.platform) && !tg.isFullscreen) tg.requestFullscreen();
+    } catch (e) {}
   }
 
   /* ---------- сервер ---------- */
@@ -2637,7 +2672,7 @@ h2+.rz-r{border-top:0}
         if (!wk.classList.contains('on')) return;
         var h = vv ? vv.height : window.innerHeight;
         wk.style.top = (vv ? vv.offsetTop : 0) + 'px'; wk.style.height = h + 'px';
-        box.style.maxHeight = Math.round(h * 0.4) + 'px';
+        box.style.maxHeight = Math.round((h - fsTop()) * 0.4) + 'px';
       }
       function later() { if (!raf) raf = requestAnimationFrame(fit); }
       function off() {
@@ -3469,7 +3504,7 @@ h2+.rz-r{border-top:0}
   function arStgClose() {
     if (!arStgOn()) return;
     if (arStgRO) { arStgRO.disconnect(); arStgRO = null; }
-    $('ar-ov').classList.remove('stg', 'dim'); STAGE.close(); STAGE.free();
+    $('ar-ov').classList.remove('stg', 'dim'); fsHeader(); STAGE.close(); STAGE.free();
   }
   // Длинный абзац делится по предложениям; слова и разметка [[ ]] не меняются
   function arSentences(s, max) {
@@ -3519,8 +3554,8 @@ h2+.rz-r{border-top:0}
     var pages = arStagePages(sc.text, T.t, st, sc.ep);
     if (st.coldPending[sc.ep] && ARC.E[sc.ep].cold) { pages.unshift({ h: '<div class="fb bad" style="margin:0 0 10px">' + arMark(ARC.E[sc.ep].cold.text) + '</div>', b: pages[0].b }); pages[1].b = null; }
     var pos = arPosGet('scene'), at = pos && pos.id === id && pos.g ? Math.min(pos.page, pages.length - 1) : 0;
-    ov.classList.add('stg'); ov.classList.remove('dim');
-    STAGE.open(ov, { still: arStill(), season: arSeason(arUnitOf(id)), top: 94 });
+    ov.classList.add('stg'); ov.classList.remove('dim'); fsHeader();
+    STAGE.open(ov, { still: arStill(), season: arSeason(arUnitOf(id)), top: 94 + fsTop() });
     var past = pages.slice(0, at + 1).map(function (p) { return p.b; }).filter(function (b) { return b != null; }), next = past.pop();
     var late = new Promise(function (ok, no) { setTimeout(function () { no(new Error('долго')); }, 25000); });
     return Promise.race([STAGE.jump(past, next, !at), late]).then(function () {
@@ -4090,7 +4125,7 @@ h2+.rz-r{border-top:0}
       $(VIEWS[k][0]).hidden = k !== view;
       $(VIEWS[k][1]).classList.remove('on');
     });
-    curView = view;
+    curView = view; document.body.classList.toggle('in-books', view === 'books'); fsHeader();
     $(VIEWS[view][1]).classList.add('on');
     $('tabs').hidden = !!SECT[view];
     arTgBack(false);
@@ -4192,6 +4227,7 @@ h2+.rz-r{border-top:0}
   function start() {
     lockPortrait();
     if (tg) { try { tg.ready(); tg.expand(); if (tg.isVersionAtLeast('7.7')) tg.disableVerticalSwipes(); tg.onEvent('themeChanged', applyTheme); } catch (e) {} }
+    goFullscreen();
     applyTheme();
     if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
     buildForm();
