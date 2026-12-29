@@ -870,7 +870,7 @@ h2+.rz-r{border-top:0}
 <script src="arabic/dice.js?v=1"></script>
 <script src="arabic/fx.js?v=2"></script>
 <script src="arabic/map.js?v=9"></script>
-<script src="arabic/stage.js?v=3"></script>
+<script src="arabic/stage.js?v=4"></script>
 <script src="arabic/fit.js"></script>
 <script src="arabic/razbor.js"></script>
 <script src="books/books.js?v=16"></script>
@@ -3743,12 +3743,15 @@ h2+.rz-r{border-top:0}
   // Листание страниц: o.pages, o.at, o.before – реплики до первой страницы, o.save(n), o.end() – последняя страница допечатана
   function arStageRun(o) {
     var at = o.at || 0, typing = false, box = $('ar-sc-text'), ov = $('ar-ov');
+    function insetOf() { return $('ar-body').offsetHeight + 12; }
     function done(n) { return o.before.concat(o.pages.slice(0, n).map(function (p) { return p.b; }).filter(function (b) { return b != null; })); }
     function show(how) {
       var p = o.pages[at], end = at === o.pages.length - 1;
       if (how === 'next') { if (p.b != null) STAGE.play(p.b); }
       else if (how === 'back') { STAGE.jump(done(at + 1)); }
-      box.style.minHeight = ''; box.innerHTML = p.h; box.style.minHeight = box.offsetHeight + 'px'; $('ar-body').scrollTop = 0;
+      var h0 = how ? box.offsetHeight : 0; box.style.minHeight = ''; box.innerHTML = p.h; var h1 = box.offsetHeight; box.style.minHeight = h1 + 'px'; $('ar-body').scrollTop = 0;
+      STAGE.inset(insetOf()); if (h0 && h1 !== h0 && !arStill() && box.animate) box.animate([{ minHeight: h0 + 'px', height: h0 + 'px' }, { minHeight: h1 + 'px', height: h1 + 'px' }], { duration: 260, easing: 'cubic-bezier(.3,.7,.2,1)' });
+      STAGE.warm(o.pages.slice(at + 1, at + 4).map(function (q) { return q.b || ''; }).concat(end && o.then ? o.then : [])).catch(function () {});
       arBindReads(); arProg((at + 1) / o.pages.length);
       $('ar-pg').textContent = (at + 1) + ' / ' + o.pages.length;
       $('ar-prev').disabled = !at; $('ar-more').style.display = end ? 'none' : ''; $('ar-more').classList.add('wait');
@@ -3767,21 +3770,19 @@ h2+.rz-r{border-top:0}
     if (st.coldPending[sc.ep] && ARC.E[sc.ep].cold) { pages.unshift({ h: '<div class="fb bad" style="margin:0 0 10px">' + arMark(ARC.E[sc.ep].cold.text) + '</div>', b: pages[0].b }); pages[1].b = null; }
     var pos = arPosGet('scene'), at = pos && pos.id === id && pos.g ? Math.min(pos.page, pages.length - 1) : 0;
     ov.classList.add('stg'); ov.classList.remove('dim'); fsHeader();
-    STAGE.open(ov, { still: arStill(), season: arSeason(arUnitOf(id)), top: fsTop() + (document.documentElement.classList.contains('ios') && isFs() ? 8 : 94) });
+    STAGE.open(ov, { id: id, still: arStill(), season: arSeason(arUnitOf(id)), top: fsTop() + (document.documentElement.classList.contains('ios') && isFs() ? 8 : 94) });
     var past = pages.slice(0, at + 1).map(function (p) { return p.b; }).filter(function (b) { return b != null; }), next = past.pop();
     var late = new Promise(function (ok, no) { setTimeout(function () { no(new Error('долго')); }, 25000); });
     return Promise.race([STAGE.jump(past, next, !at), late]).then(function () {
       if (!live() || !arStgOn()) return;
       var chs = (sc.choices || []).filter(function (c) { return arIf(c.if, st, sc.ep); });
       arBody('<div class="scene px stg-p"><div class="px-text pxf" id="ar-sc-text"></div>' + AR_NAV + '<div id="ar-choices" class="px-wait">' + arChoiceHtml(id, chs, st) + '</div><div id="ar-out"></div></div>');
-      if (window.ResizeObserver) { arStgRO = new ResizeObserver(function () { if (!ov.classList.contains('dim')) STAGE.inset($('ar-body').offsetHeight + 12); }); arStgRO.observe($('ar-body')); }
+      if (window.ResizeObserver) { arStgRO = new ResizeObserver(function () { var t = $('ar-sc-text'); if (t && t.getAnimations && t.getAnimations().length) return; if (!ov.classList.contains('dim')) STAGE.inset($('ar-body').offsetHeight + 12); }); arStgRO.observe($('ar-body')); }
       arBindChoices(id, sc, chs);
-      arStageRun({ pages: pages, at: at, before: [], save: function (n) { arPosSet('scene', { id: id, page: n, g: 1 }); },
+      var outs = []; chs.forEach(function (c) { var o = T.o[c.id] || {}; ['then', 'ok', 'fail'].forEach(function (k) { outs = outs.concat((o[k] || []).slice(0, 1)); }); });
+      arStageRun({ pages: pages, at: at, before: [], then: outs, save: function (n) { arPosSet('scene', { id: id, page: n, g: 1 }); },
         leave: function () { $('ar-choices').className = 'px-wait'; },
         end: function () { var b = $('ar-choices'); if (!b) return; b.classList.remove('px-wait'); if (!arStill()) b.classList.add('px-in'); } });
-      // остальное догружается, пока идёт первая страница
-      var rest = T.t.slice(); chs.forEach(function (c) { var o = T.o[c.id] || {}; ['then', 'ok', 'fail'].forEach(function (k) { rest = rest.concat(o[k] || []); }); });
-      setTimeout(function () { if (arStgOn()) STAGE.warm(rest.concat([T.a])).catch(function () {}); }, 600);
     });
   }
   // Исход: сумма – по центру поверх размытой сцены, затем сцена снова резкая и разыгрывает итог
