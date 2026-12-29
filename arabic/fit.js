@@ -456,7 +456,9 @@
     '.fbr .t{display:flex;justify-content:space-between;align-items:baseline;font-family:Tiny5,Onest,sans-serif;font-size:16px}.fbr .t small{font-family:Onest,sans-serif;font-size:12px;opacity:.7}' +
     '.fbr .fbtn{margin:12px 0 0;width:100%}.fbr .fdone{font-size:17px;margin:12px 0 2px}.fbr .q{font-size:13px;margin-top:10px}' +
     '.fbr .row3{display:flex;gap:6px;margin-top:8px}.fbr .row3 button{flex:1;padding:12px 0;border:0;border-radius:0;background:var(--px-btn);color:var(--px-ink);font-family:Tiny5,Onest,sans-serif;font-size:15px;box-shadow:inset 0 -3px 0 var(--px-btn-lo)}.fbr .row3 button.go{background:#2C5DA8;color:#fff;box-shadow:none}' +
-    '.fgain{display:flex;justify-content:center;gap:16px;font-family:Tiny5,Onest,sans-serif;font-size:16px;margin-top:8px}';
+    '.fgain{display:flex;justify-content:center;align-items:baseline;gap:14px;font-family:Tiny5,Onest,sans-serif;font-size:32px;line-height:1.1;margin:14px 0 10px}.fgain b{font-weight:400;font-size:64px}' +
+    '.fgain.s{color:#8f2f3f}.fgain.n{color:#2f4f8f}.fgain.k{color:#3f7a3c}' +
+    'html[data-theme="dark"] .fgain.s{color:#F08C9C}html[data-theme="dark"] .fgain.n{color:#8FB4FF}html[data-theme="dark"] .fgain.k{color:#8FD48A}';
   function injectCss() { if (document.getElementById('fit-css')) return; var s = document.createElement('style'); s.id = 'fit-css'; s.textContent = css; document.head.appendChild(s); }
 
   /* ---------- карточка «Мансур» ---------- */
@@ -715,13 +717,13 @@
     D.prog(1);
     var after = lvl(ST.xp[t]);
     D.body('<div class="ftr pxf"><div class="fdone">Тренировка выполнена</div>' +
-      (first ? '<div class="fgain"><span style="color:' + T[t].col + '">' + T[t].name + ' +' + gain + '</span></div>' +
+      (first ? '<div class="fgain ' + t + '"><span>' + T[t].name + '</span><b>+' + gain + '</b></div>' +
         (after > before ? '<div class="fdone" style="font-size:17px">' + T[t].name + ': уровень ' + after + '</div>' : '') : '<div class="tlab">Сегодня опыт уже начислен</div>') +
       '<div class="tlab" id="fit-sv" style="margin-top:10px">Сохраняю…</div><button class="fbtn" id="fit-close">Закрыть</button></div>');
     document.getElementById('fit-close').onclick = function () { D.close(); };
     saveAll().then(function () {
       var sv = document.getElementById('fit-sv'); if (sv) sv.textContent = 'Сохранено';
-      if (first) D.habitDone();
+      if (first) D.habitDone('Тренировка', td);
     }).catch(function (e) { var sv = document.getElementById('fit-sv'); if (sv) sv.textContent = e.message; D.toast(e.message, true); });
     D.haptic('success');
   }
@@ -970,7 +972,7 @@
     var pack = BLOG.slice(-200).map(function (d) { return d.replace(/-/g, '').slice(2); }).join(',');
     Promise.all([setItem('fit_b', pack), saveState()]).then(function () {
       var sv = document.getElementById('fit-sv'); if (sv) sv.textContent = 'Сохранено';
-      if (first) D.habitDone('Дыхание и голос');
+      if (first) D.habitDone('Дыхание и голос', td);
     }).catch(function (e) { var sv = document.getElementById('fit-sv'); if (sv) sv.textContent = e.message; D.toast(e.message, true); });
     D.haptic('success');
   }

@@ -1443,7 +1443,7 @@ h2+.rz-r{border-top:0}
 
   function render() {
     if (!S) return;
-    applyHabNames();
+    applyHabNames(); fhApply();
     renderHero(); renderForm(); renderToday(); renderWeek(); renderMonth(false); renderHabits();
   }
 
@@ -1741,6 +1741,7 @@ h2+.rz-r{border-top:0}
     var h = findHabit(id); if (!h) return;
     var date = pickedDate(habDate);
     var done = h.dates.indexOf(date) < 0;
+    if (!done) fhDrop({ n: fhName(h), d: date });
     setMark(h, date, done); renderHabits(); renderHabitMonth(); haptic(done ? 'success' : 'tap');
     send('habitMark', { id: id, date: date, done: done }, function () { var x = findHabit(id); if (x) setMark(x, date, !done); });
   }
@@ -1875,16 +1876,38 @@ h2+.rz-r{border-top:0}
     FIT.init({ demo: DEMO, today: function () { return (AR && AR.today) || S.today; }, esc: esc, art: function () { return arArt().then(function () { return ARA; }); },
       open: arOpen, body: arBody, prog: arProg, close: arClose, toast: toast, haptic: haptic, rerender: function () { if (AR && ARC) arRender(); }, habitDone: fitHabit });
   }
-  // Привычка «Тренировка» отмечается сама после тренировки, как «Арабский» после урока
-  function fitHabit(name) {
-    if (DEMO || !S || !S.habits) return;
-    name = name || 'Тренировка';
-    var find = function (d) { return (d.habits || []).filter(function (h) { return !h.removed && habOrig(h).toLowerCase() === name.toLowerCase(); })[0]; };
-    var h = find(S);
-    var p = h ? Promise.resolve(h.id) : api('habitAdd', { name: name }).then(function (d) { var x = find(d); return x && x.id; });
-    p.then(function (id) { return id ? api('habitMark', { id: id, date: S.today, done: true }) : null; })
-      .then(function (d) { if (d && pending === 0) { S = d; saveCache(); render(); } })
-      .catch(function () {});
+  // Привычки «Тренировка» и «Дыхание и голос» отмечаются сами после занятия (полного или сокращённого).
+  // Отметка видна сразу и лежит в очереди localStorage, пока сервер её не подтвердит: обрыв связи её не теряет
+  var FH_KEY = 'fit-hab', fhBusy = false, fhTimer = 0, fhTry = 0;
+  function fhGet() { try { var q = JSON.parse(localStorage.getItem(FH_KEY) || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return fhMem; } }
+  var fhMem = [];
+  function fhSet(q) { fhMem = q; try { localStorage.setItem(FH_KEY, JSON.stringify(q)); } catch (e) {} }
+  function fhDrop(x) { fhSet(fhGet().filter(function (y) { return y.n !== x.n || y.d !== x.d; })); }
+  function fhFind(d, name) { return (d && d.habits || []).filter(function (h) { return !h.removed && habOrig(h).toLowerCase() === name.toLowerCase(); })[0]; }
+  function fhName(h) { var o = habOrig(h).toLowerCase(), x = fhGet().filter(function (y) { return y.n.toLowerCase() === o; })[0]; return x ? x.n : ''; }
+  function fhApply() { if (S && S.habits) fhGet().forEach(function (x) { var h = fhFind(S, x.n); if (h) setMark(h, x.d, true); }); }
+  function fitHabit(name, date) {
+    if (DEMO) return;
+    var x = { n: name || 'Тренировка', d: date };
+    fhDrop(x); fhSet(fhGet().concat([x]));
+    fhTry = 0; render(); fhFlush();
+  }
+  function fhFlush() {
+    if (DEMO || fhBusy || !S) return;
+    var x = fhGet()[0]; if (!x) return;
+    clearTimeout(fhTimer);
+    if (diffDays(S.today, x.d) > 7) { fhDrop(x); fhFlush(); return; }
+    fhBusy = true;
+    var h = fhFind(S, x.n);
+    // привычки нет в локальных данных: сначала свежий список, чтобы не создать вторую
+    (h ? Promise.resolve(h) : api('state').then(function (d) { return fhFind(d, x.n) || api('habitAdd', { name: x.n }).then(function (d2) { return fhFind(d2, x.n); }); }))
+      .then(function (k) {
+        if (!k) throw new Error('Привычка не найдена');
+        // пока шёл запрос, отметку могли снять вручную
+        return fhGet().some(function (y) { return y.n === x.n && y.d === x.d; }) ? api('habitMark', { id: k.id, date: x.d, done: true }) : null;
+      })
+      .then(function (d) { fhBusy = false; fhTry = 0; fhDrop(x); if (d && pending === 0) { S = d; saveCache(); render(); } fhFlush(); })
+      .catch(function () { fhBusy = false; if (fhTry < 5) fhTimer = setTimeout(fhFlush, [3, 10, 30, 60, 120][fhTry++] * 1000); });
   }
   function arLoad() {
     fitInit();
@@ -4436,7 +4459,7 @@ h2+.rz-r{border-top:0}
     RZ.init({ demo: DEMO, esc: esc, open: arOpen, body: arBody, prog: arProg, close: arClose, toast: toast, haptic: haptic, title: function (t) { $('ar-ov-title').textContent = t; } });
     BK.init({ demo: DEMO, toast: toast, haptic: haptic, exit: function () { show('dop'); } });
     $('ar-x').addEventListener('click', arClose);
-    document.addEventListener('visibilitychange', function () { if (document.hidden) arFlush().catch(function () {}); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) arFlush().catch(function () {}); else { fhTry = 0; fhFlush(); } });
 
     if (DEMO) { $('demo').hidden = false; S = demoState(); render(); show(qs.get('view')); return; }
     show(qs.get('view'));
@@ -4448,6 +4471,7 @@ h2+.rz-r{border-top:0}
     if (cached && cached.months) { S = cached; render(); }
     api('state').then(function (data) {
       if (pending === 0) { S = data; saveCache(); render(); }
+      fhFlush();
     }).catch(function (err) {
       habErr = err.message;
       if (S) { toast(err.message, true); render(); } else fatal(err.message);
