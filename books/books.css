@@ -21,7 +21,7 @@
 .lib-frame{position:absolute;inset:0;background:linear-gradient(90deg,#1E1511,#33241B 60%,#120C09) 34% 0/8px 100% no-repeat,linear-gradient(90deg,#1E1511,#33241B 60%,#120C09) 82% 0/8px 100% no-repeat,radial-gradient(120% 60% at 0 88%,rgba(255,128,44,.2),rgba(255,128,44,0) 70%)}
 .lib-glow{position:absolute;left:0;top:0;width:100%;height:100%;z-index:3;pointer-events:none}
 .lib-mini .lib-view{background-size:cover;background-position:50% 52%}
-#view-bk{position:relative;background:#1B2738;margin:calc(-12px - var(--ft)) -16px calc(-28px - var(--sb));min-height:100vh;color:#FBF4E4;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#view-bk{position:relative;background:#1B2738;margin:calc(0px - var(--tp) - var(--ft)) -16px calc(-28px - var(--sb));min-height:100vh;color:#FBF4E4;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .lib-top{position:sticky;top:0;z-index:5;padding:calc(10px + var(--ft)) 12px 20px 8px;background:linear-gradient(rgba(16,22,34,.92),rgba(16,22,34,.72) 62%,rgba(16,22,34,0))}
 .lib-bar{display:flex;align-items:center;gap:6px}
 .lib-bar>div{flex:1;min-width:0}
@@ -120,3 +120,19 @@
 .lib-two button.y{background:#F3E2B3;color:#2A2418}
 @media (prefers-reduced-motion:reduce){.lib-b,.lib-bk.go,.lib-bk.go.home,.lib-ov,.lib-ov.view *,.lib-ov.view:before,.lib-card,.dpc{transition-duration:.01ms!important}}
 @media (max-width:350px){.lib-top h2{font-size:17px}.lib-tabs{gap:4px}.lib-tabs button{font-size:11.5px}}
+/* «Назад» есть у Telegram: своей стрелки на полке и крестика в окнах книги нет */
+html.tgb #lib-back,html.tgb .lib-x{display:none}
+html.tgb .lib-bar>div{padding-left:8px}
+html.tgb .lib-card.top{margin-top:calc(12px + var(--ft))}
+/* iPhone на весь экран: значки – между кнопками Telegram, плашки сразу под ними */
+html.fs.ios .lib-top{padding-top:calc(var(--st) + 1px)}
+html.fs.ios .lib-bar{justify-content:center;gap:10px;height:44px;margin:0 86px 0 96px}
+html.fs.ios .lib-bar>div{display:none}
+html.fs.ios .lib-i.main{position:relative;width:36px;height:36px}
+html.fs.ios .lib-i.main:after{content:"";position:absolute;inset:-4px}
+html.fs.ios .lib-tabs{margin-top:-1px}
+html.fs.ios .lib-q:not([hidden])+.lib-tabs{margin-top:8px}
+html.fs.ios .lib-q{margin-top:-1px}
+html.fs.ios .lib-tools{top:calc(var(--st) + 1px);left:104px;right:98px;justify-content:center}
+html.fs.ios .lib-tl{background:none}
+html.fs.ios .lib-cap{margin-top:var(--ft)}

@@ -410,10 +410,10 @@
     arrange(); showErr(); living(); fire.play();
     return load().then(function () { arrange(); showErr(); setTimeout(warm, 700); setTimeout(prep, 400); });
   }
-  function ft() { return parseFloat(getComputedStyle(document.querySelector('.lib-top')).paddingTop) - 10 || 0; } // добавка сверху в полноэкранном режиме
+  function topH() { return document.querySelector('.lib-top').offsetHeight; } // высота шапки полки
   function toBook(e) {
     if (!e) return;
-    var r = e.getBoundingClientRect(), top = 180 + ft(), h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    var r = e.getBoundingClientRect(), top = topH(), h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
     if (Z > 1) { zoom.by($('lib-pan').clientWidth / 2 - r.left - r.width / 2, top + 10 - r.top); return; }
     if (r.top < top || r.bottom > h - 30) window.scrollBy({ top: r.top - top - 10, behavior: 'smooth' });
   }
@@ -573,7 +573,7 @@
     }
     function tick() {
       if (!ghost) return;
-      var h = window.innerHeight, e = 165 + ft(), v = py < e ? -(e - py) / 9 : py > h - 90 ? (py - h + 90) / 7 : 0;
+      var h = window.innerHeight, e = topH() + 30, v = py < e ? -(e - py) / 9 : py > h - 90 ? (py - h + 90) / 7 : 0;
       var w = $('lib-pan').clientWidth, x = px - $('lib-pan').getBoundingClientRect().left, u = x < 36 ? -(36 - x) / 5 : x > w - 36 ? (x - w + 36) / 5 : 0;
       if (Z > 1) { if (u || v) zoom.by(-u, -v); } else if (v) window.scrollBy(0, v);
       place(); view.draw(); raf = requestAnimationFrame(tick);

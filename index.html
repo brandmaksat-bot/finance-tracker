@@ -29,13 +29,19 @@
   --scrim:rgba(28,27,25,.18);
   --r:22px;
   /* отступы под вырез и кнопки Telegram: --ft сверху (только в полноэкранном режиме), --sb снизу */
-  --ft:0px;--sb:env(safe-area-inset-bottom,0px);
+  --ft:0px;--tp:12px;--sb:env(safe-area-inset-bottom,0px);
 }
-html.fs{--ft:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));--sb:max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px))}
+html.fs{--tp:0px;--ft:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));--sb:max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px))}
 /* полоса под часами и кнопками Telegram: содержимое при прокрутке уходит под неё */
-html.fs body::before,html.fs .arov::before{content:"";position:fixed;left:0;right:0;top:0;height:var(--ft);background:var(--bg);z-index:20;pointer-events:none}
+html.fs body::before,html.fs .arov::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(var(--ft) + var(--tp));background:var(--bg);z-index:20;pointer-events:none}
 html.fs .arov::before{z-index:4}
 html.fs body.in-books::before,html.fs .arov.stg::before{display:none}
+/* iPhone на весь экран. Геометрия Telegram (FullscreenControlsComponent.swift): кнопки высотой 30px стоят на 8px ниже выреза,
+   слева до ~96px, справа 88px, между ними нажатия проходят в приложение. --st – вырез, 104/98px – границы свободной середины.
+   Под кнопками остаётся 8px отступа, 2 из них забираем */
+html.fs.ios{--tp:-2px;--st:var(--tg-safe-area-inset-top,0px)}
+/* «Назад» уже есть у Telegram – свою не показываем */
+html.tgb .bk[data-back]{display:none}
 html[data-theme="dark"]{
   --bg:#121211;--card:#1C1B19;--sunk:#272623;--sunk-press:#33312D;
   --ink:#F1EEE7;--ink2:#B6B1A7;--ink3:#8F8A81;--line:rgba(255,255,255,.08);
@@ -49,7 +55,7 @@ body{font-family:Onest,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:1
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
 input{font:inherit;color:inherit}
 .num{font-variant-numeric:tabular-nums}
-main{max-width:480px;margin:0 auto;padding:calc(12px + var(--ft)) 16px calc(28px + var(--sb))}
+main{max-width:480px;margin:0 auto;padding:calc(var(--tp) + var(--ft)) 16px calc(28px + var(--sb))}
 .tabs{display:flex;background:var(--sunk);border-radius:14px;padding:3px;margin-bottom:10px}
 .tabs button{flex:1;height:36px;border-radius:11px;font-weight:500;color:var(--ink2);transition:background .2s,color .2s}
 .tabs button.on{background:var(--seg-on);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.06)}
@@ -405,12 +411,16 @@ a.bk-see{display:inline-block;margin-top:8px;color:#A25BC8;font-size:13px;font-w
 .arov{position:fixed;inset:0;z-index:35;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
 /* Под открытым окном страница не рисуется: на iOS слои карты и страницы под окном вызывали чёрные пятна при листании */
 body.ar-on main{visibility:hidden}
-.arov-in{max-width:480px;margin:0 auto;padding:calc(14px + var(--ft)) 16px calc(28px + var(--sb))}
+.arov-in{max-width:480px;margin:0 auto;padding:calc(var(--tp) + var(--ft)) 16px calc(28px + var(--sb))}
 .arov-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
 /* Закрытие окна – справа, подальше от системного крестика Telegram слева вверху; красный пиксельный квадрат */
 .arov-top .x{flex:none;width:44px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:#C2412D;box-shadow:inset 0 -4px 0 #7E2416,0 0 0 2px #3B1209;cursor:pointer}
 .arov-top .x:active{box-shadow:inset 0 -1px 0 #7E2416,0 0 0 2px #3B1209;transform:translateY(2px)}
 .arov-top .x svg{width:21px;height:21px;fill:#FFF4E6;shape-rendering:crispEdges}
+/* iPhone на весь экран: полоса и крестик – между кнопками Telegram, при прокрутке остаются на месте */
+html.fs.ios .arov .arov-top{position:fixed;z-index:5;top:calc(var(--st) + 6px);left:104px;right:98px;width:auto;height:34px;margin:0 auto}
+html.fs.ios .arov-top .x{position:relative;width:40px;height:32px}
+html.fs.ios .arov-top .x::after{content:"";position:absolute;inset:-6px -4px -8px -12px}
 .prog{flex:1;height:6px;border-radius:3px;background:var(--sunk);overflow:hidden}
 .prog b{display:block;width:100%;height:100%;background:var(--sys);transform-origin:left center;transform:scaleX(0);transition:transform .3s}
 .big-ar{font-size:44px;line-height:1.5;text-align:center;margin:18px 0 6px}
@@ -640,7 +650,7 @@ h2+.rz-r{border-top:0}
 .rz-e p span{color:var(--ink2)}
 [hidden]{display:none!important}
 </style>
-<link rel="stylesheet" href="books/books.css?v=15">
+<link rel="stylesheet" href="books/books.css?v=16">
 </head>
 <body>
 <main id="app">
@@ -805,7 +815,7 @@ h2+.rz-r{border-top:0}
 <script src="arabic/stage.js?v=3"></script>
 <script src="arabic/fit.js"></script>
 <script src="arabic/razbor.js"></script>
-<script src="books/books.js?v=14"></script>
+<script src="books/books.js?v=15"></script>
 <script>
 (function () {
   'use strict';
@@ -909,6 +919,7 @@ h2+.rz-r{border-top:0}
         was = now; fsHeader(); window.dispatchEvent(new Event('resize'));
       };
       ['fullscreenChanged', 'safeAreaChanged', 'contentSafeAreaChanged'].forEach(function (n) { tg.onEvent(n, sync); });
+      document.documentElement.classList.toggle('ios', tg.platform === 'ios');
       sync();
       if (/^(ios|android|android_x)$/.test(tg.platform) && !tg.isFullscreen) tg.requestFullscreen();
     } catch (e) {}
@@ -2075,8 +2086,8 @@ h2+.rz-r{border-top:0}
       if (!tg || !tg.BackButton || !tg.isVersionAtLeast('6.1')) return;
       if (on || SECT[curView]) {
         if (!arBackOn) { arBackOn = true; tg.BackButton.onClick(function () { if (MAP.back()) return; if (!$('ar-ov').hidden) arClose(); else if (window.BK && BK.back()) return; else if (SECT[curView]) show('dop'); }); }
-        tg.BackButton.show();
-      } else tg.BackButton.hide();
+        tg.BackButton.show(); document.documentElement.classList.add('tgb');
+      } else { tg.BackButton.hide(); document.documentElement.classList.remove('tgb'); }
     } catch (e) {}
   }
   function arOpen(title) {
@@ -3555,7 +3566,7 @@ h2+.rz-r{border-top:0}
     if (st.coldPending[sc.ep] && ARC.E[sc.ep].cold) { pages.unshift({ h: '<div class="fb bad" style="margin:0 0 10px">' + arMark(ARC.E[sc.ep].cold.text) + '</div>', b: pages[0].b }); pages[1].b = null; }
     var pos = arPosGet('scene'), at = pos && pos.id === id && pos.g ? Math.min(pos.page, pages.length - 1) : 0;
     ov.classList.add('stg'); ov.classList.remove('dim'); fsHeader();
-    STAGE.open(ov, { still: arStill(), season: arSeason(arUnitOf(id)), top: 94 + fsTop() });
+    STAGE.open(ov, { still: arStill(), season: arSeason(arUnitOf(id)), top: fsTop() + (document.documentElement.classList.contains('ios') && isFs() ? 30 : 94) });
     var past = pages.slice(0, at + 1).map(function (p) { return p.b; }).filter(function (b) { return b != null; }), next = past.pop();
     var late = new Promise(function (ok, no) { setTimeout(function () { no(new Error('долго')); }, 25000); });
     return Promise.race([STAGE.jump(past, next, !at), late]).then(function () {
