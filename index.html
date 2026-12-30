@@ -1868,12 +1868,14 @@ h2+.rz-r{border-top:0}
       return data;
     });
   }
+  // День занятий длится до 2:00 по Москве следующих суток (как arDay_ в Code.gs); траты и привычки – по календарю
+  function studyDay() { return DEMO ? (AR && AR.today) || S.today : new Date(Date.now() + 36e5).toISOString().slice(0, 10); }
   // Физическая прокачка Мансура (arabic/fit.js): данные – в CloudStorage Telegram
   var fitOn = false;
   function fitInit() {
     if (fitOn || !window.FIT) return;
     fitOn = true;
-    FIT.init({ demo: DEMO, today: function () { return (AR && AR.today) || S.today; }, esc: esc, art: function () { return arArt().then(function () { return ARA; }); },
+    FIT.init({ demo: DEMO, today: studyDay, esc: esc, art: function () { return arArt().then(function () { return ARA; }); },
       open: arOpen, body: arBody, prog: arProg, close: arClose, toast: toast, haptic: haptic, rerender: function () { if (AR && ARC) arRender(); }, habitDone: fitHabit });
   }
   // Привычки «Тренировка» и «Дыхание и голос» отмечаются сами после занятия (полного или сокращённого).
