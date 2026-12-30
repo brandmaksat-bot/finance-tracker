@@ -604,6 +604,7 @@ html[data-theme="dark"] .sum-r.ok b{color:#63C79B}html[data-theme="dark"] .sum-r
 .scene.px .w-ru{color:var(--px-acc);font-size:14px}
 /* Сцена на карте: рисунок во весь экран, текст – небольшой блок снизу */
 .arov.stg{background:#0e1016;overflow:hidden}
+.arov.stg-load::after{content:'';position:absolute;left:50%;top:34%;width:8px;height:8px;margin-left:-4px;background:#FFE9BE;box-shadow:-18px 0 0 #FFE9BE,18px 0 0 #FFE9BE;animation:stgl 1.1s ease-in-out infinite alternate}@keyframes stgl{from{opacity:.15}to{opacity:.7}}
 #ar-stage{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;transition:filter .35s,transform .35s}
 #ar-stage.dim{filter:blur(7px) brightness(.5);transform:scale(1.06)}
 .arov.stg .arov-in{position:relative;height:100%;max-width:none;display:flex;flex-direction:column;padding-left:12px;padding-right:12px;padding-bottom:calc(12px + var(--sb));pointer-events:none}
@@ -870,7 +871,7 @@ h2+.rz-r{border-top:0}
 <script src="arabic/dice.js?v=1"></script>
 <script src="arabic/fx.js?v=2"></script>
 <script src="arabic/map.js?v=9"></script>
-<script src="arabic/stage.js?v=4"></script>
+<script src="arabic/stage.js?v=5"></script>
 <script src="arabic/fit.js"></script>
 <script src="arabic/razbor.js"></script>
 <script src="books/books.js?v=16"></script>
@@ -1858,11 +1859,13 @@ h2+.rz-r{border-top:0}
     return c;
   }
   function arPayload(extra) { var p = { contentUnits: ARC ? ARC.units.length : 0 }; for (var k in extra) p[k] = extra[k]; return p; }
+  var arPend = null;
   function arCall(action, payload) {
     var pr = DEMO ? arDemo.call(action, arPayload(payload)) : api(action, arPayload(payload));
     var wasDone = AR && AR.taskDone;
     return pr.then(function (data) {
       AR = data;
+      if (arPend && !(data.story || []).some(function (x) { return x[1] === arPend[1]; })) data.story.push(arPend); // выбор уже сделан, сервер ещё пишет его
       // задание выполнено – сервер отметил привычку «Арабский»; обновить привычки во «Вводе»
       if (data.taskDone && AR && !wasDone && !DEMO && S) api('state').then(function (d) { if (pending === 0) { S = d; saveCache(); render(); } }).catch(function () {});
       return data;
@@ -2163,6 +2166,8 @@ h2+.rz-r{border-top:0}
     if ($('ar-known')) $('ar-known').onclick = arKnownList;
     if ($('ar-rules')) $('ar-rules').onclick = arRulesList;
     if ($('ar-scene')) $('ar-scene').onclick = function () { arScene(ns.id); };
+    // Файлы ближайшей сцены складываются в хранилище телефона заранее
+    if (ns && window.STAGE && STAGE.prep) setTimeout(function () { STAGE.prep(ns.id, arSeason(arUnitOf(ns.id))); }, 1500);
     if ($('ar-exam')) $('ar-exam').onclick = arExam;
     if ($('ar-rep')) $('ar-rep').onclick = function () { arRepOpen(st); };
     if ($('ar-bag')) $('ar-bag').onclick = function () { arCluesOpen(st.clues); };
@@ -3696,6 +3701,16 @@ h2+.rz-r{border-top:0}
         var c = chs.filter(function (x) { return x.id === b.getAttribute('data-id'); })[0];
         Array.prototype.forEach.call(document.querySelectorAll('#ar-choices .choice'), function (x) { x.disabled = true; if (x !== b) x.style.opacity = '.4'; });
         var skill = c.check && c.check.skill, dice = null;
+        // Выбор без проверки: исход известен сразу, поэтому сцена идёт дальше, а запись на сервер догоняет
+        if (!c.check && arStgOn() && !arStory().played[id]) {
+          var row = arPend = [AR.today, id, c.id, null, 0, 0, true], tries = 0; AR.story.push(row);
+          arOutcome(sc, c, { scene: id, choice: c.id, roll: null, mod: 0, dc: 0, ok: true }, id);
+          (function send() {
+            arCall('arRoll', { scene: id, choice: c.id, dc: 0, skill: '', parts: 0, bonus: Math.max(0, arRepBonus(c, arStory(id).rep)) }).then(function () { if (arPend === row) arPend = null; arPosDel('scene'); if ($('ar-ov').hidden) arRender(); })
+              .catch(function (e) { if (++tries < 4) { setTimeout(send, tries * 3000); return; } if (arPend === row) arPend = null; AR.story = AR.story.filter(function (x) { return x !== row; }); toast('Выбор не сохранился: ' + e.message, true); if ($('ar-ov').hidden) arRender(); });
+          })();
+          return;
+        }
         if (!c.check) { $('ar-out').innerHTML = '<div class="empty" style="text-align:center;padding:16px 0">…</div>'; ask(); return; }
         arStgDim(true);
         dice = arDiceTray(ask);
@@ -3718,7 +3733,7 @@ h2+.rz-r{border-top:0}
   function arStgClose() {
     if (!arStgOn()) return;
     if (arStgRO) { arStgRO.disconnect(); arStgRO = null; }
-    $('ar-ov').classList.remove('stg', 'dim'); fsHeader(); STAGE.close(); STAGE.free();
+    $('ar-ov').classList.remove('stg', 'dim', 'stg-load'); fsHeader(); STAGE.close(); STAGE.free();
   }
   // Длинный абзац делится по предложениям; слова и разметка [[ ]] не меняются
   function arSentences(s, max) {
@@ -3775,17 +3790,18 @@ h2+.rz-r{border-top:0}
     STAGE.open(ov, { id: id, still: arStill(), season: arSeason(arUnitOf(id)), top: fsTop() + (document.documentElement.classList.contains('ios') && isFs() ? 8 : 94) });
     var past = pages.slice(0, at + 1).map(function (p) { return p.b; }).filter(function (b) { return b != null; }), next = past.pop();
     var late = new Promise(function (ok, no) { setTimeout(function () { no(new Error('долго')); }, 25000); });
-    return Promise.race([STAGE.jump(past, next, !at), late]).then(function () {
-      if (!live() || !arStgOn()) return;
-      var chs = (sc.choices || []).filter(function (c) { return arIf(c.if, st, sc.ep); });
-      arBody('<div class="scene px stg-p"><div class="px-text pxf" id="ar-sc-text"></div>' + AR_NAV + '<div id="ar-choices" class="px-wait">' + arChoiceHtml(id, chs, st) + '</div><div id="ar-out"></div></div>');
-      if (window.ResizeObserver) { arStgRO = new ResizeObserver(function () { var t = $('ar-sc-text'); if (t && t.getAnimations && t.getAnimations().length) return; if (!ov.classList.contains('dim')) STAGE.inset($('ar-body').offsetHeight + 12); }); arStgRO.observe($('ar-body')); }
-      arBindChoices(id, sc, chs);
-      var outs = []; chs.forEach(function (c) { var o = T.o[c.id] || {}; ['then', 'ok', 'fail'].forEach(function (k) { outs = outs.concat((o[k] || []).slice(0, 1)); }); });
-      arStageRun({ pages: pages, at: at, before: [], then: outs, save: function (n) { arPosSet('scene', { id: id, page: n, g: 1 }); },
-        leave: function () { $('ar-choices').className = 'px-wait'; },
-        end: function () { var b = $('ar-choices'); if (!b) return; b.classList.remove('px-wait'); if (!arStill()) b.classList.add('px-in'); } });
-    });
+    var chs = (sc.choices || []).filter(function (c) { return arIf(c.if, st, sc.ep); });
+    arBody('<div class="scene px stg-p"><div class="px-text pxf" id="ar-sc-text"></div>' + AR_NAV + '<div id="ar-choices" class="px-wait">' + arChoiceHtml(id, chs, st) + '</div><div id="ar-out"></div></div>');
+    if (window.ResizeObserver) { arStgRO = new ResizeObserver(function () { var t = $('ar-sc-text'); if (t && t.getAnimations && t.getAnimations().length) return; if (!ov.classList.contains('dim')) STAGE.inset($('ar-body').offsetHeight + 12); }); arStgRO.observe($('ar-body')); }
+    arBindChoices(id, sc, chs);
+    var outs = []; chs.forEach(function (c) { var o = T.o[c.id] || {}; ['then', 'ok', 'fail'].forEach(function (k) { outs = outs.concat((o[k] || []).slice(0, 2)); }); });
+    // Текст идёт сразу, картинка догоняет его, как только загрузится
+    var jump = STAGE.jump(past, next, !at), was = !!arStory().played[id]; ov.classList.add('stg-load');
+    arStageRun({ pages: pages, at: at, before: [], then: outs, save: function (n) { arPosSet('scene', { id: id, page: n, g: 1 }); },
+      leave: function () { $('ar-choices').className = 'px-wait'; },
+      end: function () { var b = $('ar-choices'); if (!b) return; b.classList.remove('px-wait'); if (!arStill()) b.classList.add('px-in'); } });
+    return Promise.race([jump, late]).then(function () { ov.classList.remove('stg-load'); }).catch(function (e) {
+      ov.classList.remove('stg-load'); if (live() && arStgOn() && $('ar-choices') && was === !!arStory().played[id]) throw e; });
   }
   // Исход: сумма – по центру поверх размытой сцены, затем сцена снова резкая и разыгрывает итог
   function arStageOut(sc, c, r, id, st, html, n) {
