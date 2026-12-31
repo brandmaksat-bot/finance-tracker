@@ -565,6 +565,7 @@ html[data-theme="dark"]{--px-bg:#1B2033;--px-line:#8FA6D6;--px-ink:#E6ECF8;--px-
 .scene.px .px-pic{background:#141414;line-height:0}
 .scene.px .px-beat{margin:4px 0 14px}
 .scene.px .px-pic canvas{display:block;width:100%;height:auto;aspect-ratio:84/48;image-rendering:pixelated;image-rendering:crisp-edges}
+.scene-no{margin-top:4px;font-size:14px;color:var(--ink3)}
 .scene.px .px-title{font-family:"Tiny5",Onest,sans-serif;font-size:20px;color:var(--px-acc);margin:16px 3px 0;letter-spacing:.02em}
 .scene.px .px-text{background:var(--px-bg);color:var(--px-ink);padding:14px 14px 4px;margin-top:12px}
 .scene.px .px-text p{font-size:16px;line-height:1.55}
@@ -881,8 +882,8 @@ h2+.rz-e{border-top:0;padding-top:4px}
 
 <script src="arabic/dice.js?v=2"></script>
 <script src="arabic/fx.js?v=2"></script>
-<script src="arabic/map.js?v=10"></script>
-<script src="arabic/stage.js?v=5"></script>
+<script src="arabic/map.js?v=11"></script>
+<script src="arabic/stage.js?v=6"></script>
 <script src="arabic/fit.js?v=2"></script>
 <script src="arabic/razbor.js?v=2"></script>
 <script src="books/books.js?v=17"></script>
@@ -1936,6 +1937,12 @@ h2+.rz-e{border-top:0;padding-top:4px}
     c.unitOfScene = {}; c.units.forEach(function (u) { if (u.scene) c.unitOfScene[u.scene] = u.n; (u.alt || []).forEach(function (x) { c.unitOfScene[x.scene] = u.n; }); });
     return c;
   }
+  // «Серия 3 · Сцена 1»: номер сцены внутри серии; у развилок одного урока номер общий
+  function arSceneNo(id) {
+    var ep = ARC.scenes[id].ep, n = 0, no = 0;
+    ARC.units.forEach(function (u) { if (!u.scene || ARC.scenes[u.scene].ep !== ep) return; n++; if (u.n === ARC.unitOfScene[id]) no = n; });
+    return { ep: ep, n: no, of: n };
+  }
   function arPayload(extra) { var p = { contentUnits: ARC ? ARC.units.length : 0 }; for (var k in extra) p[k] = extra[k]; return p; }
   var arPend = null;
   function arCall(action, payload) {
@@ -2086,8 +2093,21 @@ h2+.rz-e{border-top:0;padding-top:4px}
     (fx.unset || []).forEach(function (f) { delete st.flags[f]; });
     [].concat(fx.clue || []).forEach(function (c) { if (st.clues.indexOf(c) < 0) st.clues.push(c); });
   }
-  function arStory(skip) {
-    var st = { rep: 0, clock: 0, flags: {}, clues: [], cold: {}, coldPending: {}, played: {}, log: [], doors: [] };
+  // Герой сезона: у каждого своя репутация и свои улики. ARC.heroes – [{ from: первый урок, rep0, none, bag, into, inb }]
+  function arHeroAt(n) { var h = 0; (ARC.heroes || []).forEach(function (x, i) { if (n >= x.from) h = i; }); return h; }
+  function arHero(i) {
+    var x = (ARC.heroes || [])[i] || {};
+    return { rep0: x.rep0 || 'Чужой шакирд', none: x.none || 'Пока о шакирде не говорят.', bag: x.bag || 'Сумка шакирда', into: x.into || 'В сумку', inb: x.inb || 'Улик в сумке', pic: x.pic || '' };
+  }
+  function arRankName(rk, i) { return rk[0] === 0 ? arHero(i).rep0 : rk[1]; }
+  // Репутация прежнего героя сохраняется в st.reps, новый начинает с нуля
+  function arHeroSet(st, n) {
+    var h = arHeroAt(n); if (h <= st.hero) return;
+    st.reps[st.hero] = st.rep; st.hero = h; st.rep = 0; st.log = []; st.doors = [];
+  }
+  // skip – состояние до этой сцены; cur – сцена, которая открывается (её герой становится текущим)
+  function arStory(skip, cur) {
+    var st = { hero: 0, reps: [], bags: [], rep: 0, clock: 0, flags: {}, clues: [], cold: {}, coldPending: {}, played: {}, log: [], doors: [] };
     if (!AR || !ARC) return st;
     AR.story.forEach(function (r) {
       if (skip && r[1] === skip) return;
@@ -2098,6 +2118,8 @@ h2+.rz-e{border-top:0;padding-top:4px}
       }
       var sc2 = ARC.scenes[r[1]];
       if (!sc2) return;
+      arHeroSet(st, arUnitOf(r[1]));
+      var nc = st.clues.length;
       var ch = (sc2.choices || []).filter(function (c) { return c.id === r[2]; })[0];
       // Бонус репутации к броску считается здесь, по репутации на момент выбора
       var fb = window.FIT ? FIT.pastBonus(r[1], r[2]) : 0;
@@ -2111,7 +2133,9 @@ h2+.rz-e{border-top:0;padding-top:4px}
       delete st.coldPending[sc2.ep];
       if (out) arFx(st, out.fx, sc2.ep);
       if (sc2.fx) arFx(st, sc2.fx, sc2.ep);
+      st.bags[st.hero] = (st.bags[st.hero] || []).concat(st.clues.slice(nc));
     });
+    if (skip || cur) arHeroSet(st, arUnitOf(skip || cur));
     return st;
   }
   // Условие: "флаг", "!флаг", "rep>=3", "clock>=4", "cold", "clue:id"; «и» – через &, «или» – через |
@@ -2123,7 +2147,9 @@ h2+.rz-e{border-top:0;padding-top:4px}
     return String(cond).split('&').every(function (c) {
       c = c.trim();
       var neg = c.charAt(0) === '!'; if (neg) c = c.slice(1);
-      var v, m = /^(rep|clock)(>=|<=|>|<|=)(-?\d+)$/.exec(c);
+      var v, m = /^(rep|clock)(>=|<=|>|<|=)(-?\d+)$/.exec(c), g = /^rep(\d)(.*)$/.exec(c);
+      // rep2>=5 – репутация героя второго сезона, какой бы герой ни был сейчас
+      if (g) return neg !== arIfAll('rep' + g[2], { rep: Number(g[1]) - 1 === st.hero ? st.rep : st.reps[Number(g[1]) - 1] || 0 }, ep);
       if (m) {
         var a = st[m[1]], b = Number(m[3]);
         v = m[2] === '>=' ? a >= b : m[2] === '<=' ? a <= b : m[2] === '>' ? a > b : m[2] === '<' ? a < b : a === b;
@@ -2223,8 +2249,10 @@ h2+.rz-e{border-top:0;padding-top:4px}
     html += '</div>';
 
     var ns = arNextScene(st);
+    if (ns && ns.open) st = arStory('', ns.id);
     var ep = ns ? ARC.E[ARC.scenes[ns.id].ep] : null;
     html += '<div class="card"><div class="row-top"><h2 class="h" style="margin:0">' + (ep ? 'Серия ' + ep.n + '. ' + esc(ep.title) : 'Сюжет') + '</h2><button class="repbtn' + (st.rep < 0 ? ' neg' : '') + '" id="ar-rep">Репутация <b>' + String(st.rep).replace('-', '−') + '</b></button></div>';
+    if (ns) { var no = arSceneNo(ns.id); html += '<div class="scene-no">Сцена ' + no.n + ' из ' + no.of + '</div>'; }
     if (!ns) html += '<div class="empty" style="margin-top:8px">' + (AR.nextUnit > ARC.units.length ? 'Сцены этой части сезона пройдены. Продолжение – в следующей выкладке.' : 'Сцена откроется после урока.') + '</div>';
     else if (ns.open && window.FIT && FIT.gate(ns.id)) html += FIT.gate(ns.id).html;
     else if (ns.open) html += '<button class="btn-sys" id="ar-scene">Открыть сцену</button>';
@@ -2233,7 +2261,8 @@ h2+.rz-e{border-top:0;padding-top:4px}
 
     html += '<div class="card"><h2 class="h">Карта слободы</h2>' + arMap(st, ns) + '</div>';
     if (window.FIT) html += FIT.card();
-    if (st.clues.length) html += '<div class="card"><h2 class="h">Улики</h2><button class="bag" id="ar-bag"><img src="' + AR_BAG + '" alt=""><span><span class="bag-t">Сумка шакирда</span><span class="bag-n" style="display:block">Улик: ' + st.clues.length + '. Нажмите, чтобы открыть</span></span></button></div>';
+    var bags = st.bags.map(function (l, i) { return l && l.length ? i : -1; }).filter(function (i) { return i >= 0; }).reverse();
+    if (bags.length) html += '<div class="card"><h2 class="h">Улики</h2>' + bags.map(function (i) { return '<button class="bag" data-bag="' + i + '"><img src="' + (arHero(i).pic === 'casket' ? AR_CASKET + '" style="height:108px' : AR_BAG) + '" alt=""><span><span class="bag-t">' + esc(arHero(i).bag) + '</span><span class="bag-n" style="display:block">Улик: ' + st.bags[i].length + '. Нажмите, чтобы открыть</span></span></button>'; }).join('') + '</div>';
     if (AR.exam.available) html += '<div class="card sys"><div class="sys-h">[ Переоценка ]</div><div class="sys-title">Экзамен на ранг</div><div class="tip">30 заданий по всему пройденному. Ранг повышается при 80% и выше. Раз в месяц.</div><button class="btn-sys" id="ar-exam">' + (arPosGet('exam') ? 'Продолжить' : 'Начать') + ' экзамен</button></div>';
     var tipOff = false; try { tipOff = localStorage.getItem(AR_TIP_KEY) === '1'; } catch (e) {}
     if (!tipOff) html += '<div class="card"><div class="tip">Для слов на письме нужна арабская раскладка: Настройки → Основные → Клавиатура → Клавиатуры → Новые клавиатуры → Арабская. Переключение – кнопкой с глобусом.</div><button class="ghost" id="ar-tip">Понятно</button></div>';
@@ -2248,10 +2277,11 @@ h2+.rz-e{border-top:0;padding-top:4px}
     if (ns && window.STAGE && STAGE.prep) setTimeout(function () { STAGE.prep(ns.id, arSeason(arUnitOf(ns.id))); }, 1500);
     if ($('ar-exam')) $('ar-exam').onclick = arExam;
     if ($('ar-rep')) $('ar-rep').onclick = function () { arRepOpen(st); };
-    if ($('ar-bag')) $('ar-bag').onclick = function () { arCluesOpen(st.clues); };
+    Array.prototype.forEach.call(box.querySelectorAll('[data-bag]'), function (b) { b.onclick = function () { var i = Number(b.getAttribute('data-bag')); arCluesOpen(st.bags[i], null, i); }; });
     if ($('ar-tip')) $('ar-tip').onclick = function () { try { localStorage.setItem(AR_TIP_KEY, '1'); } catch (e) {} arRender(); };
   }
   /* --- сумка шакирда: улики по страницам --- */
+  var AR_CASKET = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACYAAAAmCAYAAACoPemuAAAClklEQVR4nO2YPUgcQRTH/xfuqoRbEcsIIYWVnSFgICEEIQHLdFsIgoVYWG0RrrRYUliIRUghKSyuSykYuKTYgDGCYmEaiyB6pYgndltcqtnMvH1vPnYvaZJ/c7sz7+N3b2be7S3wX2FqjCLI5PjYUL+/uLquHbdZx1kBrT+7b4wnGYZAPcDKjpPjY0MKRJVk/cpwlZwoVJL1jXk6VwUu2IGDool9bFxqqkChgCqh5J9kfaNyITkurq4bTWmvPN3aEx2/Lj0BAHw/Pbcm8LFTNrqSDEPxVB4dHYvB7q68c9qE2HG6E+zxl1SrjwHA3PRPca538rBy3Npgux825OCPNyvHFcF6vc9eAZ635TmfGLPCeAP43XdeLi0AAD5tbZcMZzZ7bICT7Vdi0umF3dLY4epcaUzPq3qe11LmcYr9/QNjbDC4QRS1cU8b67w/Q7r8oLinPgCAOEWr23HmNMC4Sl3Ov0HEOEaRZQ0dygkcl9faLvI4LQEMBjfFp7q2SbfXP/M4tfqJYNRRBVSgUdQuQevLqKTbq+WXcjjBXN8mRHqluOWXcpU2fx6nRhBaKarbqTUrFK0UB0j3HEAqpuipIwfF7S86pi+jPsb5/ni0yINJJZUqpSegVZUOhav6OlwBpgcLOW0ckFRhfdyVowCj5Q4B4hJTe9v24CCtfYxzsC2tyzckZnEqW90OdiZe2Dj/uOYvvxTXTTph62EhbUS359oGtZvYeWuMlZaS+4HlIFTntx0aqTVQUSgWTMFJm5wD4MS1EK5a0pOGuPm5b0FBaTLbdQiUFczlKFVAsg2JDZDNzz3BtrodfJt67QXgq9nTj8Y9l9fr7xsNNEooScYzv0t1K+cDpZ75ixcdVd9fjFqjeOn3b+oXIcdnemUewo0AAAAASUVORK5CYII=';   // шкатулка: у неё, а не у шакирда
   var AR_BAG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACQAAAA0CAYAAADi1poDAAABuElEQVR42mNkIAFoSQn9ZyADXHv2jpFYtSykGh5gIMGgKMxGlNr7b38xbLjwgiTzWUgJnQADCZItCDCQYGBgYPhPbCix0DL4oQ4iKZqZGAYZGHUQIUBUenhxIAElHUg4LKCZPqIS9YMHD0gql2AJH5c+giFEqMBzVORlYGBgYNh//zOG3L5lfih8p6hNJOlH9wgLLoNxWYCszilqE9ZQQFeDzwPo6lgIRQux0ZdUdYlhXpseQbMI2cOCbCAxgBh1+NQQ0s+oJSX0v9BZDqX+QQYbLrxASQPQqoBogEv/nVc/MdReefYeUQ7pGVoMzoIxPiyAbpY354QTdtDCVRvo5qDaKStHQ2g0hEZDaDSEBl0IsWALIZij8srMGPKQDYDSk7pOEWUhIf3NOeEYjmLBF0IPHjxgSKq6hFI5wpoYxDZV8OmnKA3FpipSFD3Y9FOUhhbPvk+Rg7DpJzkNMTAwoARxLBkOwacfWxqCN9D0DC0YLp0/MXgaaKPl0GhJPRpCoyE0GkKjITQaQqMhNBpCgziEYI7C5Th0eUI0Lv3YQohRS0rovyA7w6AA739CG/nvfzIMGjDoJl8AO+kjTb2wtr8AAAAASUVORK5CYII=', AR_CPG = 6;
   function arRepOpen(st) {
     arOpen('');
@@ -2262,42 +2292,43 @@ h2+.rz-e{border-top:0;padding-top:4px}
     var at0 = -low / (top - low) * 100;
     var scale = '<span style="left:0">Изгой</span><span style="left:' + at0 + '%;transform:translateX(-50%)">0</span><span style="right:0">Уважаемый</span>';
     var sub = 'Репутация ' + String(st.rep).replace('-', '−') + (rk[2] ? ' · ' + arSgn(rk[2]) + ' к броску d20, кроме проверок арабского' : '') +
-      (nx ? '<br>До звания «' + esc(nx[1]) + '» – ' + (nx[0] - st.rep) + (nx[2] ? ' · ' + arSgn(nx[2]) + ' к броску' : ' · минус снимется') : '');
+      (nx ? '<br>До звания «' + esc(arRankName(nx, st.hero)) + '» – ' + (nx[0] - st.rep) + (nx[2] ? ' · ' + arSgn(nx[2]) + ' к броску' : ' · минус снимется') : '');
     var log = st.log.slice().reverse();
     var html = '<div class="cpg"><div class="cpg-h"><b>Молва слободы</b><i></i></div>' +
-      '<div class="rp-rank"><div class="t">' + esc(rk[1]) + '</div><div class="s">' + sub + '</div>' +
+      '<div class="rp-rank"><div class="t">' + esc(arRankName(rk, st.hero)) + '</div><div class="s">' + sub + '</div>' +
       '<div class="rp-steps">' + steps + '</div><div class="rp-scale">' + scale + '</div></div>' +
       '<div class="rp-sec">Что говорят</div>' +
       (log.length ? '<ul class="rp-j">' + log.map(function (x) {
         var e = ARC.E[x.ep];
         return '<li><span class="d ' + (x.d > 0 ? 'p' : 'm') + '">' + (x.d > 0 ? '+' : '−') + Math.abs(x.d) + '</span><span>' +
           (e ? '<span class="e">Серия ' + e.n + '</span>' : '') + esc(x.why || (x.d > 0 ? 'Слобода одобрила' : 'Слобода осудила')) + '</span></li>';
-      }).join('') + '</ul>' : '<div class="rp-none">Пока о шакирде не говорят.</div>');
+      }).join('') + '</ul>' : '<div class="rp-none">' + esc(arHero(st.hero).none) + '</div>');
     var doors = [];
-    ((ARC.map && ARC.map.places) || []).forEach(function (p) { if (p.if && arRepPart(p.if, st, 0)) doors.push('На карте: ' + p.name); });
+    // Места карты с условием по репутации – только у первого героя
+    if (!st.hero) ((ARC.map && ARC.map.places) || []).forEach(function (p) { if (p.if && arRepPart(p.if, st, 0)) doors.push('На карте: ' + p.name); });
     st.doors.forEach(function (d) { var e = ARC.E[d.ep]; doors.push((e ? 'Серия ' + e.n + '. ' : '') + d.t); });
     if (doors.length) html += '<div class="rp-sec">Открытые двери</div>' + doors.map(function (t) { return '<div class="rp-door"><i></i><span>' + esc(t) + '</span></div>'; }).join('');
     arBody(html + '</div>');
   }
   var arClueP = null;
   function arClueArt() {
-    if (!arClueP) arClueP = fetch('arabic/clues.json?v=1').then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(function (d) { FX.load(d); return true; }).catch(function () { arClueP = null; return false; });
+    if (!arClueP) arClueP = fetch('arabic/clues.json?v=2').then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(function (d) { FX.load(d); return true; }).catch(function () { arClueP = null; return false; });
     return arClueP;
   }
   // Улики по одной падают на стол, взмах или кнопка убирает их в сумку; back – возврат к списку
-  function arClueTable(list, i, total, back) {
-    var key = list[i], last = i === list.length - 1;
+  function arClueTable(list, i, total, back, hero) {
+    var H = arHero(hero || 0), key = list[i], last = i === list.length - 1;
     arStgDim(true);
     if (!back) arOpen(list.length > 1 ? 'Улика ' + (i + 1) + ' из ' + list.length : 'Новая улика');
-    arBody('<div class="scene px"><div class="tray pxf"><canvas id="ar-clue" class="fx-t" tabindex="0" role="button" aria-label="Убрать улику в сумку"></canvas><div class="tray-h" id="ar-clue-h"></div></div>' +
-      '<div class="px-text pxf cl-t" id="ar-clue-t" style="visibility:hidden"><p>' + arMark(ARC.clues[key] || key) + '</p></div><button class="btn-sys" id="ar-clue-b">В сумку</button></div>');
+    arBody('<div class="scene px"><div class="tray pxf"><canvas id="ar-clue" class="fx-t" tabindex="0" role="button" aria-label="Убрать улику"></canvas><div class="tray-h" id="ar-clue-h"></div></div>' +
+      '<div class="px-text pxf cl-t" id="ar-clue-t" style="visibility:hidden"><p>' + arMark(ARC.clues[key] || key) + '</p></div><button class="btn-sys" id="ar-clue-b">' + esc(H.into) + '</button></div>');
     var d = FX.clue($('ar-clue'), { item: key }), gone = false;
-    function next() { if (back) back(); else if (last) arClose(); else arClueTable(list, i + 1, total); }
+    function next() { if (back) back(); else if (last) arClose(); else arClueTable(list, i + 1, total, null, hero); }
     d.onhit = arImpact;
-    d.onland = function () { if (!$('ar-clue-t')) return; $('ar-clue-t').style.visibility = ''; $('ar-clue-h').textContent = 'Смахните в сумку'; };
+    d.onland = function () { if (!$('ar-clue-t')) return; $('ar-clue-t').style.visibility = ''; $('ar-clue-h').textContent = 'Смахните ' + H.into.charAt(0).toLowerCase() + H.into.slice(1); };
     d.onbag = function () {
       if (!$('ar-clue-h')) return;
-      $('ar-clue-h').textContent = back ? '' : 'Улик в сумке: ' + (total - list.length + i + 1);
+      $('ar-clue-h').textContent = back ? '' : H.inb + ': ' + (total - list.length + i + 1);
       $('ar-clue-b').textContent = back ? 'К списку' : last ? 'Закрыть' : 'Следующая улика'; gone = true;
     };
     arHold($('ar-clue'), function () { return d; });
@@ -2309,9 +2340,9 @@ h2+.rz-e{border-top:0;padding-top:4px}
     else setTimeout(function () { if (cvOn('ar-clue')) d.start(); }, 250);
     function cvOn(id) { return $(id) && !$('ar-ov').hidden; }
   }
-  function arCluesOpen(list, page) {
+  function arCluesOpen(list, page, hero) {
     var n = Math.max(1, Math.ceil(list.length / AR_CPG)), pg = page == null ? n - 1 : page;
-    arOpen('Сумка шакирда');
+    arOpen(arHero(hero || 0).bag);
     arProg(0);
     function draw() {
       var from = pg * AR_CPG, part = list.slice(from, from + AR_CPG);
@@ -2323,7 +2354,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
           var c = li.getAttribute('data-c'), cv = li.querySelector('canvas');
           if (!FX.flat(cv, c)) return;
           var k = Math.min(52 / cv.width, 52 / cv.height); cv.style.width = Math.round(cv.width * k) + 'px'; cv.style.height = Math.round(cv.height * k) + 'px';
-          li.onclick = function () { var p = pg; arClueTable([c], 0, list.length, function () { arCluesOpen(list, p); }); };
+          li.onclick = function () { var p = pg; arClueTable([c], 0, list.length, function () { arCluesOpen(list, p, hero); }, hero); };
           li.onkeydown = function (e) { if (e.key === 'Enter') li.onclick(); };
         });
       });
@@ -2333,7 +2364,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
     draw();
   }
   // Погода в сюжете: с 14-й сцены лежит первый снег, с 22-й встал Булак, с 35-й – Кабан, в 52-й глубокий снег (виды карты 1–5)
-  function arSeason(n) { return n < 14 ? 1 : n < 22 ? 2 : n < 35 ? 3 : n < 52 ? 4 : 5; }
+  function arSeason(n) { return n < 14 ? 1 : n < 22 ? 2 : n < 35 ? 3 : n < 52 ? 4 : n < 53 ? 5 : n < 66 ? 6 : n < 77 ? 7 : n < 81 ? 8 : n < 85 ? 9 : n < 101 ? 10 : 11; }
   function arUnitOf(id) {
     var u = ARC.units.filter(function (x) { return x.scene === id || (x.alt || []).some(function (a) { return a.scene === id; }); })[0];
     return u ? u.n : 0;
@@ -2356,7 +2387,8 @@ h2+.rz-e{border-top:0;padding-top:4px}
     var cur = ns && ns.done ? ARC.scenes[ns.id].place : last;
     if (!byId[cur]) cur = '';
     // место, до которого сюжет ещё не дошёл, стоит на карте без подписи
-    var places = m.places.map(function (p) { return { id: p.id, name: p.name, seen: !!seen[p.id], show: !p.if || arIf(p.if, st, 0) || !!seen[p.id] || p.id === cur }; });
+    var s1 = { rep: st.hero ? st.reps[0] : st.rep, clock: st.clock, flags: st.flags, clues: st.clues, cold: st.cold, hero: st.hero, reps: st.reps };
+    var places = m.places.map(function (p) { return { id: p.id, name: p.name, seen: !!seen[p.id], show: !p.if || arIf(p.if, s1, 0) || !!seen[p.id] || p.id === cur }; });
     setTimeout(function () { if ($('ar-map') && curView === 'arabic') MAP.mount($('ar-map'), { places: places, cur: cur, focus: cur || last }); }, 0);
     return '<div class="pxmap" id="ar-map" role="group" aria-label="Карта слободы' + (cur ? '. Сцена: ' + esc(byId[cur].name) : '') + '"></div>';
   }
@@ -3715,8 +3747,8 @@ h2+.rz-e{border-top:0;padding-top:4px}
   }
   var arSceneRun = 0;
   function arScene(id) {
-    var sc = ARC.scenes[id], ep = ARC.E[sc.ep];
-    arOpen('Серия ' + ep.n + '. ' + ep.title);
+    var ep = ARC.E[ARC.scenes[id].ep];
+    arOpen('Серия ' + ep.n + ' · Сцена ' + arSceneNo(id).n);
     arProg(0);
     arBody('<div class="empty" style="text-align:center;padding:40px 0">…</div>');
     arClueArt();
@@ -3727,7 +3759,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
     STAGE.meta().then(function () { if (!live()) return; if (STAGE.has(id)) return arStageShow(id, live); old(); }).catch(function () { old(); });
   }
   function arSceneShow(id) {
-    var sc = ARC.scenes[id], st = arStory();
+    var sc = ARC.scenes[id], st = arStory('', id);
     var pic = arPicKey(id);
     var cold0 = st.coldPending[sc.ep] && ARC.E[sc.ep].cold ? '<div class="fb bad" style="margin:0 0 12px">' + arMark(ARC.E[sc.ep].cold.text) + '</div>' : '';
     var pages = arPages(sc.text, st, sc.ep, cold0, ARA ? arBeats(id) : null), page = 0;
@@ -3794,7 +3826,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
         dice = arDiceTray(ask);
         function ask() {
           if (window.FIT && c.check) FIT.keepBonus(id, c.id, FIT.liveBonus(id, c.id));
-          arCall('arRoll', { scene: id, choice: c.id, dc: c.check ? c.check.dc : 0, skill: skill || '', parts: skill && ARC.R[skill] ? ARC.R[skill].parts.length : 0, bonus: Math.max(0, arRepBonus(c, arStory().rep)) })
+          arCall('arRoll', { scene: id, choice: c.id, dc: c.check ? c.check.dc : 0, skill: skill || '', parts: skill && ARC.R[skill] ? ARC.R[skill].parts.length : 0, bonus: Math.max(0, arRepBonus(c, arStory('', id).rep)) })
             .then(function (data) { arPosDel('scene');
               if (!dice || data.roll.roll == null) { arOutcome(sc, c, data.roll, id); return; }
               dice.onrest = function () { if ($('ar-tray')) arOutcome(sc, c, data.roll, id); };
@@ -3860,7 +3892,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
   }
   var AR_NAV = '<div class="stg-nav"><button class="btn-sys alt" id="ar-prev" aria-label="Предыдущий абзац">‹</button><div class="px-pg" id="ar-pg"></div><button class="btn-sys" id="ar-more">Дальше</button></div>';
   function arStageShow(id, live) {
-    var sc = ARC.scenes[id], st = arStory(), T = STAGE.scene(id), ov = $('ar-ov');
+    var sc = ARC.scenes[id], st = arStory('', id), T = STAGE.scene(id), ov = $('ar-ov');
     var pages = arStagePages(sc.text, T.t, st, sc.ep);
     if (st.coldPending[sc.ep] && ARC.E[sc.ep].cold) { pages.unshift({ h: '<div class="fb bad" style="margin:0 0 10px">' + arMark(ARC.E[sc.ep].cold.text) + '</div>', b: pages[0].b }); pages[1].b = null; }
     var pos = arPosGet('scene'), at = pos && pos.id === id && pos.g ? Math.min(pos.page, pages.length - 1) : 0;
@@ -3884,7 +3916,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
   // Исход: сумма – по центру поверх размытой сцены, затем сцена снова резкая и разыгрывает итог
   function arStageOut(sc, c, r, id, st, html, n) {
     var T = STAGE.scene(id), way = c.check ? (r.ok ? 'ok' : 'fail') : 'then', out = c[way];
-    var pages = arStagePages(out ? out.text : [], (T.o[c.id] || {})[way], st, sc.ep).concat(arStagePages(sc.after, [T.a], st, sc.ep));
+    var pages = arStagePages(out ? out.text : [], (T.o[c.id] || {})[way], st, sc.ep).concat(arStagePages(sc.after, [].concat(T.a), st, sc.ep));
     if (!pages.length) pages = [{ h: '', b: T.a }];
     function play() {
       if (!arStgOn() || !$('ar-out')) return;
@@ -3931,7 +3963,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
     var html = '';
     if (c.check) {
       var rb = bonus - fbn, chips = [['Кубик', r.roll, ''], ['Знания', arSgn(r.mod), '']];
-      if (rb) chips.push([arRank(pl.rep)[1], arSgn(rb), rb < 0 ? ' m' : ' p']);
+      if (rb) chips.push([arRankName(arRank(pl.rep), st.hero), arSgn(rb), rb < 0 ? ' m' : ' p']);
       if (fbn) chips.push([FIT.tname(id, c.id), arSgn(fbn), ' p']);
       html += '<div class="sum">' + chips.map(function (x, i) { return '<div class="sm' + x[2] + '" style="animation-delay:' + i * 260 + 'ms"><b>' + x[1] + '</b><small>' + esc(x[0]) + '</small></div>'; }).join('') + '</div>' +
         '<div class="sum-r ' + (r.ok ? 'ok' : 'bad') + '" style="animation-delay:' + chips.length * 260 + 'ms">' + (r.roll + r.mod + bonus) + ' против ' + r.dc + '<b>' + (r.ok ? (r.roll === 20 ? 'Чистая двадцатка!' : 'Успех') : 'Провал') + '</b></div>';
@@ -3967,7 +3999,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
     if (news.length) arClueArt().then(function (ok) {
       if (!ok || !$('ar-done') || !news.every(FX.has)) return;
       $('ar-done').textContent = news.length > 1 ? 'Осмотреть улики – ' + news.length : 'Осмотреть улику';
-      $('ar-done').onclick = function () { arClueTable(news, 0, st.clues.length); };
+      $('ar-done').onclick = function () { arClueTable(news, 0, st.bags[st.hero].length, null, st.hero); };
     });
   }
 

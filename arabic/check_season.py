@@ -3,7 +3,7 @@
 Проверка содержания сезона для вкладки «Арабский» (arabic/season1.json).
 
 Назначение: до выкладки поймать ошибки, которые страница не простит: битые ссылки между
-уроками, правилами, сценами и уликами; упражнения не по формату; проверки d20 вне 8–18;
+уроками, правилами, сценами и уликами; упражнения не по формату; проверки d20 вне 8–18 (во втором сезоне 18–28: бонус за слова к его началу уже +10);
 навык в проверке, которого к этому уроку ещё не было; арабский текст сцены со словами,
 которые ещё не выучены; сюжетные тексты без огласовок в сериях 1–12; длинное тире.
 С урока 12 (новый формат сцен): в сцене не меньше 10 разных выученных слов, среди них все
@@ -14,7 +14,12 @@
 import json, re, sys
 
 NEW_FORMAT = 12   # с этого урока сцены в новом, длинном формате
-NEW_LAST = 52     # последний урок, чья сцена уже переписана (расти по мере переписывания)
+NEW_LAST = 104    # последний урок, чья сцена уже переписана (расти по мере переписывания)
+S2 = 53           # с этого урока второй сезон: 15 упражнений на правило, сложности 18–28
+FULL_EP = 26      # по эту серию арабский текст с полными огласовками
+# Слова, которым учат правила, а не словарь: слово -> урок
+GRAM = {'سوف': 65, 'لن': 66, 'يا': 71, 'بلا': 53, 'هؤلاء': 53, 'لها': 53, 'ورق': 53, 'أخوين': 57, 'أمانة': 76}  # أمانة в сцене 76 объяснено в тексте
+NAMES = {'حسن', 'سعيدة', 'شهاب'}
 NEW_SKIP = {13}   # сцена 13 пройдена в старом формате и не переписывалась
 HAR = re.compile('[ً-ٰٟـ]')
 AR_WORD = re.compile('[ء-يٱً-ٰٟـ]+')
@@ -42,6 +47,7 @@ def forms(tok):
                 b = s[:-len(suf)]; stems.add(b)
                 if b.endswith('ت'): stems.add(b[:-1] + 'ة')
         if s.endswith('ا') and len(s) > 2: stems.add(s[:-1])  # танвин «-ан» пишется с алифом
+        if s.endswith(('ين', 'ان')) and len(s) > 4: stems.add(s[:-2])  # двойственное
     for s in stems:
         out.add(s)
         if s.startswith('ال'): out.add(s[2:])
@@ -103,7 +109,7 @@ def main(path):
     for rid, (r, p) in {k: v for k, v in P.items()}.items():
         ex = p['ex']
         rich = isinstance(p.get('explain'), list)
-        lo, hi = (12, 15) if rich else (5, 6)
+        lo, hi = ((15, 15) if (rule_at.get(r) or [0])[0] >= S2 else (12, 15)) if rich else (5, 6)
         if not lo <= len(ex) <= hi: err.append('%s: упражнений %d (нужно %d–%d)' % (rid, len(ex), lo, hi))
         if rich:
             BLK = {'h', 'tip', 'err', 'anat', 'flow', 'cmp', 'groups', 'ex', 'grid', 'pos', 'page', 'ref'}
@@ -169,11 +175,19 @@ def main(path):
             for k in ('text', 'say'):
                 if k in b and isinstance(b[k], str): check_str(b[k], sid); check_inline(b[k], sid, n, ep)
     def flags_of(cond):
-        return [x.strip().lstrip('!') for x in re.split('[&|]', cond) if x.strip() and not re.match(r'!?(rep|clock)', x.strip()) and x.strip().lstrip('!') != 'cold' and not x.strip().lstrip('!').startswith('clue:')]
+        return [x.strip().lstrip('!') for x in re.split('[&|]', cond) if x.strip() and not re.match(r'!?(rep\d?|clock)', x.strip()) and x.strip().lstrip('!') != 'cold' and not x.strip().lstrip('!').startswith('clue:')]
     def check_str(s, sid):
         if '—' in s: err.append('%s: длинное тире' % sid)
     def known_bares(n):
-        return {W[w]['bare'] for w, at in learned_at.items() if at <= n}
+        out = {W[w]['bare'] for w, at in learned_at.items() if at <= n}
+        if n >= S2:
+            out |= NAMES | {g for g, at in GRAM.items() if at <= n}
+            for w, at in learned_at.items():
+                if at <= n:
+                    # формы из примечания: настоящее время, множественное, женский род
+                    out |= {bare(x) for x in re.findall('(?:Настоящее время|Мн. ч.|Мн. ч. ломаное|Ж. р.): ([ء-يٱً-ٰٟـ]+)', W[w].get('note', ''))}
+            out |= {p + x[1:] for x in list(out) if len(x) > 3 and x[0] == 'ي' for p in 'تنأ'} | {x[:-1] for x in list(out) if x[-1:] == 'ة' and len(x) > 4}
+        return out
     def check_ar(text, sid, n, ep, where):
         kb = known_bares(n)
         for tok in AR_WORD.findall(text):
@@ -181,7 +195,7 @@ def main(path):
             if b in ('ال', 'و'): continue
             if not (forms(b) & kb):
                 err.append('%s (урок %d, %s): слово «%s» ещё не выучено' % (sid, n, where, b))
-        if ep <= 12 and AR_WORD.search(text) and not HAR.search(text):
+        if ep <= FULL_EP and ep != 13 and AR_WORD.search(text) and not HAR.search(text):
             err.append('%s: в серии %d арабский текст без огласовок' % (sid, ep))
     def check_read(rd, sid, n, ep):
         check_ar(rd['ar'], sid, n, ep, 'надпись'); note_words(rd['ar'], sid, n)
@@ -198,11 +212,11 @@ def main(path):
             if NEW_FORMAT <= n <= NEW_LAST and n not in NEW_SKIP and '|' not in m: err.append('%s: арабская вставка без перевода: %s' % (sid, m))
             m = m.split('|')[0]
             note_words(m, sid, n)
-            if ep <= 12 and not HAR.search(m): err.append('%s: в серии %d вставка без огласовок: %s' % (sid, ep, m))
+            if ep <= FULL_EP and ep != 13 and not HAR.search(m): err.append('%s: в серии %d вставка без огласовок: %s' % (sid, ep, m))
             # в репликах героя допускаем слова, которые он ошибочно читает (с пометкой в тексте) – только предупреждение
             kb = known_bares(n)
             for tok in AR_WORD.findall(m):
-                if not (forms(bare(tok)) & kb): warn.append('%s: в тексте слово «%s» до его урока' % (sid, bare(tok)))
+                if not (forms(bare(tok)) & kb): (err if n >= S2 else warn).append('%s: в тексте слово «%s» до его урока' % (sid, bare(tok)))
 
     for sid, sc in S.items():
         n = unit_of_scene.get(sid)
@@ -227,7 +241,8 @@ def main(path):
             outs = []
             if 'check' in x:
                 dc = x['check']['dc']
-                if not 8 <= dc <= 18: err.append('%s/%s: сложность %d вне 8–18' % (sid, x['id'], dc))
+                lo, hi = (18, 28) if n >= S2 else (8, 18)
+                if not lo <= dc <= hi: err.append('%s/%s: сложность %d вне %d–%d' % (sid, x['id'], dc, lo, hi))
                 sk = x['check'].get('skill')
                 if sk:
                     if sk not in R: err.append('%s/%s: нет навыка %s' % (sid, x['id'], sk))
