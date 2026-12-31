@@ -114,6 +114,11 @@ main{max-width:480px;margin:0 auto;padding:calc(var(--tp) + var(--ft)) 16px calc
 .key:active{transform:scale(.96);background:var(--sunk-press)}
 .save{width:100%;height:52px;margin-top:8px;border-radius:16px;background:var(--ink);color:var(--bg);font-size:16px;font-weight:600;transition:transform .08s}
 .save:active{transform:scale(.98)}
+/* Две кнопки записи: нажатие сразу выбирает, откуда деньги */
+.save-row{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.save-row .save{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.2;min-width:0}
+.save-row .save small{font-size:12px;font-weight:500;opacity:.66;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.save-row .sv{background:var(--sunk);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--blue)}
 /* Экран ввода целиком виден без прокрутки: --k от 1 (просторно) до 0 (плотно) подбирает fitAdd().
    Не хватает и плотного – остаток недели встаёт в одну строку, затем прокручиваются сами категории */
 #view-add.fit .hero{padding:calc(9px + 5px*var(--k)) 16px;margin-bottom:calc(8px + 2px*var(--k))}
@@ -705,7 +710,10 @@ h2+.rz-e{border-top:0;padding-top:4px}
       <div class="seg wide" id="intent"><button data-imp="0" class="on">Планировал</button><button data-imp="1" class="imp">Импульс</button></div>
       <input class="field" id="note" maxlength="200" placeholder="Что было в тот момент: устал, торопился, скучно" hidden>
       <div class="pad" id="pad"></div>
-      <button class="save" id="save">Записать</button>
+      <div class="save-row">
+        <button class="save" id="save">Из бюджета<small class="num" id="save-sub">&nbsp;</small></button>
+        <button class="save sv" id="save-sv">С накоплений<small class="num" id="save-sv-sub">&nbsp;</small></button>
+      </div>
       <div class="hint" id="hint"></div>
     </div>
 
@@ -864,9 +872,10 @@ h2+.rz-e{border-top:0;padding-top:4px}
   var CATS = [
     ['Продукты', 'living'], ['Кофе', 'living'], ['Такси', 'living'], ['Автобус', 'living'], ['Дом', 'living'],
     ['Ребёнок', 'living'], ['Себе', 'living'], ['Другое', 'living'], ['Выходные', 'weekend'], ['Здоровье', 'reserve'],
-    ['Непредвиденное', 'reserve'], ['С накоплений', 'savings']
+    ['Непредвиденное', 'reserve']
   ];
-  var KIND = {}; CATS.forEach(function (c) { KIND[c[0]] = c[1]; }); KIND['Без трат'] = 'none';
+  var MOVE = 'С накоплений'; // прежняя категория «перевод себе»: только в старых записях, теперь накопления – источник любой траты
+  var KIND = {}; CATS.forEach(function (c) { KIND[c[0]] = c[1]; }); KIND['Без трат'] = 'none'; KIND[MOVE] = 'savings';
   var NOTE_REQ = { 'Себе': 1, 'Другое': 1, 'Выходные': 1, 'Здоровье': 1, 'Непредвиденное': 1, 'С накоплений': 1 };
   var TAG = { weekend: 'выходные', reserve: 'непредвиденное', savings: 'с накоплений' };
   var TAG_CAT = { 'Непредвиденное': 'упс' }; // чтобы метка не повторяла название категории
@@ -1063,19 +1072,21 @@ h2+.rz-e{border-top:0;padding-top:4px}
   // Свой набор: { off: [удалённые встроенные], add: [{ n: название, c: 1 – нужен комментарий, i: 1 – есть «Планировал / Импульс» }] } в CloudStorage Telegram, копия в localStorage.
   // Добавленные – обычные траты недели (living). Записи в таблице от набора не зависят
   var NO_INTENT = {}, catOpt = { c: 0, i: 1 };
+  function isMove(e) { return e.kind === 'savings' && e.category === MOVE; } // перевод – не трата, в сумму дня не входит
   function hasIntent(n) { return KIND[n] === 'living' && !NO_INTENT[n]; }
   var CAT_KEY = 'cats', catSet = { off: [], add: [] }, catTouched = false, catSaving = Promise.resolve();
   function parseCats(v) {
     var o = {}; try { o = JSON.parse(v || '{}') || {}; } catch (e) {}
     var list = function (x) { return Array.isArray(x) ? x.filter(function (n) { return typeof n === 'string' && n; }) : []; };
-    return { off: list(o.off), add: (Array.isArray(o.add) ? o.add : []).filter(function (x) { return x && typeof x.n === 'string' && x.n; }).map(function (x) { return { n: x.n, c: x.c ? 1 : 0, i: x.i ? 1 : 0 }; }) };
+    return { off: list(o.off).filter(function (n) { return n !== MOVE; }), add: (Array.isArray(o.add) ? o.add : []).filter(function (x) { return x && typeof x.n === 'string' && x.n; }).map(function (x) { return { n: x.n, c: x.c ? 1 : 0, i: x.i ? 1 : 0 }; }) };
   }
   function shownCats() { return CATS.filter(function (c) { return catSet.off.indexOf(c[0]) < 0; }).concat(catSet.add.map(function (x) { return [x.n, 'living']; })); }
-  // Удалённая «Выходные», «Здоровье», «Непредвиденное» или «С накоплений»: у них особый учёт в таблице, создаются заново с ним же
+  // Удалённая «Выходные», «Здоровье» или «Непредвиденное»: у них особый учёт в таблице, создаются заново с ним же
   function special(n) { return CATS.filter(function (c) { return c[1] !== 'living' && c[0].toLowerCase() === n.toLowerCase(); })[0]; }
   function useCats(o) {
     catSet = o;
     catSet.add.forEach(function (x) { KIND[x.n] = 'living'; NOTE_REQ[x.n] = x.c; NO_INTENT[x.n] = !x.i; });
+    if (!shownCats().length) catSet.off = catSet.off.filter(function (n) { return n !== 'Другое'; }); // оставалась одна «С накоплений»
     var on = shownCats(); if (!on.some(function (c) { return c[0] === F.category; })) F.category = on.length ? on[0][0] : 'Другое';
     renderChips(); renderForm(); fitAdd();
   }
@@ -1139,6 +1150,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
     var n = $('cat-new').value.replace(/\s+/g, ' ').trim(), same = function (c) { return c[0].toLowerCase() === n.toLowerCase(); };
     if (!n) { $('cat-hint').textContent = 'Напишите название'; shake($('cat-new')); haptic('error'); return; }
     if (!/^[A-Za-zА-Яа-яЁё0-9]/.test(n)) { $('cat-hint').textContent = 'Начните название с буквы или цифры'; shake($('cat-new')); haptic('error'); return; }
+    if (n.toLowerCase() === MOVE.toLowerCase()) { $('cat-hint').textContent = 'Накопления выбираются кнопкой записи внизу'; shake($('cat-new')); haptic('error'); return; }
     if (shownCats().some(same) || n.toLowerCase() === 'без трат') { $('cat-hint').textContent = 'Такая категория уже есть'; shake($('cat-new')); haptic('error'); return; }
     var sp = special(n), std = CATS.filter(same)[0];
     if (sp) setCats({ off: catSet.off.filter(function (x) { return x !== sp[0]; }), add: catSet.add });
@@ -1209,7 +1221,8 @@ h2+.rz-e{border-top:0;padding-top:4px}
     $('cal-cancel').addEventListener('click', closeCal);
     $('cal-ov').addEventListener('click', function (ev) { if (ev.target === this) closeCal(); });
     $('note').addEventListener('input', function () { F.note = this.value; });
-    $('save').addEventListener('click', submit);
+    $('save').addEventListener('click', function () { submit(''); });
+    $('save-sv').addEventListener('click', function () { submit('savings'); });
 
     $('sheet-ok').addEventListener('click', confirmSheet);
     $('sheet-cancel').addEventListener('click', closeNote);
@@ -1229,7 +1242,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
       if (ev.target.tagName === 'INPUT' || $('view-add').hidden) return;
       if (/^[0-9]$/.test(ev.key)) press(ev.key);
       else if (ev.key === 'Backspace') press('⌫');
-      else if (ev.key === 'Enter') submit();
+      else if (ev.key === 'Enter') submit('');
     });
   }
 
@@ -1254,12 +1267,21 @@ h2+.rz-e{border-top:0;padding-top:4px}
     if ($('note').hidden !== was) fitAdd();
     $('note').value = F.note;
     renderDaySeg('day-seg', F.date);
-    var verb = F.category === 'С накоплений' ? 'Записать перевод' : 'Записать';
-    $('save').textContent = a ? verb + ' ' + fmt(a) + ' ₽' : verb;
+    renderSource(a);
+  }
+  // Под кнопками видно, что станет с деньгами: сколько останется в конверте категории и сколько за месяц взято с накоплений
+  function renderSource(a) {
+    if (!S) return;
+    var date = pickedDate(F.date), k = KIND[F.category], m = S.months.filter(function (x) { return x.key === date.slice(0, 7); })[0];
+    var left = k === 'reserve' ? (m ? S.settings.reserveMonthly - m.reserve : null)
+      : weekIdx(date) < 0 ? null : k === 'weekend' ? S.settings.weekendWeekly - S.week.weekend : S.week.left;
+    $('save-sub').textContent = left === null ? 'за прошлую неделю' : left - a < 0 ? 'перерасход ' + fmt(a - left) + ' ₽' : (a ? 'останется ' : 'осталось ') + fmt(left - a) + ' ₽';
+    $('save-sv-sub').textContent = m ? 'за ' + m.label.split(' ')[0] + ' ' + fmt(m.savings + a) + ' ₽' : 'бюджет не меняется';
   }
 
-  function submit() {
+  function submit(src) {
     if (!S) return;
+    F.src = src;
     var a = parseInt(F.amount || '0', 10);
     if (!a) { $('hint').textContent = 'Наберите сумму'; haptic('error'); shake($('amount')); return; }
     if (NOTE_REQ[F.category]) { openNote(); return; }
@@ -1271,10 +1293,11 @@ h2+.rz-e{border-top:0;padding-top:4px}
     var living = hasIntent(F.category);
     var date = pickedDate(F.date);
     var payload = { category: F.category, amount: a, impulse: living && F.impulse, note: note, date: date };
-    var entry = Object.assign({ id: 'tmp-' + Date.now(), kind: KIND[F.category] }, payload);
+    var entry = Object.assign({ id: 'tmp-' + Date.now(), kind: F.src || KIND[F.category] }, payload);
+    if (F.src) payload.source = F.src;
     if (catSet.add.some(function (x) { return x.n === F.category; })) payload.custom = true; // сервер не знает её названия
     applyLocal(entry, 1);
-    var said = F.category + ', ' + fmt(a) + ' ₽' + (date === S.today ? '' : ' (' + dayWord(date) + ')');
+    var said = F.category + ', ' + fmt(a) + ' ₽' + (F.src ? ' с накоплений' : '') + (date === S.today ? '' : ' (' + dayWord(date) + ')');
     F.amount = ''; F.impulse = false; F.note = ''; F.date = '';
     render(); haptic('success'); toast('Записано: ' + said);
     send('add', payload, function () { applyLocal(entry, -1); });
@@ -1293,7 +1316,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
   function openNote() {
     var a = parseInt(F.amount || '0', 10);
     var d = pickedDate(F.date);
-    setSheet('note', 'Пояснение', F.category + ' · ' + fmt(a) + ' ₽' + (d === S.today ? '' : ' · ' + dayWord(d)), 'На что потрачено', 'Записать', 200);
+    setSheet('note', 'Пояснение', F.category + ' · ' + fmt(a) + ' ₽' + (F.src ? ' с накоплений' : ' из бюджета') + (d === S.today ? '' : ' · ' + dayWord(d)), 'На что потрачено', 'Записать', 200);
     var sugs = (S.suggestions && S.suggestions[F.category]) || [];
     $('sheet-sugs').innerHTML = sugs.map(function (s) { return '<button class="chip" data-note="' + esc(s) + '">' + esc(s) + '</button>'; }).join('');
     $('sheet-sugs').hidden = !sugs.length;
@@ -1407,8 +1430,8 @@ h2+.rz-e{border-top:0;padding-top:4px}
   /* ---------- отрисовка ---------- */
   function entryRow(e, opts) {
     opts = opts || {};
-    var label = TAG_CAT[e.category] || TAG[e.kind];
-    var tag = e.impulse ? '<span class="tag imp">импульс</span>' : (label ? '<span class="tag ' + e.kind + '">' + label + '</span>' : '');
+    var label = isMove(e) ? '' : e.kind === 'savings' ? TAG.savings : TAG_CAT[e.category] || TAG[e.kind];
+    var tag = (e.impulse ? '<span class="tag imp">импульс</span>' : '') + (label && (!e.impulse || e.kind === 'savings') ? '<span class="tag ' + e.kind + '">' + label + '</span>' : '');
     var inner = '<span class="er">' +
       (opts.date ? '<span class="er-date">' + shortDate(e.date) + '</span>' : '') +
       '<span>' + esc(e.category) + tag + '</span>' +
@@ -1445,7 +1468,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
 
   function renderToday() {
     var list = S.todayEntries;
-    var sum = list.reduce(function (s, e) { return s + (e.kind === 'savings' ? 0 : e.amount); }, 0);
+    var sum = list.reduce(function (s, e) { return s + (isMove(e) ? 0 : e.amount); }, 0);
     $('today-sum').textContent = list.length ? fmt(sum) + ' ₽' : '';
     if (!list.length) {
       $('today-list').innerHTML = S.todayMarkedNoSpend
@@ -1481,7 +1504,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
     var day = w.days[selDay];
     var dd = day.date.split('-');
     $('day-title').textContent = (selDay === S.dayIndex ? 'Сегодня' : DAYS_FULL[selDay]) + ', ' + Number(dd[2]) + ' ' + MONTHS_GEN[Number(dd[1]) - 1];
-    var total = day.entries.reduce(function (s, e) { return s + (e.kind === 'savings' ? 0 : e.amount); }, 0);
+    var total = day.entries.reduce(function (s, e) { return s + (isMove(e) ? 0 : e.amount); }, 0);
     $('day-sum').innerHTML = day.entries.length ? fmt(total) + '<small>₽</small>' : '';
     $('day-list').innerHTML = day.entries.length
       ? day.entries.map(function (e) { return entryRow(e, { deletable: true }); }).join('')
