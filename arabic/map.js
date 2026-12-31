@@ -498,13 +498,18 @@ window.MAP = (function () {
     var n = WAY.length, i = Math.floor(s), t = s - i, P = function (k) { return WAY[((i + k) % n + n) % n]; }, a = P(-1), b = P(0), c = P(1), d = P(2);
     return [0, 1].map(function (j) { return .5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t); });
   }
+  // Готовый кадр карточки: виден сразу, пока грузится живая карта (~1 МБ). Снят с неё же в той же точке пути (снимает генератор still.js):
+  // a – базар днём, b – базар до рассвета, c – мост засветло, d – мост ночью
+  function noon() { var h = hour(); return h > 7.5 && h < 16; }
+  function shot() { return DIR + 'kazan/card' + season + (noon() ? 'ab' : 'cd').charAt(at(sunny(hour()))[4] > .6 ? 1 : 0) + '.webp' + V; }
   function card(box) {
     if (box.mapOn) return; box.mapOn = true;
+    if (way === null) way = noon() ? 0 : 9.3;   // днём первым показываем базар, вечером – дома с огнями у моста
+    if (!box.classList.contains('on')) box.style.backgroundImage = 'url("' + shot() + '")';
     var c = document.createElement('canvas'), m = { cv: c, g: c.getContext('2d', { alpha: false }), dpr: Math.min(2, window.devicePixelRatio || 1), vw: 0, vh: 0, z: 1, x: 0, y: 0 };
     c.setAttribute('aria-hidden', 'true');
     load().then(function () {
-      box.appendChild(c); var seen = true, prev = 0, acc = 1, last = 0, clock = performance.now() / 1000 % 5000, h0 = hour(), was = season;
-      if (way === null) way = h0 > 7.5 && h0 < 16 ? 0 : 8.7;   // днём первым показываем базар, вечером – мост и трамвай
+      box.appendChild(c); var seen = true, prev = 0, acc = 1, last = 0, clock = performance.now() / 1000 % 5000, was = season;
       if (window.IntersectionObserver) new IntersectionObserver(function (e) { seen = e[e.length - 1].isIntersecting; }).observe(box);
       (function loop(t) {
         if (!document.contains(box)) return; requestAnimationFrame(loop);
@@ -517,8 +522,8 @@ window.MAP = (function () {
         m.x = Math.round((p[0] - w / 2) * m.dpr) / m.dpr; m.y = Math.round((p[1] - h / 2) * m.dpr) / m.dpr;
         if (season !== was) { was = season; load().catch(function () {}); } if (!ready) return; relight(); draw(m, clock); if (!last) { last = 1; box.classList.add('on'); }
       })(performance.now());
-    }).catch(function () { box.mapOn = false; box.classList.add('dpc-study'); });
+    }).catch(function () { box.mapOn = false; });
   }
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && M && !M.dead) M.full(false); });
-  return { back: function () { return !!(M && !M.dead && M.full(false)); }, card: card, mount: mount, setHour: function (h) { fixed = h; litKey = ''; }, setSeason: function (n) { n = Math.max(1, Math.min(5, n | 0)); if (n !== season) { season = n; loading = null; ready = false; litKey = ''; for (var k in tiles) if (tiles[k].wt) { if (tiles[k].cv) tiles[k].cv.width = 0; delete tiles[k]; } } }, tiles: function () { var a = Object.keys(tiles); return [a.length, a.filter(function (k) { return tiles[k].cv; }).length]; }, view: function () { return M; } };
+  return { back: function () { return !!(M && !M.dead && M.full(false)); }, card: card, shot: shot, mount: mount, setHour: function (h) { fixed = h; litKey = ''; }, setSeason: function (n) { n = Math.max(1, Math.min(5, n | 0)); if (n !== season) { season = n; loading = null; ready = false; litKey = ''; for (var k in tiles) if (tiles[k].wt) { if (tiles[k].cv) tiles[k].cv.width = 0; delete tiles[k]; } } }, tiles: function () { var a = Object.keys(tiles); return [a.length, a.filter(function (k) { return tiles[k].cv; }).length]; }, view: function () { return M; } };
 })();

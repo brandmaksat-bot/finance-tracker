@@ -677,7 +677,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
 .rz-foot{margin-top:12px}
 [hidden]{display:none!important}
 </style>
-<link rel="stylesheet" href="books/books.css?v=17">
+<link rel="stylesheet" href="books/books.css?v=18">
 </head>
 <body>
 <main id="app">
@@ -783,7 +783,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
 
   <section id="view-dp" hidden>
     <button class="dpc" id="dp-ar"><span class="dpc-art dpc-map" id="dp-ar-art"></span><span class="dpc-t"><span><b>Занятия</b><small>Арабский и физкультура</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
-    <button class="dpc" id="dp-rz"><span class="dpc-art px dpc-day" id="dp-rz-art"></span><span class="dpc-t"><span><b>Разбор дня</b><small id="dp-rz-sub"></small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
+    <button class="dpc" id="dp-rz"><span class="dpc-art dpc-day" id="dp-rz-art"></span><span class="dpc-t"><span><b>Разбор дня</b><small id="dp-rz-sub"></small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
     <button class="dpc" id="dp-bk"><span class="dpc-art lib-mini" id="dp-bk-art"></span><span class="dpc-t"><span><b>Моя библиотека</b><small id="dp-bk-sub"></small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
   </section>
 
@@ -852,11 +852,11 @@ h2+.rz-e{border-top:0;padding-top:4px}
 
 <script src="arabic/dice.js?v=2"></script>
 <script src="arabic/fx.js?v=2"></script>
-<script src="arabic/map.js?v=9"></script>
+<script src="arabic/map.js?v=10"></script>
 <script src="arabic/stage.js?v=5"></script>
 <script src="arabic/fit.js?v=2"></script>
 <script src="arabic/razbor.js?v=2"></script>
-<script src="books/books.js?v=16"></script>
+<script src="books/books.js?v=17"></script>
 <script>
 (function () {
   'use strict';
@@ -4352,9 +4352,18 @@ h2+.rz-e{border-top:0;padding-top:4px}
   function dopText() { $('dp-rz-sub').textContent = RZ.menuText(); }
   function dopShelf() { if (curView === 'dop') BK.menu($('dp-bk-art'), $('dp-bk-sub')); }
   // Карточка «Занятия»: время года запоминается с прошлого захода; если его ещё нет – сначала узнаём, где остановился сюжет
+  function mapSeason() { var s = 0; try { s = Number(localStorage.getItem('arMapS')) || 0; } catch (e) {} if (s) MAP.setSeason(s); return s; }
+  // Картинки карточек готовим при запуске: раздел скрыт, и сам браузер начал бы грузить их только при открытии «Доп»
+  var dopKept = [];
+  function dopWarm() {
+    mapSeason();
+    [MAP.shot(), 'books/menu-diary.webp'].forEach(function (u) { var m = new Image(); m.src = u; if (m.decode) m.decode().catch(function () {}); dopKept.push(m); });
+    BK.warm();
+    setTimeout(function () { BK.load().then(BK.warm); }, 1200);   // порядок книг – из облака, после первого экрана
+  }
   function dopMap() {
-    var s = 0; try { s = Number(localStorage.getItem('arMapS')) || 0; } catch (e) {}
-    if (s) { MAP.setSeason(s); MAP.card($('dp-ar-art')); return; }
+    if (mapSeason()) { MAP.card($('dp-ar-art')); return; }
+    $('dp-ar-art').style.backgroundImage = 'url("' + MAP.shot() + '")';
     if (!arBusy && !(AR && ARC)) arLoad();
     var n = 0, w = setInterval(function () { var ok = localStorage.getItem('arMapS'); if (ok || ++n > 40) { clearInterval(w); if (ok) MAP.setSeason(Number(ok)); MAP.card($('dp-ar-art')); } }, 200);
   }
@@ -4483,6 +4492,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
     RZ.init({ demo: DEMO, esc: esc, open: arOpen, body: arBody, prog: arProg, close: arClose, toast: toast, haptic: haptic, closed: rzClosed });
     BK.init({ demo: DEMO, toast: toast, haptic: haptic, exit: function () { show('dop'); } });
     $('ar-x').addEventListener('click', arClose);
+    dopWarm();
     document.addEventListener('visibilitychange', function () { if (document.hidden) arFlush().catch(function () {}); else { fhTry = 0; fhFlush(); } });
 
     if (DEMO) { $('demo').hidden = false; S = demoState(); render(); show(qs.get('view')); return; }

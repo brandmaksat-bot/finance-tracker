@@ -1068,20 +1068,31 @@
   }
 
   /* ---------- карточка меню «Доп» ---------- */
+  // Книги, которые помещаются на карточку
+  function menuRow(w) {
+    var row = layout(shelf(0), 4000, 100)[0], tot = 0, n = 0; if (!row) return { it: [], x: 0 };
+    while (n < row.it.length && tot + row.it[n].w < w - 28) { tot += row.it[n].w + 1; n++; }
+    return { it: row.it.slice(0, n), x: (w - tot) / 2 - row.it[0].x };
+  }
+  // Картинки карточки грузятся и распаковываются при запуске приложения, а не при открытии «Доп»
+  var kept = {};
+  function warm() {
+    var u = {}; u[DIR + 'forest.webp'] = 1;
+    menuRow(480).it.forEach(function (it) { var b = BOOKS[it.id]; u[it.f ? coverUrl(b) : b.si || strip(b).u] = 1; });
+    Object.keys(u).forEach(function (k) { if (kept[k]) return; var m = kept[k] = new Image(); m.src = k; if (m.decode) m.decode().catch(function () { delete kept[k]; }); });
+  }
   function menu(art, sub) {
-    var w = art.clientWidth || 358, H = 100, row = layout(shelf(0), 4000, H)[0], x = 0;
-    var win = el('lib-view'), books = [];
-    art.innerHTML = ''; art.appendChild(win); var fall = snow(art, 1.5);
-    if (row) {
-      var x0 = row.it[0].x, tot = 0, n = 0; while (n < row.it.length && tot + row.it[n].w < w - 28) { tot += row.it[n].w + 1; n++; }
-      x = (w - tot) / 2 - x0;
-      row.it.slice(0, n).forEach(function (it) { var e = el('lib-b', 'span'); paint(e, BOOKS[it.id], it); books.push([it.x + x, 110 - it.h, it.w, it.h]); e.style.transform = 'translate(' + (it.x + x) + 'px,' + (110 - it.h) + 'px)'; art.appendChild(e); });
-    }
+    var w = art.clientWidth || 358, R = menuRow(w), x = R.x, now = list().filter(function (i) { return stat(i) === 1; });
+    sub.textContent = now.length ? 'Читаю: ' + BOOKS[now[0]].t : words(list().length) + ' на полке';
+    // та же полка – не перерисовываем: пересборка мигала бы
+    var key = w + '|' + R.it.map(function (it) { var b = BOOKS[it.id]; return [it.id, it.f, it.w, it.h, stat(it.id), b.col, (it.f ? b.ci : b.si) || ''].join(); }).join('|');
+    if (art._key === key) { run(art, art._draw); return; }
+    var books = []; art._key = key; art.innerHTML = ''; art.appendChild(el('lib-view')); var fall = snow(art, 1.5);
+    R.it.forEach(function (it) { var e = el('lib-b', 'span'); paint(e, BOOKS[it.id], it); books.push([it.x + x, 110 - it.h, it.w, it.h]); e.style.transform = 'translate(' + (it.x + x) + 'px,' + (110 - it.h) + 'px)'; art.appendChild(e); });
     var bd = el('lib-board'); bd.style.top = '110px'; art.appendChild(bd);
     var lg = light(art, function (add) { books.forEach(function (q) { add(q[0], q[1], q[2], q[3]); }); add(0, 110, w, P.board); }, function (w) { return { x: -30, y: 120, r: w * 1.25 }; });
-    run(art, [fall, lg.draw]);
-    var now = list().filter(function (i) { return stat(i) === 1; });
-    sub.textContent = now.length ? 'Читаю: ' + BOOKS[now[0]].t : words(list().length) + ' на полке';
+    art._draw = [fall, lg.draw]; fall(3, 0); lg.draw(3);   // свет и снег – в том же кадре, что и книги
+    run(art, art._draw);
   }
-  window.BK = { init: function (deps) { D = deps; }, load: load, open: open, leave: leave, back: back, menu: menu };
+  window.BK = { init: function (deps) { D = deps; }, load: load, open: open, leave: leave, back: back, menu: menu, warm: warm };
 })();
