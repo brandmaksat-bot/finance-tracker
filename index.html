@@ -114,12 +114,16 @@ main{max-width:480px;margin:0 auto;padding:calc(var(--tp) + var(--ft)) 16px calc
 .key:active{transform:scale(.96);background:var(--sunk-press)}
 .save{width:100%;height:52px;margin-top:8px;border-radius:16px;background:var(--ink);color:var(--bg);font-size:16px;font-weight:600;transition:transform .08s}
 .save:active{transform:scale(.98)}
-/* Две кнопки записи: нажатие сразу выбирает, откуда деньги */
+/* Три кнопки записи: нажатие сразу выбирает, откуда деньги */
 .sav-btns{display:flex;gap:8px}
-.save-row{display:grid;grid-template-columns:1fr 1fr;gap:7px}
-.save-row .save{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.2;min-width:0}
-.save-row .save small{font-size:12px;font-weight:500;opacity:.66;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.save-row{display:grid;grid-template-columns:78fr 145fr 100fr;gap:7px}
+.save-row .save{padding:0 2px;font-size:min(13px,3.15vw);letter-spacing:-.01em;white-space:nowrap;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.2;min-width:0}
+.save-row .save small{font-size:min(11.5px,2.85vw);font-weight:500;opacity:.66;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .save-row .sv{background:var(--sunk);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--blue)}
+.save-row .sl{box-shadow:inset 0 0 0 1.5px var(--ok)}
+.pot+.pot{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+.pot b{font-size:22px;font-weight:600;white-space:nowrap}
+.pot b small{font-size:16px;font-weight:500;color:var(--ink3);margin-left:4px}
 /* Экран ввода целиком виден без прокрутки: --k от 1 (просторно) до 0 (плотно) подбирает fitAdd().
    Не хватает и плотного – остаток недели встаёт в одну строку, затем прокручиваются сами категории */
 #view-add.fit .hero{padding:calc(9px + 5px*var(--k)) 16px;margin-bottom:calc(8px + 2px*var(--k))}
@@ -153,6 +157,7 @@ main{max-width:480px;margin:0 auto;padding:calc(var(--tp) + var(--ft)) 16px calc
 .tag.imp{background:var(--bad-soft);color:var(--bad)}
 .tag.weekend{background:var(--ok-soft);color:var(--ok)}
 .tag.reserve{background:var(--warn-soft);color:var(--warn)}
+.tag.salary{background:var(--ok-soft);color:var(--ok)}
 .tag.savings{background:var(--sunk);color:var(--blue)}
 .ghost{width:100%;height:46px;border-radius:14px;border:1px solid var(--line);font-weight:500;margin-top:12px}
 .empty{padding:6px 0 2px;color:var(--ink3)}
@@ -712,7 +717,8 @@ h2+.rz-e{border-top:0;padding-top:4px}
       <input class="field" id="note" maxlength="200" placeholder="Что было в тот момент: устал, торопился, скучно" hidden>
       <div class="pad" id="pad"></div>
       <div class="save-row">
-        <button class="save" id="save">Из бюджета<small class="num" id="save-sub">&nbsp;</small></button>
+        <button class="save" id="save">Из лимита<small class="num" id="save-sub">&nbsp;</small></button>
+        <button class="save sv sl" id="save-sl">С остатка зарплаты<small class="num" id="save-sl-sub">&nbsp;</small></button>
         <button class="save sv" id="save-sv">С накоплений<small class="num" id="save-sv-sub">&nbsp;</small></button>
       </div>
       <div class="hint" id="hint"></div>
@@ -753,10 +759,17 @@ h2+.rz-e{border-top:0;padding-top:4px}
     </div>
 
     <div class="card" id="sav-card" hidden>
-      <div class="label">Накопления</div>
-      <div class="hero-num num" id="sav-num" style="font-size:34px"><span id="sav-left">–</span><small>₽</small></div>
-      <div class="label num" id="sav-sub"></div>
-      <div class="sav-btns"><button class="ghost" id="sav-add">Пополнить</button><button class="ghost" id="sav-set">Изменить</button></div>
+      <h2 class="h">Сверх лимита недели</h2>
+      <div class="pot">
+        <div class="row-top"><span>Остаток зарплаты</span><b class="num" id="pot-salary-num"></b></div>
+        <div class="label num" id="pot-salary-sub"></div>
+        <div class="sav-btns"><button class="ghost" data-pot="salary" data-mode="add">Пополнить</button><button class="ghost" data-pot="salary" data-mode="set">Изменить</button></div>
+      </div>
+      <div class="pot">
+        <div class="row-top"><span>Накопления</span><b class="num" id="pot-savings-num"></b></div>
+        <div class="label num" id="pot-savings-sub"></div>
+        <div class="sav-btns"><button class="ghost" data-pot="savings" data-mode="add">Пополнить</button><button class="ghost" data-pot="savings" data-mode="set">Изменить</button></div>
+      </div>
     </div>
 
     <div id="months">
@@ -885,7 +898,12 @@ h2+.rz-e{border-top:0;padding-top:4px}
   var MOVE = 'С накоплений'; // прежняя категория «перевод себе»: только в старых записях, теперь накопления – источник любой траты
   var KIND = {}; CATS.forEach(function (c) { KIND[c[0]] = c[1]; }); KIND['Без трат'] = 'none'; KIND[MOVE] = 'savings';
   var NOTE_REQ = { 'Себе': 1, 'Другое': 1, 'Выходные': 1, 'Здоровье': 1, 'Непредвиденное': 1, 'С накоплений': 1 };
-  var TAG = { weekend: 'выходные', reserve: 'непредвиденное', savings: 'с накоплений' };
+  var TAG = { weekend: 'выходные', reserve: 'непредвиденное', savings: 'с накоплений', salary: 'с остатка зарплаты' };
+  // Деньги сверх лимита: остаток каждого хранит сервер, S.savings и S.salary. undefined – сервер не умеет, null – сумма не вписана, { left } – остаток
+  var POT = {
+    salary: { from: ' с остатка зарплаты', none: 'Впишите, сколько осталось от зарплаты сверх лимита на неделю', add: 'Пополнить остаток зарплаты', addPh: 'Сколько пришло сверх лимита, ₽', set: 'Остаток зарплаты' },
+    savings: { from: ' с накоплений', none: 'Впишите, сколько накоплено', add: 'Пополнить накопления', addPh: 'Сколько отложили, ₽', set: 'Сколько накоплено' }
+  };
   var TAG_CAT = { 'Непредвиденное': 'упс' }; // чтобы метка не повторяла название категории
   var HABIT_NAME_MAX = 40;
   var DAYS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
@@ -1033,10 +1051,10 @@ h2+.rz-e{border-top:0;padding-top:4px}
       }
       if (k === 'weekend') S.week.weekend += a;
     }
-    if (k === 'savings' && S.savings) S.savings = { left: S.savings.left - a };
+    if (POT[k] && S[k]) S[k] = { left: S[k].left - a };
     if (m) {
       if (typeof m[k] === 'number') m[k] += a;
-      if (k === 'savings') m.savingsCount += sign;
+      if (POT[k]) { if (typeof m[k] !== 'number') { m[k] = a; m[k + 'Count'] = 0; } m[k + 'Count'] += sign; }
       if (k === 'living') {
         if (e.impulse) m.impulse += a;
         var t = m.top.filter(function (x) { return x.category === e.category; })[0];
@@ -1232,16 +1250,16 @@ h2+.rz-e{border-top:0;padding-top:4px}
     $('note').addEventListener('input', function () { F.note = this.value; });
     $('save').addEventListener('click', function () { submit(''); });
     $('save-sv').addEventListener('click', function () { submit('savings'); });
+    $('save-sl').addEventListener('click', function () { submit('salary'); });
 
     $('sheet-ok').addEventListener('click', confirmSheet);
     $('sheet-cancel').addEventListener('click', closeNote);
     $('overlay').addEventListener('click', function (ev) { if (ev.target === this) closeNote(); });
     $('sheet-input').addEventListener('input', function () {
       $('sheet-hint').textContent = '';
-      if (sheetMode === 'savSet' || sheetMode === 'savAdd') { var d = this.value.replace(/\D/g, ''); this.value = d ? fmt(Number(d)) : ''; }
+      if (sheetMode === 'pot') { var d = this.value.replace(/\D/g, ''); this.value = d ? fmt(Number(d)) : ''; }
     });
-    $('sav-add').addEventListener('click', function () { openSavings('savAdd'); });
-    $('sav-set').addEventListener('click', function () { openSavings('savSet'); });
+    $('sav-card').addEventListener('click', function (ev) { var b = ev.target.closest('[data-pot]'); if (b) openPot(b.getAttribute('data-pot'), b.getAttribute('data-mode')); });
     $('sheet-input').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); confirmSheet(); } });
     $('sheet-sugs').addEventListener('click', function (ev) {
       var b = ev.target.closest('.chip'); if (!b) return;
@@ -1283,15 +1301,16 @@ h2+.rz-e{border-top:0;padding-top:4px}
     renderDaySeg('day-seg', F.date);
     renderSource(a);
   }
-  // Под кнопками видно, что станет с деньгами: сколько останется в конверте категории и сколько за месяц взято с накоплений
+  // Под кнопками видно, сколько останется после траты: в конверте категории, от зарплаты и в накоплениях
   function renderSource(a) {
     if (!S) return;
     var date = pickedDate(F.date), k = KIND[F.category], m = S.months.filter(function (x) { return x.key === date.slice(0, 7); })[0];
     var left = k === 'reserve' ? (m ? S.settings.reserveMonthly - m.reserve : null)
       : weekIdx(date) < 0 ? null : k === 'weekend' ? S.settings.weekendWeekly - S.week.weekend : S.week.left;
-    $('save-sub').textContent = left === null ? 'за прошлую неделю' : left - a < 0 ? 'перерасход ' + fmt(a - left) + ' ₽' : (a ? 'останется ' : 'осталось ') + fmt(left - a) + ' ₽';
-    if (S.savings) $('save-sv-sub').textContent = S.savings.left - a < 0 ? 'не хватает ' + fmt(a - S.savings.left) + ' ₽' : (a ? 'останется ' : 'осталось ') + fmt(S.savings.left - a) + ' ₽';
-    else $('save-sv-sub').textContent = m ? 'за ' + m.label.split(' ')[0] + ' ' + fmt(m.savings + a) + ' ₽' : 'бюджет не меняется';
+    var rest = function (n) { return n < 0 ? 'минус ' + fmt(-n) + ' ₽' : 'ост. ' + fmt(n) + ' ₽'; };
+    $('save-sub').textContent = left === null ? 'прош. неделя' : rest(left - a);
+    $('save-sl-sub').textContent = S.salary ? rest(S.salary.left - a) : 'не вписано';
+    $('save-sv-sub').textContent = S.savings ? rest(S.savings.left - a) : 'не вписано';
   }
 
   function submit(src) {
@@ -1312,7 +1331,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
     if (F.src) payload.source = F.src;
     if (catSet.add.some(function (x) { return x.n === F.category; })) payload.custom = true; // сервер не знает её названия
     applyLocal(entry, 1);
-    var said = F.category + ', ' + fmt(a) + ' ₽' + (F.src ? ' с накоплений' : '') + (date === S.today ? '' : ' (' + dayWord(date) + ')');
+    var said = F.category + ', ' + fmt(a) + ' ₽' + (F.src ? POT[F.src].from : '') + (date === S.today ? '' : ' (' + dayWord(date) + ')');
     F.amount = ''; F.impulse = false; F.note = ''; F.date = '';
     render(); haptic('success'); toast('Записано: ' + said);
     send('add', payload, function () { applyLocal(entry, -1); });
@@ -1332,7 +1351,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
   function openNote() {
     var a = parseInt(F.amount || '0', 10);
     var d = pickedDate(F.date);
-    setSheet('note', 'Пояснение', F.category + ' · ' + fmt(a) + ' ₽' + (F.src ? ' с накоплений' : ' из бюджета') + (d === S.today ? '' : ' · ' + dayWord(d)), 'На что потрачено', 'Записать', 200);
+    setSheet('note', 'Пояснение', F.category + ' · ' + fmt(a) + ' ₽' + (F.src ? POT[F.src].from : ' из лимита') + (d === S.today ? '' : ' · ' + dayWord(d)), 'На что потрачено', 'Записать', 200);
     var sugs = (S.suggestions && S.suggestions[F.category]) || [];
     $('sheet-sugs').innerHTML = sugs.map(function (s) { return '<button class="chip" data-note="' + esc(s) + '">' + esc(s) + '</button>'; }).join('');
     $('sheet-sugs').hidden = !sugs.length;
@@ -1374,7 +1393,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
   function confirmSheet() {
     if (sheetMode === 'habit') { confirmHabit(); return; }
     if (sheetMode === 'rename') { confirmRename(); return; }
-    if (sheetMode === 'savSet' || sheetMode === 'savAdd') { confirmSavings(); return; }
+    if (sheetMode === 'pot') { confirmPot(); return; }
     var v = $('sheet-input').value.trim();
     if (!v) { sheetError('Напишите, на что потрачено'); return; }
     closeNote(); save(v);
@@ -1447,8 +1466,8 @@ h2+.rz-e{border-top:0;padding-top:4px}
   /* ---------- отрисовка ---------- */
   function entryRow(e, opts) {
     opts = opts || {};
-    var label = isMove(e) ? '' : e.kind === 'savings' ? TAG.savings : TAG_CAT[e.category] || TAG[e.kind];
-    var tag = (e.impulse ? '<span class="tag imp">импульс</span>' : '') + (label && (!e.impulse || e.kind === 'savings') ? '<span class="tag ' + e.kind + '">' + label + '</span>' : '');
+    var label = isMove(e) ? '' : POT[e.kind] ? TAG[e.kind] : TAG_CAT[e.category] || TAG[e.kind];
+    var tag = (e.impulse ? '<span class="tag imp">импульс</span>' : '') + (label && (!e.impulse || POT[e.kind]) ? '<span class="tag ' + e.kind + '">' + label + '</span>' : '');
     var inner = '<span class="er">' +
       (opts.date ? '<span class="er-date">' + shortDate(e.date) + '</span>' : '') +
       '<span>' + esc(e.category) + tag + '</span>' +
@@ -1467,7 +1486,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
   function render() {
     if (!S) return;
     applyHabNames(); fhApply();
-    renderHero(); renderForm(); renderToday(); renderWeek(); renderSavings(); renderMonth(false); renderHabits();
+    renderHero(); renderForm(); renderToday(); renderWeek(); renderPots(); renderMonth(false); renderHabits();
   }
 
   function renderHero() {
@@ -1483,34 +1502,37 @@ h2+.rz-e{border-top:0;padding-top:4px}
     $('hero-fill').style.transform = 'scaleX(' + Math.min(1, L ? spent / L : 0) + ')';
   }
 
-  /* ---------- накопления ---------- */
-  // S.savings: undefined – сервер ещё не умеет, null – сумма не вписана, { left } – остаток. Вписанное уменьшают траты с накоплений
-  function renderSavings() {
-    var v = S.savings, m = S.months[0];
-    $('sav-card').hidden = v === undefined;
-    if (v === undefined) return;
-    $('sav-num').hidden = $('sav-add').hidden = !v;
-    if (v) $('sav-left').textContent = (v.left < 0 ? '–' : '') + fmt(Math.abs(v.left));
-    $('sav-sub').textContent = v ? 'за ' + m.label.split(' ')[0] + ' взято ' + fmt(m.savings) + ' ₽' : 'Впишите, сколько накоплено: траты с накоплений будут вычитаться';
-    $('sav-set').textContent = v ? 'Изменить' : 'Вписать сумму';
+  /* ---------- остаток зарплаты и накопления ---------- */
+  function renderPots() {
+    var m = S.months[0];
+    $('sav-card').hidden = S.savings === undefined;
+    Object.keys(POT).forEach(function (k) {
+      var v = S[k], id = 'pot-' + k;
+      $(id + '-num').innerHTML = v ? (v.left < 0 ? '–' : '') + fmt(Math.abs(v.left)) + '<small>₽</small>' : '';
+      $(id + '-sub').textContent = v ? 'за ' + m.label.split(' ')[0] + ' взято ' + fmt(m[k] || 0) + ' ₽' : POT[k].none;
+      var b = $('sav-card').querySelectorAll('[data-pot="' + k + '"]');
+      b[0].hidden = !v; b[1].textContent = v ? 'Изменить' : 'Вписать сумму';
+    });
   }
-  function openSavings(mode) {
+  var potKey = '', potMode = '';
+  function openPot(k, mode) {
     if (!S) return;
-    if (mode === 'savAdd') setSheet(mode, 'Пополнить накопления', 'Сейчас ' + fmt(S.savings.left) + ' ₽. Лимит недели не изменится', 'Сколько отложили, ₽', 'Пополнить', 13);
-    else setSheet(mode, 'Сколько накоплено', 'Сумма на сейчас: уже записанные траты из неё не вычтутся', 'Сумма, ₽', 'Сохранить', 13);
+    potKey = k; potMode = mode;
+    if (mode === 'add') setSheet('pot', POT[k].add, 'Сейчас ' + (S[k].left < 0 ? '–' : '') + fmt(Math.abs(S[k].left)) + ' ₽. Лимит недели не изменится', POT[k].addPh, 'Пополнить', 13);
+    else setSheet('pot', POT[k].set, (k === 'salary' ? 'Без лимита на неделю. ' : '') + 'Сумма на сейчас: уже записанные траты из неё не вычтутся', 'Сумма, ₽', 'Сохранить', 13);
     $('sheet-input').inputMode = 'numeric';
     $('sheet-sugs').innerHTML = ''; $('sheet-sugs').hidden = true;
     openSheet();
   }
-  function confirmSavings() {
-    var d = $('sheet-input').value.replace(/\D/g, ''), a = Number(d), add = sheetMode === 'savAdd';
+  function confirmPot() {
+    var d = $('sheet-input').value.replace(/\D/g, ''), a = Number(d), k = potKey, add = potMode === 'add';
     if (!d || (add && !a)) { sheetError('Введите сумму'); return; }
     if (a > 1e9) { sheetError('Слишком большая сумма'); return; }
-    var was = S.savings;
+    var was = S[k];
     closeNote();
-    S.savings = { left: add ? was.left + a : a };
-    render(); haptic('success'); toast(add ? 'Накопления пополнены на ' + fmt(a) + ' ₽' : 'Накопления: ' + fmt(a) + ' ₽');
-    send('savings', { mode: add ? 'add' : 'set', amount: a }, function () { S.savings = was; });
+    S[k] = { left: add ? was.left + a : a };
+    render(); haptic('success'); toast(add ? 'Пополнено на ' + fmt(a) + ' ₽' : POT[k].set + ': ' + fmt(a) + ' ₽');
+    send('savings', { pot: k, mode: add ? 'add' : 'set', amount: a }, function () { S[k] = was; });
   }
 
   function renderToday() {
@@ -1585,6 +1607,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
       ['На жизнь', fmt(m.living) + ' ₽'],
       ['Импульсивные', fmt(m.impulse) + ' ₽ · ' + impPct + '%'],
       ['Семейные выходные', fmt(m.weekend) + ' ₽'],
+      ['С остатка зарплаты', m.salaryCount ? fmt(m.salary) + ' ₽ · ' + m.salaryCount + ' ' + plural(m.salaryCount, 'раз', 'раза', 'раз') : 'ни разу'],
       ['С накоплений', m.savingsCount ? fmt(m.savings) + ' ₽ · ' + m.savingsCount + ' ' + plural(m.savingsCount, 'раз', 'раза', 'раз') : 'ни разу']
     ];
     $('m-rows').innerHTML = rows.map(function (r) { return '<div class="mrow"><span>' + r[0] + '</span><span class="num">' + r[1] + '</span></div>'; }).join('');
@@ -4519,7 +4542,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
       weekLabel: label, monthLabel: months[0].label, dayIndex: dow, daysLeft: 7 - dow,
       todayEntries: tDay.entries.map(function (e) { return Object.assign({}, e); }), todayMarkedNoSpend: tDay.noSpend,
       week: { living: living, impulse: impulse, weekend: weekend, left: 11000 - living, noSpendDays: dow > 2 ? 1 : 0, days: days },
-      month: months[0], months: months, savings: null,
+      month: months[0], months: months, savings: null, salary: null,
       entryDates: days.filter(function (d, i) { return i <= dow && (d.entries.length || d.noSpend); }).map(function (d) { return d.date; })
         .concat([addDays(ws, -1), addDays(ws, -2), addDays(ws, -4), addDays(ws, -6)]).sort(),
       suggestions: { 'Себе': ['книга', 'футболка'], 'Здоровье': ['аптека', 'анализы', 'стоматолог'], 'Выходные': ['кафе с семьёй', 'фастфуд на прогулке'], 'Другое': ['подарок коллеге'], 'С накоплений': ['не хватило до зарплаты'] },
