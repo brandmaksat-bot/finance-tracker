@@ -166,8 +166,9 @@ main{max-width:480px;margin:0 auto;padding:calc(var(--tp) + var(--ft)) 16px calc
 .days button:disabled{cursor:default}
 .daybox{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .daybox .h3{font-size:15px;font-weight:600}
-.daybox .row-top{min-height:30px}
-.day-sum{font-size:22px;line-height:28px;font-weight:600;color:var(--ink);white-space:nowrap}
+.daybox .row-top{min-height:40px}
+.day-sum{padding:7px 10px 3px;border-radius:12px;background:var(--sunk-press);font-size:22px;line-height:28px;font-weight:600;color:var(--ink);white-space:nowrap}
+.day-sum:empty{display:none}
 .day-sum small{font-size:16px;font-weight:500;color:var(--ink3);margin-left:4px}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
 .tile{background:var(--sunk);border-radius:14px;padding:10px 12px}
