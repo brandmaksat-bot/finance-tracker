@@ -633,67 +633,44 @@ html[data-theme="dark"] .sum-r.ok b{color:#63C79B}html[data-theme="dark"] .sum-r
 /* ---------- Доп и разбор дня ---------- */
 .bk{display:inline-flex;align-items:center;gap:4px;height:44px;padding:0 14px 0 6px;margin:0 0 6px -8px;font-size:16px;font-weight:500}
 .bk svg{width:22px;height:22px}
-.rz-h{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--ink2)}
-.rz-n{font-size:24px;font-weight:600;letter-spacing:-.015em;line-height:1.25;margin:4px 0 2px}
-.rz-if{font-size:14px;color:var(--ink2)}
-.rz-q{font-size:19px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
-.rz-ask{margin:12px 0;padding:12px 14px;border-radius:14px;background:var(--sunk)}
-.rz-ask p{margin:6px 0 0;font-size:14px;color:var(--ink2)}
-.rz-ask p span{color:var(--ink);font-weight:500}
-.rz-t{font-weight:500;margin-top:2px;overflow-wrap:anywhere}
-.rz-b{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-.rz-row{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:500}
+.rz-goal{background:var(--ok);color:var(--card)}
+.rz-gh{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:500}
+.rz-gh button{width:44px;height:44px;margin:-12px -12px -12px 0;display:grid;place-items:center}
+.rz-gh svg{width:18px;height:18px}
+.rz-gt{font-size:21px;font-weight:600;letter-spacing:-.01em;line-height:1.3;margin-top:6px;overflow-wrap:anywhere}
+.rz-gn{margin-top:14px;font-size:16px;font-weight:500}
+.rz-gn b{font-size:40px;font-weight:600;letter-spacing:-.03em;line-height:1;margin-right:2px}
+.rz-goal .track{margin-top:10px;height:8px;border-radius:4px;background:color-mix(in srgb,var(--card) 28%,transparent)}
+.rz-goal .fill{background:var(--card)}
+.rz-goal .save{margin-top:14px;background:var(--card);color:var(--ink)}
+.rz-w{display:flex;justify-content:space-between;margin-bottom:14px}
+.rz-w span{flex:1;text-align:center;font-size:12px;color:var(--ink2)}
+.rz-w i{display:grid;place-items:center;width:30px;height:30px;margin:5px auto 0;border-radius:50%;background:var(--sunk);color:var(--card)}
+.rz-w svg{width:16px;height:16px}
+.rz-w .f i{background:none;border:1.5px dashed var(--line)}
+.rz-w .y i{background:var(--ok);border:0}
+.rz-w .t{color:var(--ink);font-weight:600}
+.rz-w .t i{box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--ink)}
+.rz-in{display:block;width:100%;border:0;outline:0;resize:none;overflow:hidden;background:none;color:inherit;font:inherit;font-size:18px;line-height:1.45;padding:0;border-radius:0}
+.rz-in::placeholder{color:var(--ink3);opacity:1}
+.rz-m{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rz-m button{min-height:48px;padding:6px 10px;border-radius:14px;background:var(--sunk);font-weight:500}
+.rz-m button:last-child{grid-column:1/3}
+.rz-m button.on{background:var(--ink);color:var(--bg)}
 .rz-link{min-height:44px;margin:-12px 0;color:var(--ink2);font-size:14px;font-weight:400;text-decoration:underline;text-underline-offset:3px}
-.sheet-actions .rz-calm{flex:1}
-.rz-5{display:flex;gap:8px;margin-top:10px}
-.rz-5 i{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:1.5px dashed var(--ink3)}
-.rz-5 i.y{background:var(--ok);color:var(--card);border:0}
-.rz-5 i.n{background:var(--bad-soft);color:var(--bad);border:0}
-.rz-5 svg{width:20px;height:20px}
-.rz-r{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:11px 0;border-top:1px solid var(--line)}
-h2+.rz-r{border-top:0}
-.rz-r u{flex:none;width:28px;height:28px;border-radius:50%;background:var(--sunk);text-decoration:none;font-size:14px;font-weight:600;display:grid;place-items:center;color:var(--ink2)}
-.rz-r.on u{background:var(--ink);color:var(--bg)}
-.rz-r.ok u{background:var(--ok);color:var(--card)}
-.rz-r u svg{width:16px;height:16px}
-.rz-r small{display:block;font-size:13px;color:var(--ink2)}
-.rz-r b{font-weight:500}
+.rz-del{display:block;margin:8px auto 0;padding:0 16px}
+.rz-e{padding:12px 0;border-top:1px solid var(--line)}
+h2+.rz-e{border-top:0;padding-top:4px}
+.rz-e small{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px;color:var(--ink2);margin-bottom:3px}
+.rz-e p{margin:0;line-height:1.45;overflow-wrap:anywhere}
+.rz-e .g{margin-top:6px;font-size:14px;color:var(--ink2)}
 .rz-title{font-size:22px;font-weight:600;letter-spacing:-.01em;line-height:1.25;margin:4px 0 14px}
-.rz-title:empty{display:none}
 .rz-l{font-size:15px;font-weight:600;margin:20px 0 8px}
-.rz-title+.rz-l{margin-top:6px}
-.rz-s{font-size:13px;color:var(--ink2);margin:16px 0 8px}
-.rz-ta{display:block;height:auto;min-height:88px;padding:11px 14px;line-height:1.4;background:var(--card);color:inherit;font:inherit;font-size:16px;resize:none}
+.rz-ta{display:block;height:auto;padding:11px 14px;line-height:1.4;background:var(--card);color:inherit;font:inherit;font-size:16px;resize:none}
+.rz-ch{margin-top:10px}
 .rz-ch .chip{height:40px;border-radius:20px;background:var(--card)}
 .rz-ch .chip.on{background:var(--ink)}
-.rz-box{background:var(--card);border-radius:var(--r);padding:6px 16px}
-.rz-box.rz-pad{padding:14px 16px}
-.rz-st{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0}
-.rz-st+.rz-st{border-top:1px solid var(--line)}
-.rz-pm{display:flex;align-items:center;gap:12px}
-.rz-pm button{width:44px;height:44px;border-radius:50%;background:var(--sunk);font-size:22px;line-height:1}
-.rz-pm button:disabled{opacity:.4}
-.rz-pm b{font-size:20px;min-width:24px;text-align:center}
-.rz-2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
-.rz-2 button{height:46px;border-radius:14px;border:1px solid var(--line);font-weight:500}
-.rz-2 button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.rz-foot{margin-top:24px}
-.rz-big{text-align:center;padding:64px 8px 40px}
-.rz-big p{margin:0;font-size:16px;color:var(--ink2)}
-.rz-big h2{font-size:28px;line-height:1.25;font-weight:600;letter-spacing:-.015em;margin:14px 0 40px;overflow-wrap:anywhere}
-.rz-3{display:flex;justify-content:center;gap:12px}
-.rz-3 i{width:52px;height:52px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;color:transparent}
-.rz-3 i.on{background:var(--ok);border-color:var(--ok);color:var(--card)}
-.rz-3 svg{width:24px;height:24px}
-.rz-c{text-align:center;padding:26px 16px}
-.rz-c .rz-5{justify-content:center;gap:10px;margin:20px 0 14px}
-.rz-c .rz-5 i{width:50px;height:50px}
-.rz-num{font-size:34px;font-weight:600;letter-spacing:-.02em}
-.rz-p{margin:14px 2px 0;font-size:16px;line-height:1.45}
-.rz-tk+.rz-tk{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
-.rz-e{margin-bottom:8px}
-.rz-e p{margin:8px 0 0;overflow-wrap:anywhere}
-.rz-e p span{color:var(--ink2)}
+.rz-foot{margin-top:12px}
 [hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="books/books.css?v=17">
@@ -874,7 +851,7 @@ h2+.rz-r{border-top:0}
 <script src="arabic/map.js?v=9"></script>
 <script src="arabic/stage.js?v=5"></script>
 <script src="arabic/fit.js?v=2"></script>
-<script src="arabic/razbor.js"></script>
+<script src="arabic/razbor.js?v=2"></script>
 <script src="books/books.js?v=16"></script>
 <script>
 (function () {
@@ -4362,6 +4339,12 @@ h2+.rz-r{border-top:0}
   var VIEWS = { add: ['view-add', 'tab-add'], summary: ['view-sum', 'tab-sum'], dop: ['view-dp', 'tab-ar'], arabic: ['view-ar', 'tab-ar'], razbor: ['view-rz', 'tab-ar'], books: ['view-bk', 'tab-ar'] };
   var SECT = { arabic: 1, razbor: 1, books: 1 }; // разделы внутри «Доп»: вместо вкладок – «Назад»
   var curView = 'add';
+  // Сервер узнаёт только дату: по ней бот решает, напоминать ли вечером о разборе
+  var rzSent = '';
+  function rzClosed(d) {
+    if (DEMO || rzSent === d) return;
+    rzSent = d; api('razborDone', { date: d }).catch(function () { rzSent = ''; });
+  }
   function dopText() { $('dp-rz-sub').textContent = RZ.menuText(); }
   function dopShelf() { if (curView === 'dop') BK.menu($('dp-bk-art'), $('dp-bk-sub')); }
   // Карточка «Занятия»: время года запоминается с прошлого захода; если его ещё нет – сначала узнаём, где остановился сюжет
@@ -4493,7 +4476,7 @@ h2+.rz-r{border-top:0}
     $('dp-rz').addEventListener('click', function () { show('razbor'); });
     $('dp-bk').addEventListener('click', function () { show('books'); });
     Array.prototype.forEach.call(document.querySelectorAll('[data-back]'), function (b) { b.addEventListener('click', function () { show('dop'); }); });
-    RZ.init({ demo: DEMO, esc: esc, open: arOpen, body: arBody, prog: arProg, close: arClose, toast: toast, haptic: haptic, title: function (t) { $('ar-ov-title').textContent = t; } });
+    RZ.init({ demo: DEMO, esc: esc, open: arOpen, body: arBody, prog: arProg, close: arClose, toast: toast, haptic: haptic, closed: rzClosed });
     BK.init({ demo: DEMO, toast: toast, haptic: haptic, exit: function () { show('dop'); } });
     $('ar-x').addEventListener('click', arClose);
     document.addEventListener('visibilitychange', function () { if (document.hidden) arFlush().catch(function () {}); else { fhTry = 0; fhFlush(); } });
