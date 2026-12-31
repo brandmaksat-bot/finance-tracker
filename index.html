@@ -166,6 +166,9 @@ main{max-width:480px;margin:0 auto;padding:calc(var(--tp) + var(--ft)) 16px calc
 .days button:disabled{cursor:default}
 .daybox{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .daybox .h3{font-size:15px;font-weight:600}
+.daybox .row-top{min-height:30px}
+.day-sum{font-size:22px;line-height:28px;font-weight:600;color:var(--ink);white-space:nowrap}
+.day-sum small{font-size:16px;font-weight:500;color:var(--ink3);margin-left:4px}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
 .tile{background:var(--sunk);border-radius:14px;padding:10px 12px}
 .tile b{display:block;font-size:20px;font-weight:600;margin-top:2px;white-space:nowrap}
@@ -729,7 +732,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
       <div class="bars" id="bars"></div>
       <div class="days" id="days"></div>
       <div class="daybox" id="daybox">
-        <div class="row-top"><span class="h3" id="day-title"></span><span class="label num" id="day-sum"></span></div>
+        <div class="row-top"><span class="h3" id="day-title"></span><span class="day-sum num" id="day-sum"></span></div>
         <div id="day-list" style="margin-top:4px"></div>
       </div>
       <div class="tiles">
@@ -1478,7 +1481,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
     var dd = day.date.split('-');
     $('day-title').textContent = (selDay === S.dayIndex ? 'Сегодня' : DAYS_FULL[selDay]) + ', ' + Number(dd[2]) + ' ' + MONTHS_GEN[Number(dd[1]) - 1];
     var total = day.entries.reduce(function (s, e) { return s + (e.kind === 'savings' ? 0 : e.amount); }, 0);
-    $('day-sum').textContent = day.entries.length ? fmt(total) + ' ₽' : '';
+    $('day-sum').innerHTML = day.entries.length ? fmt(total) + '<small>₽</small>' : '';
     $('day-list').innerHTML = day.entries.length
       ? day.entries.map(function (e) { return entryRow(e, { deletable: true }); }).join('')
       : '<div class="empty">' + (day.noSpend ? 'Отмечен день без трат' : 'Трат не записано') + '</div>';
