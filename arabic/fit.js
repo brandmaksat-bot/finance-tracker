@@ -172,7 +172,10 @@
       if (!ST.br) ST.br = { lv: 0, at: '', no: '' };
       BLOG = String(v.fit_b || '').split(',').filter(Boolean).map(function (x) { return '20' + x.slice(0, 2) + '-' + x.slice(2, 4) + '-' + x.slice(4, 6); });
       LOG = unpackLog(v.fit_l); MEAS = unpackMeas(v.fit_m);
-      if (decay()) saveState().catch(function () {});
+      // до 31.12.2026 истории не было: текущий день отдыха считаем действующим с этой недели, раньше – воскресенье
+      var seed = s && s.v === 1 && !ST.rh, td = today();
+      if (seed) ST.rh = ST.rest === 6 ? [[ST.start, 6]] : [[ST.start, 6], [addDays(td, -dow(td)), ST.rest]];
+      if (decay() || seed) saveState().catch(function () {});
       ready = true; loadErr = '';
     }).catch(function (e) { loadErr = e.message; loadP = null; }).then(function () { if (D.rerender) D.rerender(); });
     return loadP;
@@ -198,7 +201,20 @@
 
   /* ---------- план недели ---------- */
   function doneOn(d) { return LOG.filter(function (x) { return x.d === d; })[0] || null; }
-  function isRest(d) { return dow(d) === ST.rest; }
+  // ST.rh – история дня отдыха: [[с какой даты, день недели], …]; перенос не меняет прошедшие недели
+  function restDow(d) {
+    var r = ST.rh && ST.rh.length ? ST.rh[0][1] : ST.rest;
+    (ST.rh || []).forEach(function (x) { if (x[0] <= d) r = x[1]; });
+    return r;
+  }
+  function isRest(d) { return dow(d) === restDow(d); }
+  function setRest(i) {
+    var td = today(), was = ST.rh || [[ST.start, ST.rest]];
+    ST.rh = was.filter(function (x) { return x[0] < td; });
+    if (!ST.rh.length || ST.rh[ST.rh.length - 1][1] !== i) ST.rh.push([td, i]);
+    ST.rh = ST.rh.slice(-20);
+    ST.rest = i;
+  }
   function todayPlan() {
     var td = today(), dn = doneOn(td);
     if (dn) return { t: dn.t, done: true };
@@ -791,12 +807,12 @@
         '<div class="mh">Диван или стул</div><div class="chips" id="fit-sofa"><button data-v="0" class="' + (ST.sofa === false ? 'on' : '') + '">Нет</button><button data-v="1" class="' + (ST.sofa !== false ? 'on' : '') + '">Есть</button></div>' +
         '<div class="tip2">Без них упражнения заменяются на такие же по сложности, норма и ступень сохраняются.</div>' +
         '<button class="fbtn" id="fit-sclose">Готово</button></div>');
-      Array.prototype.forEach.call(document.querySelectorAll('#fit-rest button'), function (b) { b.onclick = function () { ST.rest = Number(b.getAttribute('data-i')); draw(); }; });
+      Array.prototype.forEach.call(document.querySelectorAll('#fit-rest button'), function (b) { b.onclick = function () { setRest(Number(b.getAttribute('data-i'))); draw(); }; });
       Array.prototype.forEach.call(document.querySelectorAll('#fit-bar button'), function (b) { b.onclick = function () { ST.bar = b.getAttribute('data-v') === '1'; draw(); }; });
       Array.prototype.forEach.call(document.querySelectorAll('#fit-db button'), function (b) { b.onclick = function () { ST.db = b.getAttribute('data-v') === '1'; draw(); }; });
       Array.prototype.forEach.call(document.querySelectorAll('#fit-sofa button'), function (b) { b.onclick = function () { ST.sofa = b.getAttribute('data-v') === '1'; draw(); }; });
       document.getElementById('fit-sclose').onclick = function () {
-        saveState().then(function () { D.close(); }).catch(function (e) { D.toast(e.message, true); });
+        saveState().then(function () { D.close(); if (D.rerender) D.rerender(); }).catch(function (e) { D.toast(e.message, true); });
       };
     }
     draw();
@@ -986,6 +1002,7 @@
     init: function (deps) { D = deps; injectCss(); },
     _pose: drawPose, load: load, card: card, bind: bind, quest: quest,
     gate: gate, liveBonus: liveBonus, keepBonus: keepBonus, pastBonus: pastBonus, tname: tname,
-    ready: function () { return ready; }
+    ready: function () { return ready; },
+    restOn: function (d) { return ready && d >= ST.start && isRest(d); }
   };
 })();

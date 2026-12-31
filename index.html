@@ -214,6 +214,7 @@ main{max-width:480px;margin:0 auto;padding:calc(var(--tp) + var(--ft)) 16px calc
 .hcheck{flex:0 0 36px;height:36px;border-radius:11px;border:1.5px solid var(--line);display:inline-flex;align-items:center;justify-content:center;color:transparent;transition:background .15s,border-color .15s,color .15s,transform .08s}
 .hcheck svg{width:19px;height:19px}
 .hcheck.on{background:var(--ok);border-color:var(--ok);color:var(--card)}
+.hcheck.rest{color:var(--ink3)}
 .hcheck:active{transform:scale(.94)}
 .hname{flex:1;min-width:0;font-weight:500;overflow-wrap:anywhere;text-align:left;min-height:44px;margin:-4px 0}
 .hm-t{display:flex;align-items:center;gap:2px;max-width:100%}
@@ -872,7 +873,7 @@ h2+.rz-r{border-top:0}
 <script src="arabic/fx.js?v=2"></script>
 <script src="arabic/map.js?v=9"></script>
 <script src="arabic/stage.js?v=5"></script>
-<script src="arabic/fit.js"></script>
+<script src="arabic/fit.js?v=2"></script>
 <script src="arabic/razbor.js"></script>
 <script src="books/books.js?v=16"></script>
 <script>
@@ -1589,6 +1590,7 @@ h2+.rz-r{border-top:0}
 
   /* ---------- привычки ---------- */
   var CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  var MOON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>';
   var CROSS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
   var PEN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg>';
@@ -1672,6 +1674,8 @@ h2+.rz-r{border-top:0}
     var mon = addDays(S.today, -dow(S.today));
     return h.dates.filter(function (d) { return d >= mon && d <= S.today; }).length;
   }
+  // Выходной по плану тренировок (день отдыха из настроек Мансура)
+  function habRest(h, date) { return !!habWeekMax(h) && !!(window.FIT && FIT.restOn && FIT.restOn(date)); }
   function renderHabits() {
     renderDaySeg('hab-day', habDate);
     if (!S.habits) { habLoading($('hab-list')); return; }
@@ -1679,11 +1683,11 @@ h2+.rz-r{border-top:0}
     $('hab-day').hidden = !hs.length;
     if (!hs.length) { $('hab-list').innerHTML = '<div class="empty">Добавьте первую привычку кнопкой «+» – например, зарядку или 20 страниц книги.</div>'; return; }
     $('hab-list').innerHTML = hs.map(function (h) {
-      var done = h.dates.indexOf(date) >= 0, streak = habStreak(h.dates, S.today), wk = habWeekly(h);
+      var done = h.dates.indexOf(date) >= 0, streak = habStreak(h.dates, S.today), wk = habWeekly(h), rest = !done && habRest(h, date);
       return '<div class="hrow">' +
-        '<button class="hcheck' + (done ? ' on' : '') + '" data-id="' + esc(h.id) + '" aria-pressed="' + done + '" aria-label="' + esc(h.name) + ': отметить за ' + dayWord(date) + '">' + CHECK_SVG + '</button>' +
+        '<button class="hcheck' + (done ? ' on' : rest ? ' rest' : '') + '" data-id="' + esc(h.id) + '" aria-pressed="' + done + '" aria-label="' + esc(h.name) + (rest ? ', выходной' : '') + ': отметить за ' + dayWord(date) + '">' + (rest ? MOON_SVG : CHECK_SVG) + '</button>' +
         '<button class="hname" data-ren="' + esc(h.id) + '" aria-label="' + esc(h.name) + ': переименовать">' + esc(h.name) + '</button>' +
-        (wk != null ? '<span class="hs num' + (wk ? '' : ' zero') + '"><b>' + wk + '</b>из ' + habWeekMax(h) + ' на неделе</span>' :
+        (wk != null ? '<span class="hs num' + (wk ? '' : ' zero') + '">' + (rest ? 'выходной · ' : '') + '<b>' + wk + '</b>из ' + habWeekMax(h) + (rest ? '' : ' на неделе') + '</span>' :
         '<span class="hs num' + (streak ? '' : ' zero') + '"><b>' + streak + '</b>' + plural(streak, 'день', 'дня', 'дней') + ' подряд</span>') +
         '</div>';
     }).join('');
@@ -1879,7 +1883,7 @@ h2+.rz-r{border-top:0}
     if (fitOn || !window.FIT) return;
     fitOn = true;
     FIT.init({ demo: DEMO, today: studyDay, esc: esc, art: function () { return arArt().then(function () { return ARA; }); },
-      open: arOpen, body: arBody, prog: arProg, close: arClose, toast: toast, haptic: haptic, rerender: function () { if (AR && ARC) arRender(); }, habitDone: fitHabit });
+      open: arOpen, body: arBody, prog: arProg, close: arClose, toast: toast, haptic: haptic, rerender: function () { if (AR && ARC) arRender(); if (S) render(); }, habitDone: fitHabit });
   }
   // Привычки «Тренировка» и «Дыхание и голос» отмечаются сами после занятия (полного или сокращённого).
   // Отметка видна сразу и лежит в очереди localStorage, пока сервер её не подтвердит: обрыв связи её не теряет
@@ -4500,6 +4504,7 @@ h2+.rz-r{border-top:0}
       fatal('Не задан адрес сервера. Откройте трекер кнопкой в чате с ботом.'); return;
     }
     loadHabNames(); loadCats();
+    fitInit(); if (window.FIT) FIT.load(); // выходной виден в привычках и без захода в «Занятия»
     var cached = loadCache();
     if (cached && cached.months) { S = cached; render(); }
     api('state').then(function (data) {
