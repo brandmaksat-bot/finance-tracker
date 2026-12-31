@@ -868,7 +868,7 @@ h2+.rz-r{border-top:0}
 </div>
 <div id="toast"></div>
 
-<script src="arabic/dice.js?v=1"></script>
+<script src="arabic/dice.js?v=2"></script>
 <script src="arabic/fx.js?v=2"></script>
 <script src="arabic/map.js?v=9"></script>
 <script src="arabic/stage.js?v=5"></script>
@@ -3824,22 +3824,23 @@ h2+.rz-r{border-top:0}
     setTimeout(function () { if (!once && arStgOn()) $('ar-ov').addEventListener('click', go); }, arStill() ? 300 : n * 260 + 300);
     setTimeout(go, arStill() ? 2500 : n * 260 + 2600);
   }
-  // Стол с кубиком: зажал – трясёт (и уходит запрос на бросок), отпустил – летит, взмах задаёт направление
+  // Стол с кубиком: зажал – трясётся и идёт за пальцем (уходит запрос на бросок), отпустил – падает, взмах бросает дальше
   function arDiceTray(ask) {
-    $('ar-out').innerHTML = '<div class="tray pxf" id="ar-tray"><canvas id="ar-dice" tabindex="0" role="button" aria-label="Бросить кубик"></canvas><div class="tray-h" id="ar-dice-h">Зажмите, потрясите и отпустите</div></div><div id="ar-res"></div>';
-    var cv = $('ar-dice'), d = DICE.create(cv), from = null, asked = false;
+    $('ar-out').innerHTML = '<div class="tray pxf" id="ar-tray"><canvas id="ar-dice" tabindex="0" role="button" aria-label="Бросить кубик"></canvas><div class="tray-h" id="ar-dice-h">Зажмите, водите над доской и отпустите</div></div><div id="ar-res"></div>';
+    var cv = $('ar-dice'), d = DICE.create(cv), held = false, asked = false;
     d.onhit = function (f) {
       try { window.Telegram.WebApp.HapticFeedback.impactOccurred(f > 0.6 ? 'heavy' : f > 0.25 ? 'medium' : 'light'); } catch (e) {}
     };
     function down(x, y) {
-      if (asked) return; asked = true; from = [x, y];
-      $('ar-dice-h').textContent = ''; d.press(); ask();
+      if (asked) return; asked = held = true;
+      $('ar-dice-h').textContent = ''; if (x != null) at(x, y); d.press(); ask();
     }
-    function up(x, y) { if (from) { d.release(x - from[0], y - from[1]); from = null; } }
+    function at(x, y) { var b = cv.getBoundingClientRect(); d.move((x - b.left) / b.width, (y - b.top) / b.height); }
+    function up() { if (held) { held = false; d.release(); } }
     cv.onpointerdown = function (e) { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) {} down(e.clientX, e.clientY); };
-    cv.onpointerup = function (e) { up(e.clientX, e.clientY); };
-    cv.onpointercancel = function () { up(0, 0); };
-    cv.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); down(0, 0); up(0, 0); } };
+    cv.onpointermove = function (e) { if (held) at(e.clientX, e.clientY); };
+    cv.onpointerup = cv.onpointercancel = up;
+    cv.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); down(); up(); } };
     if ($('ar-tray').scrollIntoView) $('ar-tray').scrollIntoView({ behavior: arStill() ? 'auto' : 'smooth', block: 'center' });
     return d;
   }

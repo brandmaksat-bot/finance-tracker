@@ -1,13 +1,15 @@
 /* Объёмный бросок d20: икосаэдр с физикой падает на стол, рисуется крупными пикселями на canvas.
    Число заранее известно (его даёт сервер): траектория считается честно, а нумерация граней поворачивается
    так, чтобы на верхней грани оказалось это число. Библиотек нет.
-   DICE.create(canvas, { manual }) → { press(), release(dx, dy), result(n), show(n), onrest, onhit, step(dt), state } */
+   DICE.create(canvas, { manual }) → { press(), move(u, v), release(), result(n), show(n), onrest, onhit, step(dt), state }
+   move – где палец, в долях ширины и высоты холста: кубик идёт за ним над столом. Отпустили – сразу падает:
+   неподвижная рука роняет, взмах бросает. Ответ сервера ещё не пришёл – кубик крутится волчком на столе. */
 (function () {
   'use strict';
   var W = 176, H = 120;                       // размер кадра в «крупных» пикселях
   var TX = 3.7, TZ = 2.5, RIM = 0.55, G = 34; // полуразмеры стола, высота бортика, тяжесть
   var INERTIA = 0.29;                         // момент инерции сплошного икосаэдра при m = R = 1
-  var DT = 1 / 240;
+  var DT = 1 / 240, FOC = 205;
 
   /* --- геометрия --- */
   function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -15,6 +17,7 @@
   function norm(a) { var l = Math.sqrt(dot(a, a)) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
   function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
   function mix(a, b, k) { return a + (b - a) * k; }
+  function lim(x, m) { return Math.max(-m, Math.min(m, x)); }
   function ease(k) { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); }
   var P = (1 + Math.sqrt(5)) / 2;
   var V = [[-1, P, 0], [1, P, 0], [-1, -P, 0], [1, -P, 0], [0, -1, P], [0, 1, P], [0, -1, -P], [0, 1, -P], [P, 0, -1], [P, 0, 1], [-P, 0, -1], [-P, 0, 1]].map(norm);
@@ -133,18 +136,17 @@
       var a = cross(r, n); w[0] += a[0] * j / INERTIA; w[1] += a[1] * j / INERTIA; w[2] += a[2] * j / INERTIA;
     }
   }
-  // Бросок: перебираем чуть разные закрутки и берём ту, где цифра легла почти прямо и кубик не у бортика
-  function plan(p, q, dir, n) {
-    var best = null;
-    for (var k = 0; k < 60; k++) {
-      var sp = 11 + Math.random() * 3, a = Math.atan2(dir[1], dir[0]) + (Math.random() - 0.5) * 0.5;
-      var v = [Math.cos(a) * sp, 1 + Math.random() * 2, Math.sin(a) * sp];
-      var w = [v[2] * 1.3 + (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 12, -v[0] * 1.3 + (Math.random() - 0.5) * 10];
+  // Бросок со скоростью v0 и закруткой w0: перебираем чуть разные и берём тот, где цифра легла почти прямо
+  function plan(p, q, v0, w0, n) {
+    var best = null, t0 = Date.now(), ex = Math.max(1.9, Math.abs(p[0])), ez = Math.max(1, Math.abs(p[2]));
+    for (var k = 0; k < 60 && !(best && Date.now() - t0 > 30); k++) { // не дольше пары кадров: кубик падает сразу
+      var r = function (d) { return (Math.random() - 0.5) * d; };
+      var v = [v0[0] + r(1.6), v0[1], v0[2] + r(1.6)], w = [w0[0] + r(9), w0[1] + r(9), w0[2] + r(9)];
       var s = simulate(p, q, v, w); if (!s) continue;
       var end = level(s.q), top = topFace(end), m = mat(end), T = s.tr.length * DT;
       labelsFor(top, n).forEach(function (L) {
         var u = rot(m, V[L[top].up]), tilt = Math.abs(Math.atan2(u[0], -u[2]));
-        var bad = tilt * 3 + Math.max(0, Math.abs(s.p[0]) - 1.9) * 2 + Math.max(0, Math.abs(s.p[2]) - 1) * 2 + Math.max(0, 1.3 - T) * 3 + Math.max(0, T - 2.4) * 3;
+        var bad = tilt * 3 + Math.max(0, Math.abs(s.p[0]) - ex) * 2 + Math.max(0, Math.abs(s.p[2]) - ez) * 2 + Math.max(0, 0.6 - T) * 3 + Math.max(0, T - 2.4) * 3;
         if (!best || bad < best.bad) best = { bad: bad, sim: s, end: end, top: top, L: L, T: T };
       });
       if (best && best.bad < 0.45) break;
@@ -173,15 +175,27 @@
     opt = opt || {};
     cv.width = W; cv.height = H;
     var cx = cv.getContext('2d'), img = cx.createImageData(W, H), px = img.data, zb = new Float32Array(W * H);
-    var me = { state: 'hold', onrest: null, onhit: null, press: press, release: release, result: result, show: show, step: step, stop: function () { dead = true; } };
+    var me = { state: 'hold', onrest: null, onhit: null, press: press, move: move, release: release, result: result, show: show, step: step, stop: function () { dead = true; } };
     var t = 0, ts = 0, dead = false, last = 0, lastTick = 0, pos = [0, 2.1, 0.9], q = qn([0.8, 0.45, 0.3, 0.2]), L = BASE, cam = 0, glow = 0;
-    var want = null, dir = null, pl = null, hi = 0, dust = [], sparks = [], hold = [0, 2.1, 0.9], spinW = [0.5, 0.9, 0.25];
+    var want = null, pl = null, hi = 0, dust = [], sparks = [], hold = [0, 2.1, 0.9], spinW = [0.5, 0.9, 0.25];
+    var hand = hold.slice(), at0 = hold.slice(), vel = [0, 0, 0], w = [0, 0, 0], topV = null;
 
     function press() { if (me.state !== 'hold') return; me.state = 'shake'; ts = t; }
-    function release(dx, dy) {
-      if (me.state !== 'shake' || dir) return;
-      var l = Math.sqrt(dx * dx + dy * dy);
-      dir = l > 14 ? [dx / l, dy / l] : [(Math.random() - 0.5) * 0.9, -1];
+    function move(u, v) { // луч из камеры общего вида до высоты, на которой держат кубик; он чуть выше пальца
+      var c = Math.cos(0.98), n = Math.sin(0.98), a = (u - 0.5) * W / FOC, b = ((0.5 - v) * H + 10) / FOC;
+      var dy = -n + c * b, dz = -c - n * b, k = (hold[1] - 0.25 - n * 10.4) / Math.min(-0.2, dy);
+      hand = [lim(a * k, TX - 1.05), hold[1], lim(-0.3 + c * 10.4 + dz * k, TZ - 1.05)];
+    }
+    function release() {
+      if (me.state !== 'shake') return;
+      var l = Math.sqrt(vel[0] * vel[0] + vel[2] * vel[2]), k = l > 13 ? 13 / l : l < 1 ? 0 : 1;
+      vel = [vel[0] * k, 0, vel[2] * k]; w = [vel[2] * 1.3 + w[0] * 0.35, w[1] * 0.35, -vel[0] * 1.3 + w[2] * 0.35];
+      me.state = 'fall'; ts = t;
+    }
+    function throwIt() {
+      pl = plan(pos, q, vel, w, want);
+      if (!pl) { show(want); if (me.onrest) me.onrest(want); return; }
+      L = pl.L; hi = 0; me.state = 'fly'; ts = t;
     }
     function result(n) { want = n; }
     function show(n) { // без движения: сразу лежит нужной гранью
@@ -198,14 +212,23 @@
         q = spin(q, spinW, dt); pos = [hold[0], hold[1] + Math.sin(t * 2.4) * 0.12, hold[2]];
       } else if (me.state === 'shake') {
         k = Math.min(1, (t - ts) / 0.15);
-        q = spin(q, [Math.sin(t * 31) * 26 * k, Math.cos(t * 23) * 20 * k, Math.sin(t * 27 + 1) * 24 * k], dt);
-        pos = [hold[0] + Math.sin(t * 38) * 0.34 * k, hold[1] + Math.sin(t * 47 + 1) * 0.22 * k, hold[2] + Math.cos(t * 33) * 0.16 * k];
+        w = [Math.sin(t * 31) * 26 * k, Math.cos(t * 23) * 20 * k, Math.sin(t * 27 + 1) * 24 * k];
+        q = spin(q, w, dt);
+        var go = 1 - Math.exp(-dt * 24), was = at0.slice();
+        for (i = 0; i < 3; i++) { at0[i] += (hand[i] - at0[i]) * go; if (dt > 0) vel[i] = mix(vel[i], (at0[i] - was[i]) / dt, 1 - Math.exp(-dt * 30)); }
+        pos = [lim(at0[0] + Math.sin(t * 38) * 0.2 * k, TX - 1.02), at0[1] + Math.sin(t * 47 + 1) * 0.16 * k, lim(at0[2] + Math.cos(t * 33) * 0.12 * k, TZ - 1.02)];
         if (t - lastTick > 0.11) { lastTick = t; if (me.onhit) me.onhit(0.1); }
-        if (dir && want && t - ts > 0.45) {
-          pl = plan(pos, q, dir, want);
-          if (!pl) { show(want); if (me.onrest) me.onrest(want); return; }
-          L = pl.L; hi = 0; me.state = 'fly'; ts = t;
+      } else if (me.state === 'fall') {
+        if (want) return throwIt();
+        vel[1] -= G * dt; q = spin(q, w, dt); slide(dt, 0);
+        if (pos[1] <= 1) { // встал на вершину и закрутился волчком
+          pos[1] = 1; vel[1] = 0; me.state = 'top'; ts = t; if (me.onhit) me.onhit(0.6);
+          var m = mat(q); topV = 0; V.forEach(function (v, j) { if (rot(m, v)[1] < rot(m, V[topV])[1]) topV = j; });
         }
+      } else if (me.state === 'top') {
+        if (want) { w = [Math.cos(t * 5) * 6, 12, Math.sin(t * 5) * 6]; vel = [lim(vel[0] - pos[0], 3), 1.5, lim(vel[2] - pos[2], 3)]; return throwIt(); }
+        var d = rot(mat(q), V[topV]), g = [Math.cos(t * 5) * 0.16, -1, Math.sin(t * 5) * 0.16], ax = cross(d, norm(g));
+        q = spin(q, [ax[0] * 14, 17 * Math.min(1, (t - ts) / 0.15 + 0.3), ax[2] * 14], dt); slide(dt, 1.6);
       } else if (me.state === 'fly') {
         var at = t - ts, tr = pl.sim.tr, f = at / DT, a = tr[Math.min(tr.length - 1, Math.floor(f))];
         pos = [a[0], a[1], a[2]]; q = [a[3], a[4], a[5], a[6]];
@@ -230,9 +253,14 @@
       draw();
     }
 
+    function slide(dt, fr) { // едет по столу, от бортиков отскакивает
+      var k = Math.exp(-dt * fr);
+      for (var i = 0; i < 3; i++) pos[i] += vel[i] * dt;
+      [0, 2].forEach(function (i) { var e = (i ? TZ : TX) - 1; if (Math.abs(pos[i]) > e) { pos[i] = lim(pos[i], e); vel[i] *= -0.5; } vel[i] *= k; });
+    }
     function draw() {
       // Камера: общий вид стола → наезд на кубик, почти сверху
-      var tx = pos[0] * cam, tz = mix(-0.3, pos[2] - 0.05, cam), ty = mix(0.25, 1, cam), an = mix(0.98, 1.2, cam), D = mix(10.4, 5.3, cam), foc = 205;
+      var tx = pos[0] * cam, tz = mix(-0.3, pos[2] - 0.05, cam), ty = mix(0.25, 1, cam), an = mix(0.98, 1.2, cam), D = mix(10.4, 5.3, cam), foc = FOC;
       var eye = [tx, ty + Math.sin(an) * D, tz + Math.cos(an) * D], fw = norm(sub([tx, ty, tz], eye)), up = cross([1, 0, 0], fw);
       function proj(p) { var d = sub(p, eye), z = dot(d, fw); return [W / 2 + d[0] / z * foc, H / 2 - dot(d, up) / z * foc, 1 / z]; }
       function put(o, c) { px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255; }
