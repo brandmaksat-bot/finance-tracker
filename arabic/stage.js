@@ -30,12 +30,24 @@
     return o;
   }
   var CROWD = ['kup1', 'lav1', 'shak1', 'kup2', 'lav2', 'kup3', 'shak2', 'lav3', 'lav4', 'shak3'];
-  function crowdOf(c) { // места зрителей: ряды со сдвигом, всегда одни и те же
-    var l = [], s = 11, r = function () { s = s * 16807 % 2147483647; return s / 2147483647; }, w = c.a[1] - c.a[0], d = c.b[1] - c.b[0], rows = Math.max(1, Math.round(Math.sqrt(c.n * d / w * 1.6))), per = Math.ceil(c.n / rows);
-    for (var i = 0; i < c.n; i++) { var q = i % per, k = Math.floor(i / per); l.push([c.a[0] + (q + .5 + (k % 2) * .4 - .2 + (r() - .5) * .35) * w / per, c.b[0] + (rows > 1 ? k * d / (rows - 1) : d / 2) + (r() - .5) * .25]); }
+  /* Толпа: люди сходятся кучками по одному–пять, ближе к говорящему теснее, к краям реже. Места всегда одни и те же. */
+  var AREA = [6.2, 20.8, 17.7, 23.5], FOCUS = [13.3, 15], KEEP = [[10.6, 20.2], [12, 20.4], [13.6, 18.2], [12.6, 18], [14.4, 17.6], [14, 17.6], [12, 18], [11.2, 23], [13.4, 17.2], [13.4, 18.6], [13.4, 20], [13, 25.4]], SPOT = null;
+  function rnd(s) { return function () { s = s * 16807 % 2147483647; return s / 2147483647; }; }
+  function spots() {
+    if (SPOT) return SPOT; var r = rnd(31), l = [], G = [], size = [5, 3, 4, 1, 4, 2, 3, 1, 2, 1], near = function (x, z, d) { return l.some(function (p) { return Math.hypot(p[0] - x, p[1] - z) < d; }) || KEEP.some(function (p) { return Math.hypot(p[0] - x, p[1] - z) < .8; }); };
+    size.forEach(function (n, g) { for (var t = 0; t < 900; t++) { var x = AREA[0] + r() * (AREA[1] - AREA[0]), z = AREA[2] + r() * (AREA[3] - AREA[2]), R = n > 1 ? .22 + n * .085 : .25; if (r() > Math.exp(-Math.pow((x - FOCUS[0]) / 3.7, 2) - Math.pow((z - 18) / 3.2, 2))) continue; if (near(x, z, .7) || G.some(function (q) { return Math.hypot(q[0] - x, q[1] - z) < q[2] + R + .75 + r() * .5; })) continue; G.push([x, z, R]); var a = r() * 6.28;
+      for (var i = 0, k = 0; i < n && k < 120; k++) { var u = a + r() * 6.28, q = i || n > 1 ? R * (.8 + r() * .5) : 0, px = x + Math.cos(u) * q * 1.15, pz = z + Math.sin(u) * q; if (px < AREA[0] || px > AREA[1] || pz < AREA[2] || pz > AREA[3] || near(px, pz, .5 + r() * .1)) continue; l.push([px, pz, g, r()]); i++; } break; } });
+    return SPOT = l;
+  }
+  function crowdOf(c) {
+    if (c.pose !== 'floor') return spots().slice(0, c.n);
+    var l = [], r = rnd(11), w = c.a[1] - c.a[0], d = c.b[1] - c.b[0], rows = Math.max(1, Math.round(Math.sqrt(c.n * d / w * 1.6))), per = Math.ceil(c.n / rows); // сидят рядами, но не по линейке
+    for (var i = 0; i < c.n; i++) { var q = i % per, k = Math.floor(i / per); l.push([c.a[0] + (q + .5 + (k % 2) * .5 - .25 + (r() - .5) * .75) * w / per, c.b[0] + (rows > 1 ? k * d / (rows - 1) : d / 2) + (r() - .5) * .7, k, r()]); }
     return l;
   }
-  function crowdDir(c, i) { var m = [0, 0, -1, 0, 1, 0, 0, -1, 1][i * 5 % 9]; return (c.dir + m + 8) % 8; }
+  // куда смотрит: каждый со своего места на говорящего, кто-то вполоборота к соседу
+  function crowdDir(c, i) { var p = crowdOf(c)[i]; if (!p || c.pose === 'floor' || c.dir !== 4) return (c.dir + (p && p[3] < .2 ? -.5 : p && p[3] > .8 ? .5 : 0) + 8) % 8; var y = (-15.124 * Math.PI / 180 - Math.atan2(FOCUS[0] - p[0], FOCUS[1] - p[1])) / (Math.PI / 4) + (p[3] < .25 ? -.6 : p[3] > .75 ? .6 : 0); return ((Math.round(y * 2) / 2) % 8 + 8) % 8; }
+  var STAND = ['idle', 'rest', 'back', 'idle', 'belt', 'rest', 'fold', 'back', 'idle', 'rest', 'fold'];
   function snap(yawRel) { return ((Math.round(yawRel / (Math.PI / 4)) % 8) + 8) % 8; }
   /* состояние после списка реплик – для возврата к месту и для подсчёта кадров */
   function blank() { return { cam: null, st: {}, light: 'day', act: {}, crowd: null, fx: [] }; }
@@ -50,7 +62,7 @@
       a.set = S.cam ? S.cam.set : '';
     }
   }
-  var api = { parse: parse, fold: fold, blank: blank, crowdOf: crowdOf, crowdDir: crowdDir, CROWD: CROWD, TWOK: TWOK };
+  var api = { parse: parse, fold: fold, blank: blank, crowdOf: crowdOf, crowdDir: crowdDir, STAND: STAND, CROWD: CROWD, TWOK: TWOK };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
     /* ---- браузер ---- */
@@ -215,7 +227,7 @@
       shot = { set: c.set, x: c.x, z: c.z, k: c.k, now: true }; inF = {}; if (nw) tgt = null; if (!cam) { cam = camOf(c); hi = 1; }
     } else if (c.t === 'hold') wait = c.d; else if (c.t === 'st') { if (c.on) st[c.n] = 1; else delete st[c.n]; } else if (c.t === 'light') LS = c.n;
     else if (c.t === 'fx') { if (c.n === 'снег') snow = true; else if (c.n === 'стук') shake = instant ? 0 : 1; else fx.push({ n: c.n, p: c.p, q: [], e: 0 }); }
-    else if (c.t === 'crowd') { var i, l = c.n ? crowdOf(c) : []; for (i = 0; i < 40; i++) { var o = act['толпа' + i]; if (!o) continue; if (l[i]) continue; if (!instant) ghost(o); delete act['толпа' + i]; } l.forEach(function (p, i) { var n = 'толпа' + i, a = act[n], d = crowdDir(c, i), it = a && !a.gone && a.set === cur ? a : (act[n] = { n: n, look: CROWD[i % CROWD.length], x: p[0], z: p[1], dir: d, dv: d, pose: c.pose, item: '', set: cur, ph: i * .7, up: 0, crowd: 1, al: instant || still ? 1 : 0 }); it.gone = false; it.dir = d; it.pose = c.pose; if (Math.hypot(it.x - p[0], it.z - p[1]) > .3) { if (instant || still) { it.x = p[0]; it.z = p[1]; } else it.walk = { p: [[it.x, it.z], p], i: 1, v: 1.3, d: 0, s: 0 }, it.next = { dir: d, pose: c.pose, item: '' }; } }); }
+    else if (c.t === 'crowd') { var i, l = c.n ? crowdOf(c) : []; for (i = 0; i < 40; i++) { var o = act['толпа' + i]; if (!o) continue; if (l[i]) continue; if (!instant) ghost(o); delete act['толпа' + i]; } l.forEach(function (p, i) { var n = 'толпа' + i, a = act[n], d = crowdDir(c, i), it = a && !a.gone && a.set === cur ? a : (act[n] = { n: n, look: CROWD[i % CROWD.length], x: p[0], z: p[1], dir: d, dv: d, pose: c.pose, cp: STAND[(i * 7 + 3) % STAND.length], item: '', set: cur, ph: (i * 2.39) % 6.28, up: 0, crowd: 1, al: instant || still ? 1 : 0 }); it.gone = false; it.dir = d; it.pose = c.pose; if (Math.hypot(it.x - p[0], it.z - p[1]) > .3) { if (instant || still) { it.x = p[0]; it.z = p[1]; } else it.walk = { p: [[it.x, it.z], p], i: 1, v: 1.3, d: 0, s: 0 }, it.next = { dir: d, pose: c.pose, item: '' }; } }); }
     else actor(c, instant);
   }
   function actor(c, instant) {
@@ -256,9 +268,22 @@
   function sm(a, b, x) { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }
   function stride(s, a, dt) { var w = a.walk; w.s = Math.min(1, (w.s === undefined ? 1 : w.s) + dt * 3.2); var rem = Math.hypot(w.p[w.i][0] - a.x, w.p[w.i][1] - a.z); for (var j = w.i + 1; j < w.p.length; j++) rem += Math.hypot(w.p[j][0] - w.p[j - 1][0], w.p[j][1] - w.p[j - 1][1]); var left = w.v * Math.max(.25, w.s) * (a.ex ? 1 : Math.max(.4, Math.min(1, rem / .55))) * dt; w.d += left; while (left > 0 && w.i < w.p.length) { var p = w.p[w.i], dx = p[0] - a.x, dz = p[1] - a.z, L = Math.hypot(dx, dz); if (L > .001) { a.dir = yawDir(s, dx, dz); if (a.n[0] === '~') a.hd = yawEx(s, dx, dz); } if (L <= left) { a.x = p[0]; a.z = p[1]; w.i++; left -= L; } else { a.x += dx / L * left; a.z += dz / L * left; left = 0; } } if (w.i >= w.p.length) a.walk = null; }
   function turn(a, dt) { // плавный поворот: по пол-румба
-    var want = (a.dir + (a.gl || 0) + 8) % 8; if (a.dv === undefined || still) { a.dv = want; return; } var d = ((want - a.dv) % 8 + 12) % 8 - 4; if (Math.abs(d) < .01) { a.dv = want; a.tt = 0; return; } a.tt = (a.tt || 0) + dt; if (a.tt < .045) return; a.tt = 0; a.dv = (a.dv + (Math.abs(d) < .5 ? d : d > 0 ? .5 : -.5) + 8) % 8; }
-  function idle(a, dt) { // стоящий человек время от времени оглядывается
-    if (still || a.n[0] === '~' || a.on || a.walk || a.say || a.pose !== 'idle' || a.item) { a.gl = 0; return; } a.gn = a.gn === undefined ? 2.5 + (a.ph * 7.3) % 5 : a.gn - dt; if (a.gn > 0) return; if (a.gl) { a.gl = 0; a.gn = 3.5 + Math.random() * 6; } else { a.gl = Math.random() < .5 ? 1 : -1; a.gn = 1 + Math.random() * 1.8; }
+    var want = (a.dir + (a.gl || 0) + 8) % 8; if (a.dv === undefined || still) { a.dv = want; return; } var d = ((want - a.dv) % 8 + 12) % 8 - 4; if (Math.abs(d) < .01) { a.dv = want; a.tt = 0; return; } a.tt = (a.tt || 0) + dt; if (a.tt < (clock < a.slow ? .12 : .045)) return; a.tt = 0; a.dv = (a.dv + (Math.abs(d) < .5 ? d : d > 0 ? .5 : -.5) + 8) % 8; }
+  function idle(a, dt) { // живой человек на месте: у каждого свои редкие движения, общего такта нет
+    if (still || a.n[0] === '~' || a.on || a.walk) { a.gl = 0; return; }
+    if (a.crowd && /^(idle|talk)$/.test(a.pose)) return stand(a, dt);
+    if (a.say || a.pose !== 'idle' || a.item) { a.gl = 0; return; } a.gn = a.gn === undefined ? 3 + Math.random() * 14 : a.gn - dt; if (a.gn > 0) return; a.slow = clock + 1.2;
+    if (a.gl) { a.gl = 0; a.gn = 7 + Math.random() * 16; } else { a.gl = Math.random() < .5 ? 1 : -1; a.gn = .9 + Math.random() * 2.6; }
+  }
+  function stand(a, dt) { // слушатель в толпе
+    var r = Math.random, loud = a.pose === 'talk'; if (a.mut > 0) { a.mut -= dt; if (a.mut <= 0) { a.gl = 0; a.slow = clock + 1.2; } return; }
+    a.gn = a.gn === undefined ? r() * 16 : a.gn - dt; if (loud && !a.loud) a.gn = r() * 3; a.loud = loud; if (a.gn > 0) return; a.slow = clock + 1.2; a.gn = -Math.log(1 - r() * .97) * (loud ? 4 : 11) + 2.5;
+    if (a.gl) { a.gl = 0; return; } var q = r(), s = S(cur), near = null, D0 = 1.3, k, b, busy = 0;
+    if (q < .4) { a.gl = r() < .5 ? .5 : -.5; if (r() < .25) a.gl *= 2; a.gn = 1.2 + r() * 4; return; } // чуть повернулся
+    if (q < .78 && !loud) { a.cp = STAND[Math.floor(r() * STAND.length)]; return; } // переменил положение рук
+    for (k in act) { b = act[k]; if (!b.crowd || b.set !== cur) continue; if (b.mut > 0) busy++; if (b === a) continue; var d = Math.hypot(b.x - a.x, b.z - a.z); if (d < D0) { D0 = d; near = b; } }
+    if (!near || busy > (loud ? 5 : 0)) return; var y = Math.round(((yawEx(s, near.x - a.x, near.z - a.z) - a.dir) % 8 + 12) % 8 - 4), g = Math.max(-1, Math.min(1, y)); a.gl = g; a.mut = 1.6 + r() * 2.6; // наклонился к соседу с парой слов
+    if (r() < .6 && !(near.mut > 0)) { near.gl = -g || .5; near.gn = a.mut + r() * 2; near.slow = clock + 1.2; }
   }
   var TONES = { day: [1, .985, .96], dusk: [.86, .70, .70], dawn: [.72, .70, .82], night: [.40, .47, .70], dark: [.36, .42, .64] };
   function toneOf() { var n = view ? REP[view.f] : cur; if (OUT[n]) return TONES[LS] || TONES.day; var c = (AMB[n] || {})[LS] || (LS === 'night' ? '#46558a' : LS === 'dusk' ? '#9b90b4' : LS === 'dawn' ? '#a9a6c8' : '#ffffff'); c = parseInt((c.length < 5 ? '#ffffff' : c).slice(1), 16); return [(c >> 16) / 255, (c >> 8 & 255) / 255, (c & 255) / 255]; }
@@ -315,17 +340,20 @@
   var C = null; // вид текущего прохода: начало рисунка в точках экрана и масштаб
   function pass(ox, oy, k, dt, ds) { C = { x: ox, y: oy, k: k }; gl.uniform4f(U.uP, -ox / k, -oy / k, 1 / k, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, dt && dt.ok ? dt.g : blank1); bound = null; gl.uniform4f(U.uE, 0, 0, ds, dt && dt.ok ? 1 : 0); C.ds = ds; C.dt = dt && dt.ok ? 1 : 0; gl.uniform1f(U.uL, Math.max(0, Math.min(2, -Math.log2(k)))); }
   function lights(list) { var n = Math.min(10, list.length), a = new Float32Array(40), b = new Float32Array(30); for (var i = 0; i < n; i++) { var l = list[i], fl = still ? 1 : 1 + Math.sin(clock * 9 + i * 2) * .02 + Math.sin(clock * 23 + i) * .013, v = parseInt(l[3].slice(1), 16); a[i * 4] = l[0]; a[i * 4 + 1] = l[1] + l[2] * .1; a[i * 4 + 2] = l[2] * fl; a[i * 4 + 3] = l[4] === undefined ? 1 : l[4]; b[i * 3] = (v >> 16) / 255; b[i * 3 + 1] = (v >> 8 & 255) / 255; b[i * 3 + 2] = (v & 255) / 255; } gl.uniform1i(U.uN, n); gl.uniform4fv(U.uP1, a); gl.uniform3fv(U.uP2, b); }
+  function beatOf(a, p) { // жест сменяется не по счёту: каждый держится своё время
+    if (a.gp !== p || clock >= a.ge) { var n = p === 'talk' || p === 'sitk' ? 3 : 2, k = a.gp === p ? (a.gk + 1 + (n > 2 && Math.random() < .5 ? 1 : 0)) % n : 0; a.gk = k; a.gp = p; a.ge = clock + TWOK[p] * (n > 2 ? 1 + Math.random() * 2.6 : .8 + Math.random() * .7); } return a.gk;
+  }
   function pose(a) { // ключ кадра и зеркало
-    var p = a.pose, k = 0, it = a.item || '', d = a.dd; if (drives(a) || a.drv) p = 'reins';
-    if (a.walk) { p = a.walk.run ? 'run' : 'walk'; k = Math.floor(a.walk.d / (a.walk.run ? 2.1 : 1.4) * 12) % 12; if (a.look[0] === '.') k &= ~1; it = a.walk.it || ''; } else if (TWOK[p]) { var on = p === 'write' || p === 'strike' || p === 'bow' || p === 'kneel' || p === 'reach' || (a.say && talking); k = on && !still ? Math.floor((clock + a.ph) / TWOK[p]) % 2 : 0; if (p === 'strike' && k && !a.k0 && !still) shake = Math.max(shake, .5); a.k0 = k; }
-    var fl = d > 4, dd = fl ? 8 - d : d; dd = Math.round(dd * 4) / 4; return { p: p, k: k, it: it, key: p + '|' + k + '|' + it + '|' + dd, fl: fl, dd: dd, g: p + it + (a.walk || p === 'reins' ? '' : d) };
+    var p = a.pose, k = 0, it = a.item || '', d = a.dd; if (drives(a) || a.drv) p = 'reins'; else if (a.on && p === 'sit') p = /rich|black/.test(a.on) ? 'lap' : a.on === '~wood' ? 'ridew' : 'ride'; if (a.crowd && !a.walk && /^(idle|talk)$/.test(p)) p = a.mut > 0 ? 'talk' : a.cp || 'idle';
+    if (a.walk) { p = a.walk.run ? 'run' : 'walk'; k = Math.floor(a.walk.d / (a.walk.run ? 2.1 : 1.4) * 12) % 12; if (a.look[0] === '.') k &= ~1; it = a.walk.it || ''; } else if (TWOK[p]) { var on = !still && (/^(write|strike|bow|kneel|reach)$/.test(p) || (a.say && talking) || a.mut > 0); k = on ? beatOf(a, p) : p === 'talk' && !(still && a.say) ? 2 : p === 'sitk' ? 2 : 0; if (p === 'sitk' && k === 2) { p = 'sit'; k = 0; } if (p === 'strike' && k && !a.k0 && !still) shake = Math.max(shake, .5); a.k0 = k; }
+    var fl = d > 4, dd = fl ? 8 - d : d; dd = Math.round(dd * 4) / 4; return { p: p, k: k, it: it, key: p + '|' + k + '|' + it + '|' + dd, fl: fl, dd: dd, g: p + it + (a.walk || /^(reins|lap|ride)/.test(p) ? '' : d) };
   }
   function nearest(a, p, k, it, dd) { var X = AT.ix[a.look], l = X && X[p + '|' + k + '|' + it]; if (!l) return null; var b = l[0]; for (var i = 1; i < l.length; i++) if (Math.abs(l[i] - dd) < Math.abs(b - dd)) b = l[i]; return AT.f[a.look][p + '|' + k + '|' + it + '|' + b]; }
-  function frameOf(a, q) { var c = AT && AT.f[a.look]; if (!c) return null; var f = c[q.key]; if (f) return f; f = nearest(a, q.p, q.k, q.it, q.dd); if (f && (q.p === 'walk' || q.p === 'run' || q.p === 'reins')) return f; if (root.STAGE_DBG && a.dv === a.dir) root.STAGE_DBG(a.look + ' ' + q.key); return f || nearest(a, q.p, q.k, '', q.dd) || nearest(a, q.p === 'reins' ? 'sit' : 'idle', 0, a.item || '', q.dd) || nearest(a, 'idle', 0, '', q.dd) || c[Object.keys(c)[0]]; }
+  function frameOf(a, q) { var c = AT && AT.f[a.look]; if (!c) return null; var f = c[q.key]; if (f) return f; f = nearest(a, q.p, q.k, q.it, q.dd); if (f && (q.p === 'walk' || q.p === 'run' || /^(reins|lap|ride)/.test(q.p))) return f; if (root.STAGE_DBG && a.dv === a.dir) root.STAGE_DBG(a.look + ' ' + q.key); return f || nearest(a, q.p, q.k, '', q.dd) || nearest(a, q.p === 'reins' ? 'sit' : 'idle', 0, a.item || '', q.dd) || nearest(a, 'idle', 0, '', q.dd) || c[Object.keys(c)[0]]; }
   /* сани с лошадью: курс в градусах, лошадь бежит в такт пройденному пути */
   function sledF(a, part, hd, d) { var X = AT && AT.ix[a.look]; if (!X) return null; var g = ((hd * 45) % 360 + 360) % 360, k = d === null ? -1 : Math.floor(d / 2.4 * 10) % 10; if (a.look[0] === '.' || part === 't') k = k < 0 ? k : k & ~1; var it = part === 's' && st.boxsled && a.look === '~black' ? 'b' : '', l, h = part + '|' + (part === 's' ? -1 : k) + '|' + it; l = X[h]; if (!l) { h = part + '|' + (k < 0 ? 0 : -1) + '|' + it; l = X[h] || X[h = part + '|-1|']; } if (!l) return null; var b = l[0], df = function (x) { var e = Math.abs(x - g) % 360; return Math.min(e, 360 - e); }; for (var i = 1; i < l.length; i++) if (df(l[i]) < df(b)) b = l[i]; return AT.f[a.look][h + '|' + b]; }
-  var SEAT = [-.42, .55];
-  function where(s, a) { var x = a.x, z = a.z, dir = a.dv === undefined ? a.dir : a.dv, up = a.up || 0; if (a.on) { var o = act[a.on]; if (!o || o.gone) return null; var od = hdg(o), v = vec(s, od); var of = drives(a) ? SEAT[0] : a.off; x = o.x + v[0] * of; z = o.z + v[1] * of; if (drives(a)) up = SEAT[1]; dir = od; } return { x: x, z: z, y: a.ex ? s.y + (s.n === 'bulak' ? 2.7 : 0) + up : floorY(s, x, z) + up, dir: dir }; }
+  var SEAT = [-.32, .17], RIDE = { village: [-1.4, .3], wood: [-1.45, .36], rich: [-1.72, .14], black: [-1.72, .14] }; // где сидят возница и седок: вдоль саней, высота
+  function where(s, a) { var x = a.x, z = a.z, dir = a.dv === undefined ? a.dir : a.dv, up = a.up || 0; if (a.on) { var o = act[a.on]; if (!o || o.gone) return null; var od = hdg(o), v = vec(s, od); var pl = drives(a) ? SEAT : (a.pose === 'sit' && RIDE[a.on.slice(1)]) || [a.off, up]; x = o.x + v[0] * pl[0]; z = o.z + v[1] * pl[0]; up = pl[1]; dir = od; } return { x: x, z: z, y: a.ex ? s.y + (s.n === 'bulak' ? 2.7 : 0) + up : floorY(s, x, z) + up, dir: dir }; }
   function sprite(a, q, f, X, Y, k, al, base, sk) { // X, Y – точка ноги в рисунке места
     var t = f.t, w = f[2], h = f[3], ox = q.fl ? w - f[4] : f[4], x = C.x + (X - ox * sk) * C.k, y = C.y + (Y - f[5] * sk) * C.k, kk = sk * C.k; bind(t); gl.uniform4f(U.uE, base, Y, C.ds, C.dt); col(1, 1, 1, al);
     if (q.fl) quad(4, x, y, w * kk, h * kk, f[0] + w, f[1], -w, h); else quad(4, x, y, w * kk, h * kk, f[0], f[1], w, h);
@@ -354,7 +382,7 @@
     if (ou && s.m.lt) tint(a, sunny(s, o.x, o.z));
     var alive = !still && !a.walk && a.n[0] !== '~' && !/^(lie|strike|run)$/.test(a.pose); a.br = alive ? (Math.sin(clock * 1.7 + a.ph) * .5 + .5) * 1.7 : 0; a.mouth = a.say && talking && !still && (Math.floor(clock * 7.3 + a.ph) * 7 % 5) < 3;
     // смена позы – наплывом
-    if (!a.q || a.q.g !== q.g || (a.q.key !== q.key && !a.walk && q.p !== 'reins')) { if (a.q && !still && !(a.walk && a.was) ) a.o = { q: a.q, f: a.f, t: clock }; a.q = q; a.f = f; } else { a.q = q; a.f = f; } a.was = !!a.walk; var e = a.o ? (clock - a.o.t) / .2 : 1, g = a.n[0] === '~' ? 1 : .97; if (e >= 1 || e < 0) a.o = null;
+    if (!a.q || a.q.g !== q.g || (a.q.key !== q.key && !a.walk && !/^(reins|lap|ride)/.test(q.p))) { if (a.q && !still && !(a.walk && a.was) ) a.o = { q: a.q, f: a.f, t: clock }; a.q = q; a.f = f; } else { a.q = q; a.f = f; } a.was = !!a.walk; var e = a.o ? (clock - a.o.t) / .2 : 1, g = a.n[0] === '~' ? 1 : .97; if (e >= 1 || e < 0) a.o = null;
     gl.uniform4f(U.uG, 1.07 * g, .87 * g, .9, 0); if (a.o && al >= 1) { gl.uniform4f(U.uB, 0, 0, 0, 0); var m = a.mouth; a.mouth = 0; sprite(a, a.o.q, a.o.f, X, Y, 1, e < .5 ? 1 : 2 - 2 * e, base, 1); a.mouth = m; }
     gl.uniform4f(U.uB, a.br, /^(sit|sitk|floor|kneel|steps)/.test(a.pose) ? .62 : .5, 0, 0); sprite(a, q, f, X, Y, 1, a.o ? Math.min(1, e * 2) : al, base, 1); gl.uniform4f(U.uB, 0, 0, 0, 0);
     var it = CARRY[a.walk ? a.walk.it : a.item]; if (it) { var w = vec(s, o.dir); a.lit = [o.x + w[0] * .35, o.z + w[1] * .35, o.y - s.y + .95, it[0], it[1]]; } else a.lit = null;
