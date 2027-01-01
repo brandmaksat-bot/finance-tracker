@@ -1107,7 +1107,7 @@
       draw();
       two.appendChild(btn('', cam ? 'Переснять' : IOS ? 'Другое фото' : 'Другая картинка', from(cam)));
       two.appendChild(btn('y', 'Готово', function () {
-        var r = warp(src, q, 1600); if (!r) { D.toast('Углы пересеклись, поправьте точки', true); return; }
+        var r = warp(src, q, 840); if (!r) { D.toast('Углы пересеклись, поправьте точки', true); return; }
         var pic = pack(r, spine ? 200000 : 600000);
         if (spine) { nb.s = +(r.width / r.height).toFixed(3); nb.si = pic; nb.col = mean(r); nb.g = 0; }
         else { nb.c = +(r.width / r.height).toFixed(3); nb.ci = pic; if (!old || old.g) { nb.s = old ? old.s : 0.07; nb.col = main(r); } }
