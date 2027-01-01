@@ -225,10 +225,10 @@
   function saveQuiet() { save().catch(function (e) { D.toast(e.message, true); }); }
   function list() { return ST.o.filter(function (i) { return BOOKS[i]; }); }
   // Плашка 1 – хочу прочитать и то, что читается сейчас (с закладкой), с неё раздел открывается; 0 – прочитанное, 2 – не понравилось
-  var TAB = 1;
+  var TAB = 1, TABS = [1, 0, 2];   // TABS – порядок плашек слева направо
   function tabOf(id) { return [1, 1, 0, 2][stat(id)]; }
   function shelf(t) { return list().filter(function (i) { return tabOf(i) === (t === undefined ? TAB : t); }); }
-  function setTab(t) { TAB = t; zoom.reset(); window.scrollTo(0, 0); arrange(); prep(); }
+  function setTab(t) { swipe.drop(); TAB = t; zoom.reset(); window.scrollTo(0, 0); arrange(); prep(); }
 
   /* ---------- снимки для открытой книги ---------- */
   // Один Image на снимок: грузится заранее и сам же вставляется в книгу, поэтому пустой обложки при открытии не бывает
@@ -241,15 +241,24 @@
     }
     return IM[k];
   }
+  // Распаковка начинается с касания; нажатие, пришедшее следом, её не повторяет
   function decoded(b) {
-    return Promise.all(['c', 's'].map(function (k) { var o = pic(b, k); return o && o.p.then(function () { return o.m.decode ? o.m.decode().catch(function () {}) : 0; }); }));
+    return Promise.all(['c', 's'].map(function (k) {
+      var o = pic(b, k); if (!o) return 0;
+      if (o.dp && (!o.dt || Date.now() - o.dt < 1500)) return o.dp;
+      o.dt = 0; o.dp = o.p.then(function () { return o.m.decode ? o.m.decode().catch(function () {}) : 0; }).then(function () { o.dt = Date.now(); });
+      return o.dp;
+    }));
   }
-  // Пока человек смотрит на полку, по одному подгружаем остальные снимки
-  var warmed = false;
-  function warm() {
-    if (warmed) return; warmed = true;
-    var q = shelf().concat(list()).filter(function (x, i, a) { return a.indexOf(x) === i; });
-    (function next() { var b = BOOKS[q.shift()]; if (!b) { if (q.length) next(); return; } var c = pic(b, 'c'), s = pic(b, 's'); Promise.all([c && c.p, s && s.p]).then(next); })();
+  // Пока человек смотрит на полку, подгружаем снимки всех книг: сначала открытой полки, сверху вниз, по шесть сразу.
+  // Без этого обложка скачивалась бы только после нажатия и книга открывалась бы с задержкой
+  var fetched = false;
+  function fetchAll() {
+    if (fetched) return; fetched = true;
+    var q = shelf().concat(list()).filter(function (x, i, a) { return a.indexOf(x) === i; }), jobs = [];
+    q.forEach(function (i) { jobs.push([i, 'c'], [i, 's']); });
+    function next() { var j = jobs.shift(); if (!j) return; var o = BOOKS[j[0]] && pic(BOOKS[j[0]], j[1]); if (o) o.p.then(next); else next(); }
+    for (var n = 0; n < 6; n++) next();
   }
 
   /* ---------- раскладка ---------- */
@@ -343,17 +352,21 @@
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-atop'; g.drawImage(fc, 0, 0, fc.width * 4, fc.height * 4); g.globalCompositeOperation = 'source-over';
     };
   }
+  function boards(rows, g) { return Math.max(rows.length + 1, Math.ceil(((window.innerHeight || 800) - 90) / g.step)); }
+  function found(b, q) { return !q || (b.t + ' ' + b.a).toLowerCase().replace(/ё/g, 'е').indexOf(q) >= 0; }
+  function asked() { return query.trim().toLowerCase().replace(/ё/g, 'е'); }
+  function mark(t) { SHELF.forEach(function (x, i) { var e = $('lib-t' + i); e.classList.toggle('on', i === t); e.setAttribute('aria-pressed', String(i === t)); }); }
+  var EMPTY = ['Здесь появятся прочитанные книги', 'Пока пусто. Добавьте книгу кнопкой «плюс» или откройте прочитанную и отметьте «Хочу прочитать»', 'Пока пусто. Откройте книгу на другой полке и отметьте «Не понравилось»'];
   function arrange() {
     var box = $('lib-ly'); if (!box) return;
-    var g = geom(), ids = shelf(), q = query.trim().toLowerCase().replace(/ё/g, 'е'), first = null;
+    var g = geom(), ids = shelf(), q = asked(), first = null;
     rowsNow = layout(ids, g.w - P.side * 2, g.H);
-    var n = Math.max(rowsNow.length + 1, Math.ceil(((window.innerHeight || 800) - 90) / g.step));
+    var n = boards(rowsNow, g);
     hNow = P.top + n * g.step + 20;
     // полка заходит под шапку, чтобы увеличенные книги уезжали под неё, а не обрезались
     var pn = $('lib-pan'), top = err ? 0 : document.querySelector('.lib-top').offsetHeight; pn.style.marginTop = -top + 'px'; pn.style.paddingTop = top + 'px';
     box.style.height = hNow + 'px'; box.style.width = g.w + 'px'; $('lib-sh').style.width = g.w + 'px'; $('lib-sh').style.height = hNow + 'px';
-    var boards = box.querySelectorAll('.lib-board');
-    for (var i = boards.length; i < n; i++) box.appendChild(el('lib-board'));
+    for (var i = box.querySelectorAll('.lib-board').length; i < n; i++) box.appendChild(el('lib-board'));
     Array.prototype.forEach.call(box.querySelectorAll('.lib-board'), function (e, i) { if (i >= n) e.remove(); else e.style.top = (P.top + g.H + i * g.step) + 'px'; });
     Object.keys(els).forEach(function (id) { if (ids.map(String).indexOf(id) < 0) { els[id].remove(); delete els[id]; } });
     rowsNow.forEach(function (r, ri) {
@@ -366,15 +379,15 @@
         paint(e, b, it); e.setAttribute('aria-label', b.t + (b.a ? ', ' + b.a : ''));
         it.y = P.top + ri * g.step + g.H - it.h; it.x += P.side;
         e.style.transform = 'translate(' + it.x + 'px,' + it.y + 'px)';
-        var hit = !q || (b.t + ' ' + b.a).toLowerCase().replace(/ё/g, 'е').indexOf(q) >= 0;
+        var hit = found(b, q);
         e.classList.toggle('dim', !hit); if (glow) glow.dirty = true; if (q && hit && !first) first = e;
       });
     });
     if (glow) glow.dirty = true; zoom.check(); view.draw();
     var all = list(), now = all.filter(function (i) { return stat(i) === 1; }).length;
     $('lib-n').textContent = words(all.length) + (now ? ', читаю ' + now : '');
-    SHELF.forEach(function (x, t) { var e = $('lib-t' + t); e.classList.toggle('on', t === TAB); e.setAttribute('aria-pressed', String(t === TAB)); e.lastChild.textContent = shelf(t).length; });
-    $('lib-empty').hidden = !!ids.length; $('lib-empty').textContent = ['Здесь появятся прочитанные книги', 'Пока пусто. Добавьте книгу кнопкой «плюс» или откройте прочитанную и отметьте «Хочу прочитать»', 'Пока пусто. Откройте книгу на другой полке и отметьте «Не понравилось»'][TAB];
+    mark(TAB); SHELF.forEach(function (x, t) { $('lib-t' + t).lastChild.textContent = shelf(t).length; });
+    $('lib-empty').hidden = !!ids.length; $('lib-empty').textContent = EMPTY[TAB];
     return first;
   }
 
@@ -387,7 +400,7 @@
         '<button class="lib-i" id="lib-snd">' + ic('M12 3c1 3.500 5 5.500 5 10.500a5 5 0 0 1-10 0c0-2 1-3.500 2-4.500c.3 1.500 1 2.300 2 2.500c-.5-3 0-6 1-8.500') + '</button>' +
         '<button class="lib-i main" id="lib-add" aria-label="Добавить книгу">' + ic('M12 5v14M5 12h14') + '</button></div>' +
         '<input class="lib-q" id="lib-q" type="search" placeholder="Название или автор" autocomplete="off" enterkeyhint="search" hidden>' +
-        '<div class="lib-tabs">' + [1, 0, 2].map(function (t) { return '<button id="lib-t' + t + '">' + SHELF[t] + '<span class="num"></span></button>'; }).join('') + '</div></div>' +
+        '<div class="lib-tabs">' + TABS.map(function (t) { return '<button id="lib-t' + t + '">' + SHELF[t] + '<span class="num"></span></button>'; }).join('') + '</div></div>' +
         '<div id="lib-err"></div><div class="lib-pan" id="lib-pan"><div class="lib-sh" id="lib-sh"><div class="lib-ly" id="lib-ly"></div><div class="lib-empty" id="lib-empty" hidden></div></div></div>';
       $('lib-back').addEventListener('click', function () { D.exit(); });
       $('lib-find').addEventListener('click', function () {
@@ -397,18 +410,18 @@
       $('lib-q').addEventListener('input', function () {
         query = this.value; var e = arrange();
         // нашлось под другой плашкой – переходим туда, не нашлось нигде – остаёмся
-        if (!e && query.trim()) { var was = TAB; [1, 0, 2].forEach(function (t) { if (!e && t !== was) { TAB = t; e = arrange(); } }); if (!e) { TAB = was; arrange(); } }
+        if (!e && query.trim()) { var was = TAB; TABS.forEach(function (t) { if (!e && t !== was) { TAB = t; e = arrange(); } }); if (!e) { TAB = was; arrange(); } }
         toBook(e);
       });
       SHELF.forEach(function (x, t) { $('lib-t' + t).addEventListener('click', function () { if (t !== TAB) { D.haptic('tap'); setTab(t); } }); });
       $('lib-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
       $('lib-add').addEventListener('click', function () { if (ready) addStart(); else D.toast('Полка ещё загружается', true); });
       $('lib-snd').addEventListener('click', function () { fire.set(!fire.on); });
-      bindShelf($('lib-sh')); bindView($('lib-win'), $('lib-pan')); bindZoom($('lib-pan'), $('lib-sh'));
+      bindShelf($('lib-sh')); bindView($('lib-win'), $('lib-pan')); bindZoom($('lib-pan'), $('lib-sh')); bindSwipe($('lib-pan'), $('lib-sh'));
       window.addEventListener('resize', function () { if (!$('view-bk').hidden) arrange(); });
     }
     arrange(); showErr(); living(); fire.play();
-    return load().then(function () { arrange(); showErr(); setTimeout(warm, 700); setTimeout(prep, 400); });
+    return load().then(function () { arrange(); showErr(); fetchAll(); setTimeout(prep, 400); });
   }
   function topH() { return document.querySelector('.lib-top').offsetHeight; } // высота шапки полки
   function toBook(e) {
@@ -514,7 +527,7 @@
         return { x: ($('lib-pan').getBoundingClientRect().left - 50 - r.left) / k, y: (H * 0.8 - r.top) / k, r: Math.max(w * 1.9, H * 0.95) / k };
       }, function () { return [geom().w, hNow]; });
     }
-    run(win, [function (t, dt) { if (!zoom.busy()) win._snow(t, dt); }, function (t) { if (view.on) { glow.t = t; view.film(t); if (!zoom.busy()) view.draw(); } else if (!flying) glow.draw(t); }]);
+    run(win, [function (t, dt) { if (!zoom.busy() && !swipe.busy()) win._snow(t, dt); }, function (t) { if (view.on) { glow.t = t; view.film(t); if (!zoom.busy()) view.draw(); } else if (!flying && !swipe.busy()) glow.draw(t); }]);
   };
   // Треск дров. Web Audio, чтобы звук слушался беззвучного режима iPhone и не прерывал музыку
   var fire = { on: true, ctx: null, gain: null, src: null, buf: null };
@@ -542,7 +555,7 @@
   // Без нажатия браузер звук не пускает (раздел открыт ссылкой): включаем при первом касании
   document.addEventListener('pointerdown', function () { if (fire.on && here() && (!fire.ctx || fire.ctx.state !== 'running')) fire.play(); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) fire.stop(); else if (here()) { fire.play(); living(); } });
-  function leave() { fire.stop(); zoom.reset(); TAB = 1; }
+  function leave() { fire.stop(); swipe.drop(); zoom.reset(); TAB = 1; }
 
   function gone(e, v) { if (e) { e.classList.toggle('gone', v); view.draw(); if (glow) glow.dirty = true; } }
 
@@ -713,6 +726,80 @@
       by: function (dx, dy) { var m = room(V.z); V.x = lim(V.x + dx, m.x0, m.x1); V.y = lim(V.y + dy, m.y0, m.y1); put(); },
       check: function () { if (Z > 1 && !g && !anim) this.by(0, 0); }
     };
+  }
+
+  /* ---------- взмах: соседняя полка ---------- */
+  // Полка едет за пальцем, рядом с ней – соседняя по порядку плашек. Соседняя собрана отдельным слоем (.lib-peek) и стоит
+  // так, будто страница прокручена к началу; после доезда настоящая полка перестраивается под ней и слой убирается
+  var swipe = { busy: function () { return false; }, drop: function () {} };
+  function bindSwipe(pan, box) {
+    var g = null, peek = null, timer = 0, land = null, EASE = 'transform .26s cubic-bezier(.2,.7,.2,1)';
+    function next(d) { return TABS[TABS.indexOf(TAB) + d]; }
+    function build(t, d) {
+      var G = geom(), ids = shelf(t), rows = layout(ids, G.w - P.side * 2, G.H), n = boards(rows, G), h = P.top + n * G.step + 20, q = asked(), lit = [], e = el('lib-peek');
+      e.style.width = G.w + 'px'; e.style.height = h + 'px'; e.style.top = (parseFloat(pan.style.paddingTop || 0) + window.scrollY) + 'px'; e.style.transform = 'translateX(' + d * G.w + 'px)';
+      for (var i = 0; i < n; i++) { var b = el('lib-board'); b.style.top = (P.top + G.H + i * G.step) + 'px'; e.appendChild(b); lit.push([0, P.top + G.H + i * G.step, G.w, P.board]); }
+      rows.forEach(function (r, ri) { r.it.forEach(function (it) {
+        var c = el('lib-b'), x = it.x + P.side, y = P.top + ri * G.step + G.H - it.h, hit = found(BOOKS[it.id], q);
+        paint(c, BOOKS[it.id], it); c.style.transform = 'translate(' + x + 'px,' + y + 'px)'; c.classList.toggle('dim', !hit); e.appendChild(c); if (hit) lit.push([x, y, it.w, it.h]);
+      }); });
+      if (!ids.length) { var m = el('lib-empty'); m.textContent = EMPTY[t]; e.appendChild(m); }
+      pan.appendChild(e);
+      var y0 = pan.getBoundingClientRect().top + parseFloat(e.style.top), H = window.innerHeight;
+      light(e, function (add) { lit.forEach(function (a) { add(a[0], a[1], a[2], a[3]); }); }, function () { return { x: -50, y: H * 0.8 - y0, r: Math.max(G.w * 1.9, H * 0.95) }; }, function () { return [G.w, h]; }).draw(glow && glow.t || 3);
+      return { e: e, t: t, d: d };
+    }
+    function put(x, ease) {
+      var w = geom().w; box.style.transition = ease ? EASE : 'none'; box.style.transform = x ? 'translateX(' + x + 'px)' : '';
+      if (peek) { peek.e.style.transition = ease ? EASE : 'none'; peek.e.style.transform = 'translateX(' + (x + peek.d * w) + 'px)'; }
+    }
+    // всё сразу в покое: соседняя убрана, полка на месте
+    function drop() {
+      clearTimeout(timer); land = null; g = null; if (!peek && !box.style.transition) return;
+      if (peek) { peek.e.remove(); peek = null; } box.style.transition = ''; box.style.transform = ''; mark(TAB);
+    }
+    function release(go) {
+      var w = geom().w, p = peek, x = go ? -p.d * w : 0;
+      if (go) { D.haptic('tap'); mark(p.t); }
+      land = function () {
+        clearTimeout(timer); land = null;
+        if (!go) { drop(); return; }
+        // настоящая полка встаёт под соседнюю в том же кадре, соседняя уходит через два кадра
+        peek = null; box.style.transition = ''; setTab(p.t); p.e.style.transition = 'none'; p.e.style.transform = ''; p.e.style.top = (pan.style.paddingTop || 0);
+        if (glow) glow.draw(glow.t || 3); requestAnimationFrame(function () { requestAnimationFrame(function () { p.e.remove(); }); });
+      };
+      if (still) { land(); return; }
+      put(x, true); timer = setTimeout(function () { if (land) land(); }, 280);
+    }
+    pan.addEventListener('touchstart', function (e) {
+      if (land) land();                                                     // новый взмах раньше, чем доехала полка
+      if (e.touches.length > 1 || Z > 1 || V.z !== 1 || zoom.busy() || !ready || box._drag()) { if (g) drop(); return; }
+      g = { x: e.touches[0].clientX, y: e.touches[0].clientY, on: false, tr: [] };
+    }, { passive: true });
+    pan.addEventListener('touchmove', function (e) {
+      if (!g || e.touches.length > 1) return;
+      if (box._drag()) { drop(); return; }                                  // книгу переставляют
+      var t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+      if (!g.on) {
+        if (Math.hypot(dx, dy) < 10) return;
+        if (!e.cancelable || Math.abs(dx) < Math.abs(dy) * 1.2) { g = null; return; }   // это прокрутка
+        g.on = true; g.x = t.clientX; dx = 0;
+      }
+      if (e.cancelable) e.preventDefault();
+      var d = dx < 0 ? 1 : -1, n = next(d), w = geom().w;
+      if (dx && (!peek || peek.d !== d)) { if (peek) peek.e.remove(); peek = n === undefined ? null : build(n, d); }
+      g.dx = Math.max(-w, Math.min(w, dx)); g.tr.push([e.timeStamp, t.clientX]); if (g.tr.length > 5) g.tr.shift();
+      put(peek ? g.dx : g.dx * 0.25);                                       // за крайней полкой тянется туго
+    }, { passive: false });
+    function end(e) {
+      if (!g) return; if (!g.on) { g = null; return; }
+      var o = g, a = o.tr[0], b = o.tr[o.tr.length - 1]; g = null; box._moved();
+      var v = a && b[0] > a[0] && e.timeStamp - b[0] < 80 ? (b[1] - a[1]) / (b[0] - a[0]) : 0, dx = o.dx || 0, s = dx < 0 ? -1 : 1;
+      // хватает трети ширины или короткого быстрого взмаха; движение назад перед отпусканием – отмена
+      release(!!peek && e.type === 'touchend' && v * s > -0.15 && (Math.abs(dx) > geom().w * 0.33 || (Math.abs(dx) > 20 && v * s > 0.25)));
+    }
+    pan.addEventListener('touchend', end); pan.addEventListener('touchcancel', end);
+    swipe = { busy: function () { return !!(g && g.on) || !!land; }, drop: drop };
   }
 
   /* ---------- окно ---------- */

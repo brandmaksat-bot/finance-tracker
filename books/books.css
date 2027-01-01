@@ -39,6 +39,9 @@
 .lib-sh{position:relative;transform-origin:0 0;will-change:transform}
 .lib-ly{position:absolute;left:0;top:0;z-index:1}
 .lib-pan.view .lib-sh{opacity:0}
+/* соседняя полка во время взмаха */
+.lib-peek{position:absolute;left:0;z-index:4;pointer-events:none;will-change:transform}
+.lib-peek .lib-b{transition:none}
 .lib-err{margin:0 16px 12px;padding:12px 14px;border-radius:14px;background:#FBF4E4;color:#7A2F17;font-size:14px}
 .lib-err button{font-weight:600;text-decoration:underline;margin-left:6px}
 /* плашки разделов полки */
@@ -75,7 +78,7 @@
 .lib-tl svg{width:22px;height:22px}
 .lib-3d{flex:1;width:100%;min-height:0;position:relative;perspective:1100px;touch-action:none;cursor:grab}
 .lib-bk{position:absolute;left:50%;top:50%;transform-style:preserve-3d;will-change:transform}
-.lib-bk.go{transition:transform .62s cubic-bezier(.22,.8,.24,1)}
+.lib-bk.go{transition:transform .5s cubic-bezier(.22,.8,.24,1)}
 .lib-bk.go.home{transition:transform .32s cubic-bezier(.4,0,.2,1)}
 .lib-bk .lib-sd{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;transition:opacity .32s}
 .lib-bk i img{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
