@@ -3017,26 +3017,51 @@ h2+.rz-e{border-top:0;padding-top:4px}
     }
     function typing(ta, check) {
       var ov = $('ar-ov'), vv = window.visualViewport, wk = ta.parentNode, box = wk.querySelector('.rd-box'), raf = 0;
+      // iOS сообщает новую высоту видимой области только после выезда клавиатуры (до 0,6 с, иногда с ложным «закрыта»
+      // посередине), и поле прыгало на место с опозданием. Поэтому панель сразу встаёт по высоте, запомненной с прошлого
+      // раза (want), а настоящий размер её уточняет. full – высота экрана без клавиатуры, hold – пока ждём клавиатуру
+      var full = 0, want = 0, hold = 0, holdT = 0, saveT = 0;
+      function kbKey() { return 'rdKb' + window.innerWidth + 'x' + full; }
+      function expect() {
+        var ios = /iP(hone|od)/.test(navigator.userAgent), m = 0;
+        full = window.innerHeight; want = 0;
+        if (vv && vv.height < full - 120) return;
+        try { m = Number(localStorage.getItem(kbKey())) || 0; } catch (x) {}
+        want = m > 150 && m < full - 120 ? m : ios && full > window.innerWidth ? Math.round(full * 0.61) : 0;
+        if (!want) return;
+        hold = Date.now() + 1200; clearTimeout(holdT); holdT = setTimeout(fit, 1250);
+      }
+      function remember(h) {
+        clearTimeout(saveT);
+        saveT = setTimeout(function () {
+          if (wk.classList.contains('on') && vv && vv.scale < 1.01 && Math.abs(vv.height - h) < 1) try { localStorage.setItem(kbKey(), Math.round(h)); } catch (x) {}
+        }, 400);
+      }
       function fit() {
         raf = 0;
         if (!wk.classList.contains('on')) return;
         var h = vv ? vv.height : window.innerHeight;
+        if (h < full - 120) { want = h; remember(h); }
+        else if (want && Date.now() < hold) h = want;
         wk.style.top = (vv ? vv.offsetTop : 0) + 'px'; wk.style.height = h + 'px';
         box.style.maxHeight = Math.round((h - fsTop()) * 0.4) + 'px';
       }
       function later() { if (!raf) raf = requestAnimationFrame(fit); }
       function off() {
+        clearTimeout(holdT); clearTimeout(saveT);
         wk.classList.remove('on'); wk.style.top = wk.style.height = ''; ov.classList.remove('rd-lock');
         if (vv) { vv.removeEventListener('resize', later); vv.removeEventListener('scroll', later); }
       }
       ta.addEventListener('focus', function () {
         if (wk.classList.contains('on')) return;
         var base = $('ar-body').querySelector('.card .rd-box');
-        wk.classList.add('on'); ov.classList.add('rd-lock'); fit();
+        wk.classList.add('on'); ov.classList.add('rd-lock'); expect(); fit();
         if (base) box.scrollTop = base.scrollTop;
         if (vv) { vv.addEventListener('resize', later); vv.addEventListener('scroll', later); }
         setTimeout(fit, 350);
       });
+      // поле в фокусе, но клавиатуры нет (iOS не открыла её сама): она выедет по нажатию на поле
+      ta.addEventListener('click', function () { if (wk.classList.contains('on') && Date.now() > hold && !(vv && vv.height < full - 120)) { expect(); fit(); } });
       var closing = false;
       ta.addEventListener('blur', function () { if (!closing) off(); });
       // нажатие мимо поля сворачивает клавиатуру (на iOS само по себе фокус не снимается)
