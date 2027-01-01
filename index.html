@@ -882,7 +882,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
 
 <script src="arabic/dice.js?v=2"></script>
 <script src="arabic/fx.js?v=2"></script>
-<script src="arabic/map.js?v=12"></script>
+<script src="arabic/map.js?v=13"></script>
 <script src="arabic/stage.js?v=6"></script>
 <script src="arabic/fit.js?v=3"></script>
 <script src="arabic/razbor.js?v=2"></script>
@@ -1949,8 +1949,9 @@ h2+.rz-e{border-top:0;padding-top:4px}
     var pr = DEMO ? arDemo.call(action, arPayload(payload)) : api(action, arPayload(payload));
     var wasDone = AR && AR.taskDone;
     return pr.then(function (data) {
-      AR = data;
+      AR = data; arOld = '';
       if (arPend && !(data.story || []).some(function (x) { return x[1] === arPend[1]; })) data.story.push(arPend); // выбор уже сделан, сервер ещё пишет его
+      if (!DEMO) try { localStorage.setItem(AR_LAST_KEY, JSON.stringify(data)); } catch (e) {}
       // задание выполнено – сервер отметил привычку «Арабский»; обновить привычки во «Вводе»
       if (data.taskDone && AR && !wasDone && !DEMO && S) api('state').then(function (d) { if (pending === 0) { S = d; saveCache(); render(); } }).catch(function () {});
       return data;
@@ -1999,7 +2000,15 @@ h2+.rz-e{border-top:0;padding-top:4px}
       .then(function (d) { fhBusy = false; fhTry = 0; fhDrop(x); if (d && pending === 0) { S = d; saveCache(); render(); } fhFlush(); })
       .catch(function () { fhBusy = false; if (fhTry < 5) fhTimer = setTimeout(fhFlush, [3, 10, 30, 60, 120][fhTry++] * 1000); });
   }
+  // Прошлое состояние лежит в localStorage: «Занятия» открываются сразу по нему, а ответ сервера подставляется следом.
+  // Пока ответа нет, начать задание по старым данным нельзя: нажатие запоминается и срабатывает, как только придут свежие
+  var AR_LAST_KEY = 'arLast', arOld = '', arWant = '';
+  function arLast() {
+    if (AR || DEMO) return;
+    try { var o = JSON.parse(localStorage.getItem(AR_LAST_KEY) || 'null'); if (o && o.today && o.lvl && o.story) { AR = o; arOld = o.today === studyDay() ? 'same' : 'day'; } } catch (e) {}
+  }
   function arLoad() {
+    arLast();
     fitInit();
     if (window.FIT) FIT.load();
     if (arBusy) return;
@@ -2007,10 +2016,14 @@ h2+.rz-e{border-top:0;padding-top:4px}
     var pc = ARC ? Promise.resolve(ARC) : fetch(AR_SEASON_URL, { cache: 'no-cache' })
       .then(function (r) { if (!r.ok) throw new Error('Не загрузился сезон (' + r.status + ')'); return r.json(); })
       .then(arIndex);
-    pc.then(function (c) { ARC = c; return arCall('arState', {}); })
+    var ps = arCall('arState', {}); ps.catch(function () {});   // уроки и состояние грузятся одновременно
+    pc.then(function (c) { ARC = c; if (arOld && curView === 'arabic') arRender(); return ps; })
       .then(function () { arQueueLoad(); return arQueue.length ? arFlush().catch(function () {}) : null; })
-      .then(function () { arRender(); setTimeout(arArt, 1500); })
-      .catch(function (e) { arErr = e.message; arRender(); })
+      .then(function () {
+        arRender(); if (curView === 'arabic') setTimeout(arArt, 1500);
+        var b = arWant && curView === 'arabic' && $('ar-ov').hidden && $(arWant); arWant = ''; if (b) b.click();
+      })
+      .catch(function (e) { arErr = e.message; if (arWant) toast(e.message, true); arWant = ''; arRender(); })
       .finally(function () { arBusy = false; });
   }
   // Отправки идут по очереди, чтобы поздний ответ сервера не затёр более свежее состояние
@@ -2217,9 +2230,10 @@ h2+.rz-e{border-top:0;padding-top:4px}
   }
   function arRender() {
     var box = $('ar-main');
-    if (!box) return;
-    if (arErr && !AR) { box.innerHTML = '<div class="card"><div class="empty">' + esc(arErr) + '</div><button class="ghost" id="ar-retry">Повторить</button></div>'; $('ar-retry').onclick = arLoad; return; }
+    if (!box || (curView !== 'arabic' && curView !== 'dop')) return;   // раздел закрыт – нарисуется при открытии
+    if (arErr && (!AR || !ARC)) { box.innerHTML = '<div class="card"><div class="empty">' + esc(arErr) + '</div><button class="ghost" id="ar-retry">Повторить</button></div>'; $('ar-retry').onclick = arLoad; return; }
     if (!AR || !ARC) { box.innerHTML = '<div class="card"><div class="empty">Система загружается…</div></div>'; return; }
+    var mapEl = curView === 'arabic' && window.MAP && MAP.keep();
     var st = arStory();
     var L = AR.lvl, pct = Math.round((AR.xp - L.from) / Math.max(1, L.to - L.from) * 100);
     var q = [arQuestShort(arQuest())];
@@ -2234,6 +2248,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
       '<div class="stat"><b class="num">' + AR.streak + '</b><span>' + plural(AR.streak, 'день', 'дня', 'дней') + ' подряд</span></div></div>';
     html += '</div>';
 
+    var h0 = html.length;
     html += '<div class="card sys"><div class="sys-h">[ Ежедневное задание ]</div><div class="sys-title">' + (AR.taskDone ? 'Задание выполнено' : 'Подготовка шакирда') + '</div><div class="label num">Пройдено уроков: ' + Math.min(AR.nextUnit - 1, ARC.units.length) + ' из ' + ARC.units.length + '</div><ul class="quest">' +
       q.map(function (x) {
         return '<li class="' + (x.ok ? 'ok' : '') + (x.warn && !x.ok ? ' warn' : '') + '"' + (x.sub ? ' style="padding-left:30px;border-top:0;padding-top:0"' : '') + '>' +
@@ -2247,6 +2262,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
     else if (canMore) html += '<button class="ghost" id="ar-go">' + (midUnit ? 'Продолжить урок – ' : 'Ещё урок – ') + AR.nextUnit + '-й</button>';
     if (AR.penalty.need && !AR.taskDone) html += '<div class="tip" style="margin-top:8px">Вчера задание не выполнено. Сначала – штрафная зона.</div>';
     html += '</div>';
+    if (arOld === 'day') html = html.slice(0, h0) + '<div class="card sys"><div class="sys-h">[ Ежедневное задание ]</div><div class="empty" style="margin-top:8px">Загружаю задание на сегодня…</div></div>';
 
     var ns = arNextScene(st);
     if (ns && ns.open) st = arStory('', ns.id);
@@ -2267,7 +2283,8 @@ h2+.rz-e{border-top:0;padding-top:4px}
     var tipOff = false; try { tipOff = localStorage.getItem(AR_TIP_KEY) === '1'; } catch (e) {}
     if (!tipOff) html += '<div class="card"><div class="tip">Для слов на письме нужна арабская раскладка: Настройки → Основные → Клавиатура → Клавиатуры → Новые клавиатуры → Арабская. Переключение – кнопкой с глобусом.</div><button class="ghost" id="ar-tip">Понятно</button></div>';
     box.innerHTML = html;
-    arXpStart();
+    if (arMapKey && mapEl && $('ar-map') && mapEl !== $('ar-map')) $('ar-map').parentNode.replaceChild(mapEl, $('ar-map'));   // на карте ничего не изменилось – остаётся живая
+    if (!arOld) arXpStart();
     if (window.FIT) FIT.bind();
     if ($('ar-go')) $('ar-go').onclick = arStart;
     if ($('ar-known')) $('ar-known').onclick = arKnownList;
@@ -2276,6 +2293,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
     // Файлы ближайшей сцены складываются в хранилище телефона заранее
     if (ns && window.STAGE && STAGE.prep) setTimeout(function () { STAGE.prep(ns.id, arSeason(arUnitOf(ns.id))); }, 1500);
     if ($('ar-exam')) $('ar-exam').onclick = arExam;
+    if (arOld) ['ar-go', 'ar-scene', 'ar-exam'].forEach(function (id) { var b = $(id); if (b) b.onclick = function () { arWant = id; b.disabled = true; b.textContent = 'Загружается…'; arLoad(); }; });
     if ($('ar-rep')) $('ar-rep').onclick = function () { arRepOpen(st); };
     Array.prototype.forEach.call(box.querySelectorAll('[data-bag]'), function (b) { b.onclick = function () { var i = Number(b.getAttribute('data-bag')); arCluesOpen(st.bags[i], null, i); }; });
     if ($('ar-tip')) $('ar-tip').onclick = function () { try { localStorage.setItem(AR_TIP_KEY, '1'); } catch (e) {} arRender(); };
@@ -2370,6 +2388,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
     return u ? u.n : 0;
   }
   // Карта слободы: сама карта – arabic/map.js (город, свет по времени суток, жители), здесь – какие места подписать
+  var arMapOn = '', arMapKey = null;
   function arMap(st, ns) {
     var m = ARC.map; if (!m || !m.places || !window.MAP) return '';
     var byId = {}; m.places.forEach(function (p) { byId[p.id] = p; });
@@ -2389,7 +2408,9 @@ h2+.rz-e{border-top:0;padding-top:4px}
     // место, до которого сюжет ещё не дошёл, стоит на карте без подписи
     var s1 = { rep: st.hero ? st.reps[0] : st.rep, clock: st.clock, flags: st.flags, clues: st.clues, cold: st.cold, hero: st.hero, reps: st.reps };
     var places = m.places.map(function (p) { return { id: p.id, name: p.name, seen: !!seen[p.id], show: !p.if || arIf(p.if, s1, 0) || !!seen[p.id] || p.id === cur }; });
-    setTimeout(function () { if ($('ar-map') && curView === 'arabic') MAP.mount($('ar-map'), { places: places, cur: cur, focus: cur || last }); }, 0);
+    // та же карта уже стоит на экране – заново не собирается (arRender переставит её на место)
+    var key = JSON.stringify([sea, cur, last, places]); arMapKey = curView === 'arabic' && key === arMapOn && MAP.keep();
+    if (!arMapKey) setTimeout(function () { if (!$('ar-map') || curView !== 'arabic') return; arMapOn = key; MAP.mount($('ar-map'), { places: places, cur: cur, focus: cur || last }); }, 0);
     return '<div class="pxmap" id="ar-map" role="group" aria-label="Карта слободы' + (cur ? '. Сцена: ' + esc(byId[cur].name) : '') + '"></div>';
   }
 
@@ -4507,7 +4528,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
     if (view === 'razbor') RZ.open();
     if (view === 'books') BK.open(); else BK.leave();
     if (view === 'summary' && S) { selDay = S.dayIndex; monthIdx = 0; renderWeek(); renderMonth(false); }
-    if (view === 'arabic') { if (AR && ARC) arRender(); else arLoad(); }
+    if (view === 'arabic') { arLast(); arRender(); if (!AR || !ARC || arOld) arLoad(); else setTimeout(arArt, 1500); }
     window.scrollTo(0, 0);
   }
   var toastTimer;
@@ -4618,6 +4639,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
     BK.init({ api: API ? api : null, demo: DEMO, toast: toast, haptic: haptic, exit: function () { show('dop'); } });
     $('ar-x').addEventListener('click', arClose);
     dopWarm();
+    setTimeout(function () { if (mapSeason()) MAP.warm(); }, 1500);   // карта – после первого экрана
     document.addEventListener('visibilitychange', function () { if (document.hidden) arFlush().catch(function () {}); else { fhTry = 0; fhFlush(); } });
 
     if (DEMO) { $('demo').hidden = false; S = demoState(); render(); show(qs.get('view')); return; }
@@ -4626,6 +4648,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
       fatal('Не задан адрес сервера. Откройте трекер кнопкой в чате с ботом.'); return;
     }
     loadHabNames(); loadCats();
+    setTimeout(function () { if (!AR || arOld) arLoad(); }, 400);   // «Занятия» готовятся заранее
     fitInit(); if (window.FIT) FIT.load(); // выходной виден в привычках и без захода в «Занятия»
     var cached = loadCache();
     if (cached && cached.months) { S = cached; render(); }
