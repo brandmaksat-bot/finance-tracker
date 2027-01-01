@@ -201,6 +201,7 @@ button .ai{background:none;padding:0}
 /* при наборе текст, поле и кнопка – одна панель во всю видимую область над клавиатурой; остальной экран под ней */
 .arov.rd-lock{overflow:hidden}
 .rd-work.on{position:fixed;left:0;right:0;top:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:8px;padding:10px 12px;box-sizing:border-box}
+.rd-work.on::after{content:"";position:absolute;left:0;right:0;top:100%;height:100vh;background:var(--bg)}
 .rd-work.on>*{width:100%;max-width:456px;margin:0 auto!important}
 .rd-work.on .rd-tbox{display:block;flex:none}
 .rd-work.on .rd-tbox .rd-sc{margin-top:0}.rd-work.on .rd-tbox .rd-names{margin-top:6px}
