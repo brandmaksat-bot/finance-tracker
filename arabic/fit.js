@@ -12,7 +12,7 @@
     n: { name: 'Ноги', ar: 'رِجْل', col: '#2f4f8f', short: 'Н' },
     k: { name: 'Корпус', ar: 'ثَبَات', col: '#4f884c', short: 'К' }
   };
-  var XP_FULL = 20, XP_MIN = 8, DECAY = 5;
+  var XP_FULL = 20, XP_MIN = 8, XP_EXTRA = 40, DECAY = 5;
   /* Отдых после подхода, сек. Тренировка идёт кругами: подход каждого упражнения по очереди,
      поэтому до следующего подхода на ту же мышцу проходит 2–3 минуты – больше 90 с, после которых
      дальнейший отдых уже не даёт заметного прироста мышц (Singer 2024, PMC11349676).
@@ -140,10 +140,10 @@
       c.setItem(k, v, function (err) { if (err) rej(new Error('Не удалось сохранить тренировку в Telegram')); else res(); });
     });
   }
-  function packLog() { return LOG.slice(-150).map(function (x) { return x.d.replace(/-/g, '').slice(2) + x.t + (x.f ? '1' : '0'); }).join(','); }
+  function packLog() { return LOG.slice(-150).map(function (x) { return x.d.replace(/-/g, '').slice(2) + x.t + (x.x ? '2' : x.f ? '1' : '0'); }).join(','); }
   function unpackLog(s) {
     return String(s || '').split(',').filter(Boolean).map(function (x) {
-      return { d: '20' + x.slice(0, 2) + '-' + x.slice(2, 4) + '-' + x.slice(4, 6), t: x.charAt(6), f: x.charAt(7) === '1' };
+      return { d: '20' + x.slice(0, 2) + '-' + x.slice(2, 4) + '-' + x.slice(4, 6), t: x.charAt(6), f: x.charAt(7) !== '0', x: x.charAt(7) === '2' };
     }).filter(function (x) { return T[x.t]; });
   }
   function packMeas() { return MEAS.slice(-120).map(function (m) { return m.d.replace(/-/g, '').slice(2) + ':' + m.kg + ':' + m.cm; }).join(','); }
@@ -200,7 +200,10 @@
   }
 
   /* ---------- план недели ---------- */
-  function doneOn(d) { return LOG.filter(function (x) { return x.d === d; })[0] || null; }
+  function doneOn(d) { return LOG.filter(function (x) { return x.d === d && !x.x; })[0] || null; }
+  // Дополнительная тренировка: одна в день, после основной, вид – на выбор. Очередь видов в плане не меняет
+  function extraOn(d) { return LOG.filter(function (x) { return x.d === d && x.x; })[0] || null; }
+  function extraOpen() { return !!doneOn(today()) && !extraOn(today()) && !nowGet(); }
   // ST.rh – история дня отдыха: [[с какой даты, день недели], …]; перенос не меняет прошедшие недели
   function restDow(d) {
     var r = ST.rh && ST.rh.length ? ST.rh[0][1] : ST.rest;
@@ -518,14 +521,17 @@
       ceilings().map(function (t) { return '<div class="ceil">' + esc(t) + '</div>'; }).join('') +
       '</div>';
     var sets = setsNow(), now = nowGet();
-    if (now) h += '<button class="fbtn" id="fit-go">Продолжить: ' + T[now.t].name + '<small>упражнение ' + (now.i + 1) + ' из ' + now.l.length + ' · подход ' + now.k + ' из ' + now.sets + '</small></button>' +
+    var doneHtml = tp.done ? '<div class="fdone" style="font-size:17px">Сегодня: ' + T[tp.t].name + ' – выполнено</div>' : '', ex = extraOn(today());
+    if (now) h += doneHtml + '<button class="fbtn" id="fit-go">Продолжить' + (now.x ? ' дополнительную' : '') + ': ' + T[now.t].name + '<small>упражнение ' + (now.i + 1) + ' из ' + now.l.length + ' · подход ' + now.k + ' из ' + now.sets + '</small></button>' +
       '<button class="flink" id="fit-over">Начать заново</button>';
-    else if (tp.done) h += '<div class="fdone" style="font-size:17px">Сегодня: ' + T[tp.t].name + ' – выполнено</div>';
+    else if (tp.done) h += doneHtml + (ex ? '<div class="fdone" style="font-size:17px;margin-top:6px">Дополнительная: ' + T[ex.t].name + ' – выполнено</div>' :
+      '<button class="fbtn" id="fit-extra">Пройти дополнительную тренировку<small>+' + XP_EXTRA + '</small></button>');
     else if (tp.t === 'r') h += '<div class="fdone" style="font-size:17px">Сегодня отдых</div><button class="flink" id="fit-anyway">Всё равно потренироваться</button>';
     else {
       var n = dayEx(tp.t).length;
       h += '<button class="fbtn" id="fit-go">Сегодня: ' + T[tp.t].name + '<small>' + minutes(tp.t, sets) + ' ' + plural(minutes(tp.t, sets), 'минута', 'минуты', 'минут') + ' · ' + n + ' ' + plural(n, 'упражнение', 'упражнения', 'упражнений') + '</small></button>' +
-        '<button class="flink" id="fit-min">Только минимум – по одному подходу</button>';
+        '<button class="flink" id="fit-min">Только минимум – по одному подходу</button>' +
+        '<button class="fbtn alt" disabled>Пройти дополнительную тренировку<small>+' + XP_EXTRA + ' · откроется после основной</small></button>';
     }
     h += brCard() + '<button class="flink" id="fit-set">Настройки</button></div>';
     return h;
@@ -536,7 +542,8 @@
     var cv = document.getElementById('fit-spr'); if (cv) drawSprite(cv, body());
     var tp = todayPlan();
     function on(id, f) { var b = document.getElementById(id); if (b) b.onclick = f; }
-    on('fit-go', function () { var now = nowGet(); if (now) session(now.t, now.m, now); else session(tp.t, false); });
+    on('fit-go', function () { var now = nowGet(); if (now) session(now.t, now.m, now, now.x); else session(tp.t, false); });
+    on('fit-extra', extraPick);
     on('fit-over', function () { nowDel(); if (D.rerender) D.rerender(); });
     on('fit-min', function () { session(tp.t, true); });
     on('fit-anyway', function () { session(ST.next, false); });
@@ -570,7 +577,7 @@
   function nowGet() {
     var o = nowMem;
     if (!o) { try { o = JSON.parse(localStorage.getItem(NOW_KEY) || 'null'); } catch (e) { o = null; } }
-    if (!o || !T[o.t] || !Array.isArray(o.l) || !o.l.every(function (id) { return EX[id]; }) || !(o.i < o.l.length) || !(o.k <= o.sets) || doneOn(today())) return null;
+    if (!o || !T[o.t] || !Array.isArray(o.l) || !o.l.every(function (id) { return EX[id]; }) || !(o.i < o.l.length) || !(o.k <= o.sets) || (o.x ? extraOn(o.x) : doneOn(today()))) return null;
     return o.d === today() || Date.now() - o.at < 3 * 36e5 ? o : null;
   }
   var tm = { left: 0, run: false, id: 0, total: 0, lab: '', end: 0, done: null };
@@ -616,7 +623,21 @@
   function timerRestart() { clearInterval(tm.id); tm.run = false; tm.left = tm.total; timerShow(); }
   function timerToggle() { if (tm.run) timerPause(); else timerStart(); }
 
-  function session(t, minimum, from) {
+  function extraPick() {
+    if (!extraOpen()) return;
+    var sets = setsNow();
+    D.open('Дополнительная тренировка'); D.prog(0);
+    D.body('<div class="ftr pxf">' + CYCLE.map(function (t) {
+      var m = minutes(t, sets);
+      return '<button class="fbtn big" data-x="' + t + '" style="background:' + T[t].col + '">' + T[t].name + '<small>' + m + ' ' + plural(m, 'минута', 'минуты', 'минут') + ' · ' +
+        dayEx(t).map(function (id) { return esc(stp(id).name); }).join(', ') + '</small></button>';
+    }).join('') + '</div>');
+    Array.prototype.forEach.call(document.querySelectorAll('.ftr [data-x]'), function (b) {
+      b.onclick = function () { D.haptic('tap'); session(b.getAttribute('data-x'), false, null, today()); };
+    });
+  }
+  // extra – день дополнительной тренировки (к нему она и относится, даже если закончена после 2:00), у основной пусто
+  function session(t, minimum, from, extra) {
     var td = today();
     // перерыв дольше недели: нормы ниже на 10% (один раз за перерыв)
     var last = lastDate();
@@ -628,7 +649,7 @@
     var list = dayEx(t), sets = minimum ? 1 : setsNow(), i = 0, k = 1, sd = 0, feel = {};
     if (from) { list = from.l; sets = from.sets; i = from.i; k = from.k; sd = from.sd ? 1 : 0; feel = from.feel || {}; }
     // начатая тренировка запоминается после первого «Сделал»
-    function place(end) { if (i || k > 1 || sd) nowSet({ t: t, m: minimum, l: list, sets: sets, i: i, k: k, sd: sd, feel: feel, end: end || 0 }); }
+    function place(end) { if (i || k > 1 || sd) nowSet({ t: t, m: minimum, l: list, sets: sets, i: i, k: k, sd: sd, feel: feel, end: end || 0, x: extra || '' }); }
     var total = list.length * sets;
     D.open(T[t].name);
     function stepsHtml(pos) { var h = ''; for (var j = 0; j < total; j++) h += '<i class="' + (j < pos ? 'on' : (j === pos ? 'cur' : '')) + '"></i>'; return h; }
@@ -683,7 +704,7 @@
           // нормы растут по итогам всей тренировки: прерванную можно продолжить или начать заново без двойного роста
           if (!minimum) list.forEach(function (x) { progress(x, feel[x] == null ? 1 : feel[x]); });
           nowDel();
-          finish(t, minimum); return;
+          finish(t, minimum, extra); return;
         }
         rest(restSec);
       };
@@ -717,29 +738,29 @@
       else e.n = s.max;
     }
   }
-  function finish(t, minimum) {
-    var td = today(), last = lastDate(), before = lvl(ST.xp[t]);
+  function finish(t, minimum, extra) {
+    var td = extra || today(), last = lastDate(), before = lvl(ST.xp[t]);
     var gap = last ? diff(td, last) : 0;
-    var gain = minimum ? XP_MIN : XP_FULL;
-    if (last && gap >= 3 && !doneOn(td)) gain = Math.round(gain * 1.5);
-    var first = !doneOn(td);
+    var gain = extra ? XP_EXTRA : minimum ? XP_MIN : XP_FULL;
+    if (!extra && last && gap >= 3 && !doneOn(td)) gain = Math.round(gain * 1.5);
+    var first = extra ? !extraOn(td) : !doneOn(td);
     if (first) {
       ST.xp[t] += gain;
       ST.top[t] = Math.max(ST.top[t] || 1, lvl(ST.xp[t]));
-      LOG.push({ d: td, t: t, f: !minimum });
-      if (t === ST.next) ST.next = CYCLE[(CYCLE.indexOf(t) + 1) % 3];
+      LOG.push({ d: td, t: t, f: !minimum, x: !!extra });
+      if (!extra && t === ST.next) ST.next = CYCLE[(CYCLE.indexOf(t) + 1) % 3];
       ST.dec = '';
     }
     D.prog(1);
     var after = lvl(ST.xp[t]);
-    D.body('<div class="ftr pxf"><div class="fdone">Тренировка выполнена</div>' +
+    D.body('<div class="ftr pxf"><div class="fdone">' + (extra ? 'Дополнительная тренировка' : 'Тренировка') + ' выполнена</div>' +
       (first ? '<div class="fgain ' + t + '"><span>' + T[t].name + '</span><b>+' + gain + '</b></div>' +
         (after > before ? '<div class="fdone" style="font-size:17px">' + T[t].name + ': уровень ' + after + '</div>' : '') : '<div class="tlab">Сегодня опыт уже начислен</div>') +
       '<div class="tlab" id="fit-sv" style="margin-top:10px">Сохраняю…</div><button class="fbtn" id="fit-close">Закрыть</button></div>');
     document.getElementById('fit-close').onclick = function () { D.close(); };
     saveAll().then(function () {
       var sv = document.getElementById('fit-sv'); if (sv) sv.textContent = 'Сохранено';
-      if (first) D.habitDone('Тренировка', td);
+      if (first && !extra) D.habitDone('Тренировка', td);
     }).catch(function (e) { var sv = document.getElementById('fit-sv'); if (sv) sv.textContent = e.message; D.toast(e.message, true); });
     D.haptic('success');
   }
