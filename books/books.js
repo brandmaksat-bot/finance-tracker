@@ -3,7 +3,9 @@
    Фон – лес за окном (forest.webp) и нарисованный снег, свет камина – холст поверх книг, треск дров – fire.mp3.
    Данные – CloudStorage Telegram: bk_s – порядок, обложкой вперёд, статусы, номера своих книг с правками (m);
    bk_m_<id> – описание добавленной книги или правка своей; bk_d_<снимок>_s0…, _c0… – куски картинок
-   (JPEG base64, не больше 4000 знаков в ключе). У каждого снимка свой номер: старый удаляется после записи нового. */
+   (JPEG base64, не больше 4000 знаков в ключе). У каждого снимка свой номер: старый удаляется после записи нового.
+   Снимки в полном размере (gs, gc в описании – номера) – на сервере, действия bookPut, bookGet, bookDel, с копией в IndexedDB
+   телефона; в CloudStorage от них только мелкие заставки. Сервер без этих действий – снимки целиком в CloudStorage, как раньше */
 (function () {
   'use strict';
   var D = null, ready = false, loading = null, err = '', mem = {}, els = {}, query = '', DIR = 'books/', SW = 3715, SW2 = 1243, SH = 420, PART = 4000;
@@ -175,7 +177,7 @@
     var base = typeof id === 'number' ? BOOKS[id] : null, pid = /^[0-9a-z]{1,24}$/;
     if (!m || typeof m.t !== 'string' || !(m.s > 0.005 && m.s < 1.5) || !(m.ns >= (base ? 0 : 1) && m.ns < 20) || !(m.nc >= 0 && m.nc <= 30)) return null;
     return { id: id, t: m.t, a: String(m.a || ''), h: base ? base.h : 0.93, c: m.c > 0.2 && m.c < 2 ? m.c : 0.65, s: m.s, col: /^#[0-9a-f]{6}$/.test(m.col) ? m.col : '#6b5a45',
-      g: m.g === 1 ? 1 : 0, ns: m.ns, nc: m.nc, ps: pid.test(m.ps) ? m.ps : String(id), pc: pid.test(m.pc) ? m.pc : String(id), x: base ? base.x : undefined, w: base ? base.w : undefined };
+      g: m.g === 1 ? 1 : 0, ns: m.ns, nc: m.nc, ps: pid.test(m.ps) ? m.ps : String(id), pc: pid.test(m.pc) ? m.pc : String(id), gs: pid.test(m.gs) ? m.gs : '', gc: pid.test(m.gc) ? m.gc : '', x: base ? base.x : undefined, w: base ? base.w : undefined };
   }
   function normal(v) {
     var s = def(), seen = {}, o;
@@ -203,8 +205,50 @@
       return p;
     };
   }
+  /* ---------- снимки в полном размере ---------- */
+  // Копия на телефоне. Недоступна – всё работает, только снимки каждый раз идут с сервера
+  var local = {
+    db: null,
+    open: function () {
+      if (!local.db) local.db = new Promise(function (ok, no) {
+        var q = window.indexedDB.open('bk', 1); q.onupgradeneeded = function () { q.result.createObjectStore('pics'); }; q.onsuccess = function () { ok(q.result); }; q.onerror = q.onblocked = no; setTimeout(no, 1500);
+      });
+      return local.db;
+    },
+    run: function (mode, f) {
+      if (D.demo) return Promise.resolve();
+      return local.open().then(function (db) { return new Promise(function (ok, no) { var t = db.transaction('pics', mode); f(t.objectStore('pics')); t.oncomplete = ok; t.onerror = t.onabort = no; }); }).catch(function () {});
+    },
+    get: function (ks) { var o = {}; if (!ks.length) return Promise.resolve(o); return local.run('readonly', function (st) { ks.forEach(function (k) { var q = st.get(k); q.onsuccess = function () { if (B64.test(q.result)) o[k] = q.result; }; }); }).then(function () { return o; }); },
+    put: function (o) { return local.run('readwrite', function (st) { Object.keys(o).forEach(function (k) { st.put(o[k], k); }); }); },
+    del: function (ks) { return ks.length ? local.run('readwrite', function (st) { ks.forEach(function (k) { st.delete(k); }); }) : Promise.resolve(); }
+  };
+  function blobUrl(b64) { var t = atob(b64), a = new Uint8Array(t.length); for (var i = 0; i < t.length; i++) a[i] = t.charCodeAt(i); return URL.createObjectURL(new Blob([a], { type: 'image/jpeg' })); }
+  function bigOf(b) { return (b.gs ? [b.gs + 's'] : []).concat(b.gc ? [b.gc + 'c'] : []); }
+  function bigKeys(bs) { return bs.reduce(function (a, b) { return a.concat(bigOf(b)); }, []); }
+  function dropBig(ks) { if (!ks.length) return; local.del(ks); D.api('bookDel', { ids: ks }).catch(function () {}); }
+  // Чего нет на телефоне (новый телефон, очищенная память) – по четыре снимка с сервера; до этого видна заставка
+  function sharpen(bs, have) {
+    var q = bigKeys(bs).filter(function (k) { return !have[k]; }); if (!q.length || !D.api) return;
+    (function next() {
+      var ks = q.splice(0, 4); if (!ks.length) return;
+      D.api('bookGet', { ids: ks }, 60000).then(function (d) {
+        var got = {}; ks.forEach(function (k) { if (d.pics && B64.test(d.pics[k])) got[k] = d.pics[k]; }); local.put(got);
+        bs.forEach(function (b0) {
+          var b = BOOKS[b0.id]; if (!b) return;
+          if (got[b.gs + 's']) swap(b, 's', blobUrl(got[b.gs + 's'])); if (got[b.gc + 'c']) swap(b, 'c', blobUrl(got[b.gc + 'c']));
+        });
+        arrange(); next();
+      }).catch(function () {});
+    })();
+  }
+  // Новый снимок встаёт и в уже открытую книгу: меняется тот же Image
+  function swap(b, kind, u) {
+    b[kind + 'i'] = u; var k = b.id + kind, o = IM[k]; if (!o) return;
+    var m = new Image(); m.onload = function () { if (IM[k] !== o || b[kind + 'i'] !== u) return; o.u = u; o.bm = o.w = o.dp = null; o.dt = 0; o.m.src = u; o.p = m.decode ? o.m.decode().catch(function () {}) : Promise.resolve(); view.draw(); }; m.src = u;
+  }
   function restCovers(ids) {
-    var q = ids.slice(); (function next() { var i = q.shift(); if (i === undefined) return; var b = BOOKS[i]; if (!b || !b.cl) { next(); return; } b.cl().then(function () { pic(b, 'c'); next(); }); })();
+    var q = ids.slice(); (function next() { var i = q.shift(); if (i === undefined) return; var b = BOOKS[i]; if (!b || !b.cl || b.ci) { if (b) pic(b, 'c'); next(); return; } b.cl().then(function () { pic(b, 'c'); next(); }); })();
   }
   function load() {
     if (ready) return Promise.resolve();
@@ -212,16 +256,21 @@
     loading = getItems(['bk_s']).then(function (v) {
       var s = normal(v.bk_s), users = s.o.filter(function (i) { return typeof i === 'string'; }).concat(s.m);
       return getItems(users.map(function (i) { return 'bk_m_' + i; })).then(function (m) {
-        var chain = Promise.resolve();
-        users.forEach(function (i) {
-          var b = readMeta(i, m['bk_m_' + i]); if (!b) return;
-          b.cl = coverLoader(i, b);
-          chain = chain.then(function () { return Promise.all([parts(dkeys(b.ps, 's', b.ns)), s.f.indexOf(i) >= 0 ? b.cl() : 0]); }).then(function (d) {
-            if (B64.test(d[0])) b.si = 'data:image/jpeg;base64,' + d[0]; else if (b.ns) return;
-            BOOKS[i] = b;
+        var bs = users.map(function (i) { return readMeta(i, m['bk_m_' + i]); }).filter(Boolean);
+        return local.get(bigKeys(bs)).then(function (have) {
+          var chain = Promise.resolve();
+          bs.forEach(function (b) {
+            var i = b.id; b.cl = coverLoader(i, b); if (have[b.gs + 's']) b.si = blobUrl(have[b.gs + 's']); if (have[b.gc + 'c']) b.ci = blobUrl(have[b.gc + 'c']);
+            chain = chain.then(function () { return Promise.all([b.si ? '' : parts(dkeys(b.ps, 's', b.ns)), !b.ci && s.f.indexOf(i) >= 0 ? b.cl() : 0]); }).then(function (d) {
+              if (b.si) { BOOKS[i] = b; return; }
+              if (B64.test(d[0])) b.si = 'data:image/jpeg;base64,' + d[0]; else if (b.ns) return;
+              BOOKS[i] = b;
+            });
           });
+          return chain.then(function () { sharpen(bs, have); });
+        }).then(function () {
+          ST = s; ready = true; err = ''; reasons(ST.o.filter(function (i) { return stat(i) === 3; })).catch(function () {}); restCovers(users);
         });
-        return chain.then(function () { ST = s; ready = true; err = ''; reasons(ST.o.filter(function (i) { return stat(i) === 3; })).catch(function () {}); restCovers(users); });
       });
     }).catch(function (e) { err = e.message; }).then(function () { loading = null; });
     return loading;
@@ -958,7 +1007,7 @@
         save().then(function () {
           delete ST.p[b.id]; ST.f = ST.f.filter(function (i) { return i !== b.id; }); delete BOOKS[b.id]; arrange(); shut();
           return delItems(['bk_m_' + b.id, 'bk_r_' + b.id].concat(dkeys(b.ps, 's', b.ns), dkeys(b.pc, 'c', b.nc)));
-        }).catch(function (e) { ST.o = was; D.toast(e.message, true); });
+        }).then(function () { if (!BOOKS[b.id]) dropBig(bigOf(b)); }).catch(function (e) { ST.o = was; D.toast(e.message, true); });
       });
       row.appendChild(rm);
     }
@@ -989,7 +1038,7 @@
       var f = i.files && i.files[0]; i.remove(); if (!f) return;
       var u = URL.createObjectURL(f), im = new Image();
       im.onload = function () {
-        var k = Math.min(1, 1800 / Math.max(im.naturalWidth, im.naturalHeight)), c = el('', 'canvas');
+        var k = Math.min(1, 3200 / Math.max(im.naturalWidth, im.naturalHeight)), c = el('', 'canvas');
         c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
         c._ready = !cam && Math.max(im.naturalWidth, im.naturalHeight) < 2200;
         URL.revokeObjectURL(u); cb(c);
@@ -1058,8 +1107,8 @@
       draw();
       two.appendChild(btn('', cam ? 'Переснять' : IOS ? 'Другое фото' : 'Другая картинка', from(cam)));
       two.appendChild(btn('y', 'Готово', function () {
-        var r = warp(src, q, 840); if (!r) { D.toast('Углы пересеклись, поправьте точки', true); return; }
-        var pic = pack(r, spine ? 20000 : COVER);
+        var r = warp(src, q, 1600); if (!r) { D.toast('Углы пересеклись, поправьте точки', true); return; }
+        var pic = pack(r, spine ? 200000 : 600000);
         if (spine) { nb.s = +(r.width / r.height).toFixed(3); nb.si = pic; nb.col = mean(r); nb.g = 0; }
         else { nb.c = +(r.width / r.height).toFixed(3); nb.ci = pic; if (!old || old.g) { nb.s = old ? old.s : 0.07; nb.col = main(r); } }
         next();
@@ -1112,9 +1161,10 @@
   }
   // JPEG, который влезает в отведённое число знаков: сначала снижаем качество, потом размер
   function pack(c, max) {
-    for (var k = 1; k > 0.3; k *= 0.82) {
+    // начинаем с размера, который в принципе может влезть: около 12 точек на знак
+    for (var k = Math.min(1, Math.sqrt(max * 12 / (c.width * c.height))), lo = k * 0.2; k > lo; k *= 0.82) {
       var t = el('', 'canvas'); t.width = Math.max(1, Math.round(c.width * k)); t.height = Math.round(c.height * k); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
-      for (var q = 0.82; q > 0.5; q -= 0.1) { var u = t.toDataURL('image/jpeg', q); if (u.length - 23 <= max) return u; }
+      for (var q = 0.86; q > 0.5; q -= 0.12) { var u = t.toDataURL('image/jpeg', q); if (u.length - 23 <= max) return u; }
     }
     return u;
   }
@@ -1135,7 +1185,7 @@
       best.ls.forEach(function (x, i) { g.fillText(x, 0, (i - (best.ls.length - 1) / 2) * best.z * 1.15 + best.z * 0.04); }); g.restore();
     }
     if (a) { put(a, 26, 206, 500, 30); g.globalAlpha = 0.6; g.fillRect(w * 0.18, 220, w * 0.64, 2); g.globalAlpha = 1; put(t, 236, H - 26, 700, 44); } else put(t, 26, H - 26, 700, 44);
-    return pack(c, 20000);
+    return pack(c, 200000);
   }
   function form(b, nb) {
     var edit = !!b, x = b || nb, o = overlay('view'), c = el('lib-card'), t = el('f', 'input'), a = el('f', 'input'), st = edit ? stat(b.id) : [2, 0, 3][TAB];
@@ -1145,20 +1195,38 @@
     c.appendChild(seg(st, function (i) { st = i; }));
     var go = btn('lib-go', edit ? 'Сохранить' : 'Поставить на полку', function () {
       var tt = t.value.trim(); if (!tt) { D.toast('Напишите название', true); t.focus(); return; }
-      go.disabled = true;
+      var was = go.textContent; go.disabled = true; go.textContent = 'Сохраняю';
       (edit ? change(b, tt, a.value.trim()) : create(nb, tt, a.value.trim())).then(function (id) {
         setStat(id, st);
         return save().then(function () { shut(); D.haptic('success'); if (!edit) TAB = tabOf(id); arrange(); if (!edit) setTimeout(function () { toBook(els[id]); }, 60); });
-      }).catch(function (e) { go.disabled = false; D.toast(e.message, true); });
+      }).catch(function (e) { go.disabled = false; go.textContent = was; D.toast(e.message, true); });
     });
     c.appendChild(go); o.appendChild(c); stage3d(o, x, null);
   }
-  function meta(b) { return JSON.stringify({ t: b.t, a: b.a, s: b.s, c: b.c, col: b.col, ns: b.ns || 0, nc: b.nc || 0, ps: b.ps, pc: b.pc, g: b.g ? 1 : 0 }); }
+  function meta(b) { return JSON.stringify({ t: b.t, a: b.a, s: b.s, c: b.c, col: b.col, ns: b.ns || 0, nc: b.nc || 0, ps: b.ps, pc: b.pc, g: b.g ? 1 : 0, gs: b.gs || undefined, gc: b.gc || undefined }); }
   function cut(u) { return u ? u.slice(u.indexOf(',') + 1).match(new RegExp('.{1,' + PART + '}', 'g')) : []; }
   // Запись книги с новыми полями и снимками. Порядок: новые снимки, описание, список правок, затем удаление старых снимков –
   // оборванное сохранение оставляет книгу прежней
+  // Сначала полный размер на сервер, в облако Telegram – заставка на 1–2 ключа. Сервер таких действий не знает – целиком в облако
+  function shrink(u, max) {
+    return new Promise(function (ok, no) { var m = new Image(); m.onload = function () { var c = el('', 'canvas'); c.width = m.naturalWidth; c.height = m.naturalHeight; c.getContext('2d').drawImage(m, 0, 0); ok(pack(c, max)); }; m.onerror = function () { no(new Error('Не удалось обработать снимок')); }; m.src = u; });
+  }
   function commit(b, ch) {
-    var n = Object.assign({}, b, ch), pid = Date.now().toString(36), ks = [], vs = [], old = [], chain = Promise.resolve();
+    var pid = Date.now().toString(36), put = {}, big = {};
+    if (ch.si) put[pid + 's'] = ch.si.slice(ch.si.indexOf(',') + 1); if (ch.ci) put[pid + 'c'] = ch.ci.slice(ch.ci.indexOf(',') + 1);
+    var ids = Object.keys(put); if (!ids.length) return record(b, ch, ch, pid, big);
+    return (D.demo || !D.api ? Promise.resolve(false) : D.api('bookPut', { pics: put }, 90000).then(function () { return true; }, function (e) { if (/Неизвестное действие/.test(e.message)) return false; throw e; })).then(function (up) {
+      if (up) { if (ch.si) big.gs = pid; if (ch.ci) big.gc = pid; }
+      return Promise.all([ch.si && shrink(ch.si, up ? PART : 20000), ch.ci && shrink(ch.ci, up ? PART * 2 : COVER)]).then(function (q) {
+        var low = Object.assign({}, ch); if (q[0]) low.si = q[0]; if (q[1]) low.ci = q[1];
+        return record(b, ch, low, pid, big);
+      }).then(function (id) { if (up) { local.put(put); dropBig((ch.si && b.gs ? [b.gs + 's'] : []).concat(ch.ci && b.gc ? [b.gc + 'c'] : [])); } return id; }, function (e) { if (up) dropBig(ids); throw e; });
+    });
+  }
+  // ch – что показывать сейчас, low – что записать в облако
+  function record(b, now, ch, pid, big) {
+    var n = Object.assign({}, b, now), ks = [], vs = [], old = [], chain = Promise.resolve();
+    if (ch.si) n.gs = big.gs || ''; if (ch.ci) n.gc = big.gc || '';
     if (ch.si) { var s = cut(ch.si); if (b.ns) old = old.concat(dkeys(b.ps, 's', b.ns)); n.ns = s.length; n.ps = pid; ks = ks.concat(dkeys(pid, 's', s.length)); vs = vs.concat(s); }
     if (ch.ci) { var c = cut(ch.ci); if (b.nc) old = old.concat(dkeys(b.pc, 'c', b.nc)); n.nc = c.length; n.pc = pid; ks = ks.concat(dkeys(pid, 'c', c.length)); vs = vs.concat(c); }
     ks.forEach(function (k, i) { chain = chain.then(function () { return setItem(k, vs[i]); }); });
