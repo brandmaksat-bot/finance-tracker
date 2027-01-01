@@ -66,7 +66,7 @@
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
     /* ---- браузер ---- */
-  var V = 3, DIR = 'arabic/stage3/', META = null, metaP = null, GEO = {}, AT = null, atP = null, atN = '', cv = null, gl = null, run = 0, raf = 0, host = null;
+  var V = 4, DIR = 'arabic/stage3/', META = null, metaP = null, GEO = {}, AT = null, atP = null, atN = '', cv = null, gl = null, run = 0, raf = 0, host = null;
   var FAM = { up: 'med', low: 'med', cellar: 'med', yard: 'med', yard5: 'med', mosque: 'mos', myard: 'mos', bai: 'bai', baiext: 'bai', police: 'pol', polext: 'pol', bulak: 'bul', kaban: 'kab', lodge: 'med', uprava: 'upr' };
   var OUT = { yard: 1, yard5: 1, myard: 1, baiext: 1, polext: 1, bulak: 1, kaban: 1, sage: 1, sagep: 1, bakp: 1, woodf: 1, wooda: 1, carv: 1, cem: 1, tash: 1, baz: 1, gile: 1, dvor: 1, bulv: 1, kabv: 1 }, WARM = { cem: 1, carv: 1, tash: 1, baz: 1, gile: 1, dvor: 1, bulv: 1 }, REP = { med1: 'yard', med: 'yard', mos: 'myard', bai: 'baiext', pol: 'polext', bul: 'bulak', kab: 'kaban' };
   var STAIR = { sage: [6, 8.4, 6.4, 8.4], sagep: [6, 8.4, 6.4, 8.4], bakp: [4, 7.2, 6.2, 8.6], tash: [15.6, 19.6, 1.6, 5.6], bulv: [-19, -11.6, -16, 33], cellar: [15.95, 21.4, 1.9, 3.65], myard: [10.6, 16.4, 12.9, 16.6], bulak: [-15, -8.8, 5, 12.4], yard: [12.9, 17.1, 12.4, 14.2], yard5: [12.9, 17.1, 12.4, 14.2] };
