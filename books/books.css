@@ -118,6 +118,7 @@
 .lib-two{display:flex;flex-wrap:wrap;gap:10px;width:calc(100% - 32px);max-width:448px;margin:12px 0 calc(16px + var(--sb))}
 .lib-two button{flex:1 1 40%;height:50px;border-radius:16px;font-size:16px;font-weight:600;background:rgba(251,244,228,.16)}
 .lib-two button.w{flex-basis:100%;background:none;height:44px;font-weight:500;color:#D9D3BD}
+.lib-two button.one{flex-basis:100%}
 .lib-two button.y{background:#F3E2B3;color:#2A2418}
 @media (prefers-reduced-motion:reduce){.lib-b,.lib-bk.go,.lib-bk.go.home,.lib-ov,.lib-ov.view *,.lib-ov.view:before,.lib-card,.dpc{transition-duration:.01ms!important}}
 @media (max-width:350px){.lib-top h2{font-size:17px}.lib-tabs{gap:4px}.lib-tabs button{font-size:11.5px}}

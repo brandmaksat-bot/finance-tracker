@@ -173,7 +173,7 @@
   function readMeta(id, raw) {
     var m; try { m = JSON.parse(raw); } catch (e) { return null; }
     var base = typeof id === 'number' ? BOOKS[id] : null, pid = /^[0-9a-z]{1,24}$/;
-    if (!m || typeof m.t !== 'string' || !(m.s > 0.005 && m.s < 1.5) || !(m.ns >= (base ? 0 : 1) && m.ns < 20) || !(m.nc >= 0 && m.nc < 20)) return null;
+    if (!m || typeof m.t !== 'string' || !(m.s > 0.005 && m.s < 1.5) || !(m.ns >= (base ? 0 : 1) && m.ns < 20) || !(m.nc >= 0 && m.nc <= 30)) return null;
     return { id: id, t: m.t, a: String(m.a || ''), h: base ? base.h : 0.93, c: m.c > 0.2 && m.c < 2 ? m.c : 0.65, s: m.s, col: /^#[0-9a-f]{6}$/.test(m.col) ? m.col : '#6b5a45',
       g: m.g === 1 ? 1 : 0, ns: m.ns, nc: m.nc, ps: pid.test(m.ps) ? m.ps : String(id), pc: pid.test(m.pc) ? m.pc : String(id), x: base ? base.x : undefined, w: base ? base.w : undefined };
   }
@@ -189,6 +189,23 @@
     }
     return s;
   }
+  var B64 = /^[A-Za-z0-9+\/=]+$/;
+  // Куски картинки читаются по 8 ключей, несколько запросов сразу
+  function parts(ks) {
+    var a = []; for (var i = 0; i < ks.length; i += 8) a.push(getItems(ks.slice(i, i + 8)));
+    return Promise.all(a).then(function (r) { var d = Object.assign.apply(null, [{}].concat(r)); return ks.map(function (k) { return d[k] || ''; }).join(''); });
+  }
+  // Обложка добавленной книги: читается один раз, при ошибке – заново в следующий раз
+  function coverLoader(id, b) {
+    var p = null, pc = b.pc, nc = b.nc;
+    return function () {
+      if (!p) p = nc ? parts(dkeys(pc, 'c', nc)).then(function (v) { if (!B64.test(v)) return; v = 'data:image/jpeg;base64,' + v; [b, BOOKS[id]].forEach(function (x) { if (x && x.pc === pc && !x.ci) x.ci = v; }); }, function () { p = null; }) : Promise.resolve();
+      return p;
+    };
+  }
+  function restCovers(ids) {
+    var q = ids.slice(); (function next() { var i = q.shift(); if (i === undefined) return; var b = BOOKS[i]; if (!b || !b.cl) { next(); return; } b.cl().then(function () { pic(b, 'c'); next(); }); })();
+  }
   function load() {
     if (ready) return Promise.resolve();
     if (loading) return loading;
@@ -198,15 +215,13 @@
         var chain = Promise.resolve();
         users.forEach(function (i) {
           var b = readMeta(i, m['bk_m_' + i]); if (!b) return;
-          chain = chain.then(function () { return getItems(dkeys(b.ps, 's', b.ns).concat(dkeys(b.pc, 'c', b.nc))); }).then(function (d) {
-            var join = function (k, n) { return dkeys(k === 's' ? b.ps : b.pc, k, n).map(function (x) { return d[x] || ''; }).join(''); };
-            var a = join('s', b.ns), c = join('c', b.nc), re = /^[A-Za-z0-9+\/=]+$/;
-            if (re.test(a)) b.si = 'data:image/jpeg;base64,' + a; else if (b.ns) return;
-            if (re.test(c)) b.ci = 'data:image/jpeg;base64,' + c;
+          b.cl = coverLoader(i, b);
+          chain = chain.then(function () { return Promise.all([parts(dkeys(b.ps, 's', b.ns)), s.f.indexOf(i) >= 0 ? b.cl() : 0]); }).then(function (d) {
+            if (B64.test(d[0])) b.si = 'data:image/jpeg;base64,' + d[0]; else if (b.ns) return;
             BOOKS[i] = b;
           });
         });
-        return chain.then(function () { ST = s; ready = true; err = ''; reasons(ST.o.filter(function (i) { return stat(i) === 3; })).catch(function () {}); });
+        return chain.then(function () { ST = s; ready = true; err = ''; reasons(ST.o.filter(function (i) { return stat(i) === 3; })).catch(function () {}); restCovers(users); });
       });
     }).catch(function (e) { err = e.message; }).then(function () { loading = null; });
     return loading;
@@ -243,6 +258,10 @@
   }
   // Распаковка начинается с касания; нажатие, пришедшее следом, её не повторяет
   function decoded(b) {
+    if (b.cl && b.nc && !b.ci) return b.cl().then(function () { return unpacked(b); });
+    return unpacked(b);
+  }
+  function unpacked(b) {
     return Promise.all(['c', 's'].map(function (k) {
       var o = pic(b, k); if (!o) return 0;
       if (o.dp && (!o.dt || Date.now() - o.dt < 1500)) return o.dp;
@@ -980,9 +999,20 @@
     });
     i.click();
   }
+  // Сколько знаков можно отдать обложке. В Telegram у бота 1024 ключа на человека: обычно хватает на чёткий снимок (до 20 ключей),
+  // а когда занято больше 700 ключей, новые снимки снова сжимаются сильнее, чтобы место не кончилось
+  var COVER = 80000;
+  function measure() {
+    var c = cloud(); COVER = 80000; if (!c || !c.getKeys) return;
+    try { c.getKeys(function (e, k) { if (!e && k && k.length > 700) COVER = 24000; }); } catch (e) {}
+  }
+  // iPhone на выбор картинки всегда показывает своё меню «Медиатека / Снять фото / Выбрать файл», убрать из него камеру
+  // нельзя (WKFileUploadPanel). Поэтому там одна кнопка: своя «Сфотографировать» повторяла бы пункт меню
+  var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
   // Экран снимка: сначала предложение снять, потом четыре угла поверх фото
   // old – книга, которую переснимают: любой из двух снимков можно оставить прежним
   function shot(kind, nb, old) {
+    if (kind === 'cover') measure();
     var spine = kind === 'spine', o = overlay(''), cap = el('lib-cap'); o.appendChild(cap);
     cap.textContent = spine ? 'Теперь корешок, если он есть' : 'Сначала обложка';
     var next = function () { if (!spine) shot('spine', nb, old); else if (old) reshoot(old, nb); else form(null, nb); };
@@ -991,7 +1021,8 @@
     hint.textContent = spine ? 'Снимите книгу корешком к себе, целиком в кадре, или выберите картинку из галереи.' + (nb.ci && !old ? ' Книга тонкая – нажмите «Без корешка»: он будет основного цвета обложки.' : '')
       : 'Снимите лицевую сторону книги или выберите картинку обложки из галереи.'; area.appendChild(hint);
     var from = function (cam) { return function () { pick(cam, function (c) { if (ov === o) crop(c, cam); }); }; };
-    two.appendChild(btn('', 'Из галереи', from(false))); two.appendChild(btn('y', 'Сфотографировать', from(true)));
+    if (IOS) two.appendChild(btn('y one', 'Добавить фото', from(false)));
+    else { two.appendChild(btn('', 'Из галереи', from(false))); two.appendChild(btn('y', 'Сфотографировать', from(true))); }
     if (old) two.appendChild(btn('w', spine ? 'Оставить старый' : 'Оставить старую', next));
     else if (!spine) two.appendChild(btn('w', 'Без обложки', next)); else if (nb.ci) two.appendChild(btn('w', 'Без корешка', next));
     function crop(src, cam) {
@@ -1025,10 +1056,10 @@
         var left = q[i][0] * k + x0 > R.width / 2; lp.style.left = left ? '14px' : (R.width - 126) + 'px'; lp.style.top = '8px';
       }
       draw();
-      two.appendChild(btn('', cam ? 'Переснять' : 'Другая картинка', from(cam)));
+      two.appendChild(btn('', cam ? 'Переснять' : IOS ? 'Другое фото' : 'Другая картинка', from(cam)));
       two.appendChild(btn('y', 'Готово', function () {
-        var r = warp(src, q, 520); if (!r) { D.toast('Углы пересеклись, поправьте точки', true); return; }
-        var pic = pack(r, spine ? 12000 : 24000);
+        var r = warp(src, q, 840); if (!r) { D.toast('Углы пересеклись, поправьте точки', true); return; }
+        var pic = pack(r, spine ? 20000 : COVER);
         if (spine) { nb.s = +(r.width / r.height).toFixed(3); nb.si = pic; nb.col = mean(r); nb.g = 0; }
         else { nb.c = +(r.width / r.height).toFixed(3); nb.ci = pic; if (!old || old.g) { nb.s = old ? old.s : 0.07; nb.col = main(r); } }
         next();
@@ -1040,7 +1071,7 @@
   function warp(src, q, h) {
     var s = 0; for (var i = 0; i < 4; i++) { var a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4]; if ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) > 0) s++; }
     if (s !== 4) return null;
-    var hh = (len(q[0], q[3]) + len(q[1], q[2])) / 2, ww = (len(q[0], q[1]) + len(q[3], q[2])) / 2, w = Math.round(h * ww / hh);
+    var hh = (len(q[0], q[3]) + len(q[1], q[2])) / 2, ww = (len(q[0], q[1]) + len(q[3], q[2])) / 2, w; h = Math.round(Math.min(h, Math.max(320, hh))); w = Math.round(h * ww / hh);   // мельче снимка – можно, крупнее – нет смысла
     if (w < 4 || w > h * 1.5) return null;
     var dx1 = q[1][0] - q[2][0], dx2 = q[3][0] - q[2][0], dx3 = q[0][0] - q[1][0] + q[2][0] - q[3][0], dy1 = q[1][1] - q[2][1], dy2 = q[3][1] - q[2][1], dy3 = q[0][1] - q[1][1] + q[2][1] - q[3][1];
     var d = dx1 * dy2 - dx2 * dy1, g = (dx3 * dy2 - dx2 * dy3) / d, m = (dx1 * dy3 - dx3 * dy1) / d;
@@ -1091,7 +1122,7 @@
   function drawSpine(b, t, a) {
     var H = 560, w = Math.max(40, Math.round(H * b.s)), c = el('', 'canvas'), g = c.getContext('2d'), n = parseInt(b.col.slice(1), 16), R = n >> 16, G = n >> 8 & 255, B = n & 255;
     var ink = R * 0.3 + G * 0.59 + B * 0.11 > 140 ? '#1E1914' : '#FBF4E4', fam = getComputedStyle(document.body).fontFamily;
-    c.width = w; c.height = H; g.fillStyle = b.col; g.fillRect(0, 0, w, H); g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+    c.width = w * 1.5; c.height = H * 1.5; g.scale(1.5, 1.5); g.fillStyle = b.col; g.fillRect(0, 0, w, H); g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
     // надпись в отрезке корешка y0..y1: одна или две строки самым крупным кеглем, который помещается
     function put(text, y0, y1, weight, max) {
       if (!text) return; var L = y1 - y0, ws = text.split(/\s+/), best = null;
@@ -1104,7 +1135,7 @@
       best.ls.forEach(function (x, i) { g.fillText(x, 0, (i - (best.ls.length - 1) / 2) * best.z * 1.15 + best.z * 0.04); }); g.restore();
     }
     if (a) { put(a, 26, 206, 500, 30); g.globalAlpha = 0.6; g.fillRect(w * 0.18, 220, w * 0.64, 2); g.globalAlpha = 1; put(t, 236, H - 26, 700, 44); } else put(t, 26, H - 26, 700, 44);
-    return pack(c, 12000);
+    return pack(c, 20000);
   }
   function form(b, nb) {
     var edit = !!b, x = b || nb, o = overlay('view'), c = el('lib-card'), t = el('f', 'input'), a = el('f', 'input'), st = edit ? stat(b.id) : [2, 0, 3][TAB];
