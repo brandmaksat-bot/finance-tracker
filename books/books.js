@@ -1076,7 +1076,16 @@
     else if (!spine) two.appendChild(btn('w', 'Без обложки', next)); else if (nb.ci) two.appendChild(btn('w', 'Без корешка', next));
     function crop(src, cam) {
       area.innerHTML = ''; two.innerHTML = ''; cap.textContent = 'Поставьте точки на углы ' + (spine ? 'корешка' : 'обложки');
-      var R = area.getBoundingClientRect(), k = Math.min((R.width - 24) / src.width, R.height / src.height), w = src.width * k, h = src.height * k, x0 = (R.width - w) / 2, y0 = (R.height - h) / 2;
+      // кнопки ставятся до замера: они забирают часть высоты, иначе снимок ложится поверх них
+      two.appendChild(btn('', cam ? 'Переснять' : IOS ? 'Другое фото' : 'Другая картинка', from(cam)));
+      two.appendChild(btn('y', 'Готово', function () {
+        var r = warp(src, q, 840); if (!r) { D.toast('Углы пересеклись, поправьте точки', true); return; }
+        var pic = pack(r, spine ? 200000 : 600000);
+        if (spine) { nb.s = +(r.width / r.height).toFixed(3); nb.si = pic; nb.col = mean(r); nb.g = 0; }
+        else { nb.c = +(r.width / r.height).toFixed(3); nb.ci = pic; if (!old || old.g) { nb.s = old ? old.s : 0.07; nb.col = main(r); } }
+        next();
+      }));
+      var R = area.getBoundingClientRect(), k = Math.min((R.width - 24) / src.width, (R.height - 32) / src.height), w = src.width * k, h = src.height * k, x0 = (R.width - w) / 2, y0 = (R.height - h) / 2;
       src.style.cssText = 'left:' + x0 + 'px;top:' + y0 + 'px;width:' + w + 'px;height:' + h + 'px'; area.appendChild(src);
       var fw = spine ? 0.13 : 0.32, q = [[0.5 - fw, 0.14], [0.5 + fw, 0.14], [0.5 + fw, 0.86], [0.5 - fw, 0.86]].map(function (p) { return [p[0] * src.width, p[1] * src.height]; });
       // готовая картинка обложки или корешка обычно уже обрезана: точки сразу по её углам
@@ -1105,14 +1114,6 @@
         var left = q[i][0] * k + x0 > R.width / 2; lp.style.left = left ? '14px' : (R.width - 126) + 'px'; lp.style.top = '8px';
       }
       draw();
-      two.appendChild(btn('', cam ? 'Переснять' : IOS ? 'Другое фото' : 'Другая картинка', from(cam)));
-      two.appendChild(btn('y', 'Готово', function () {
-        var r = warp(src, q, 840); if (!r) { D.toast('Углы пересеклись, поправьте точки', true); return; }
-        var pic = pack(r, spine ? 200000 : 600000);
-        if (spine) { nb.s = +(r.width / r.height).toFixed(3); nb.si = pic; nb.col = mean(r); nb.g = 0; }
-        else { nb.c = +(r.width / r.height).toFixed(3); nb.ci = pic; if (!old || old.g) { nb.s = old ? old.s : 0.07; nb.col = main(r); } }
-        next();
-      }));
     }
   }
   function len(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
