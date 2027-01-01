@@ -162,10 +162,14 @@ window.MAP = (function () {
     var S = season, id = S + ':' + L + ':' + i, T = tiles[id], l = LV[L], A = LT; if (!A || T && (T.p || T.n === A.n)) return T && T.p; if (busy > 2) return null; if (!T) T = tiles[id] = { i: i, L: L, n: -1, cv: null, used: clockN }; busy++;
     var y = Math.floor(i / l.c) * l.h, um = [0, 1, 2].map(function (k) { return (k + 1) * SH > y && k * SH < y + l.h ? [mfile(k), k] : null; });
     return T.p = ask('tile', url(KD + (L ? 'd' : 'n') + S + '_' + i + '.webp'), url(KD + 'w' + S + '_' + i + '.webp'), um, L, i, A).then(function (r) {
-      busy--; T.p = null; if (tiles[id] !== T) { free(r.im); return; } free(T.cv); T.cv = r.im; T.n = A.n; T.lv = ++lightN; T.bad = 0; tileN++;
+      busy--; T.p = null; if (tiles[id] !== T) { free(r.im); return; } drop(T); T.cv = sheetOf(r.im); T.n = A.n; T.lv = ++lightN; T.bad = 0; tileN++;
     }).catch(function () { busy--; T.p = null; T.bad = performance.now(); });   // не загрузился – остаётся общий лист, попробуем позже
   }
   // какие куски видны; во время зума новые не заказываются, при ведении – да
+  function sheetOf(im) { // готовая картинка из фонового потока становится листом без копирования
+    if (im.getContext) return im; var c = cv(im.width, im.height), b = c.getContext('bitmaprenderer'); if (b) b.transferFromImageBitmap(im); else { c.getContext('2d').drawImage(im, 0, 0); free(im); } return c;
+  }
+  function drop(T) { if (T.cv) { T.cv.remove(); T.cv.width = 0; T.cv = null; } }
   function near(m, L, pad) { var l = LV[L], o = [], a = Math.max(0, Math.floor((m.x - pad) / l.w)), b = Math.min(l.c - 1, Math.floor((m.x + m.vw / m.z + pad) / l.w)), c = Math.max(0, Math.floor((m.y - pad) / l.h)), d = Math.min(l.r - 1, Math.floor((m.y + m.vh / m.z + pad) / l.h)); for (var r = c; r <= d; r++) for (var q = a; q <= b; q++) o.push(r * l.c + q); return o; }
   function tilesFor(m, going) {
     var out = [], pad = Math.max(m.vw, m.vh) * .2 / m.z, now = performance.now(), full = false; clockN++; if (m.z < .36) return out;
@@ -183,7 +187,7 @@ window.MAP = (function () {
     if (m.z >= .5 && !going && !m.mid && busy < 2 && now - m.born > 800) near(m, 0, pad * 3).forEach(function (i) { var T = tiles[season + ':0:' + i]; if (T) T.used = clockN; if (!T || T.n !== litN && !T.p && now - (T.bad || -1e4) > 8000) tileLoad(0, i); });
     out.full = full;
     var sum = 0, old = []; Object.keys(tiles).forEach(function (k) { var T = tiles[k]; if (T.cv) sum += T.cv.width * T.cv.height; if (T.cv && T.used !== clockN) old.push(k); });
-    old.sort(function (a, b) { return tiles[a].used - tiles[b].used; }); while (sum > 12e6 && old.length) { var T = tiles[old[0]]; sum -= T.cv.width * T.cv.height; free(T.cv); delete tiles[old.shift()]; }
+    old.sort(function (a, b) { return tiles[a].used - tiles[b].used; }); while (sum > 14e6 && old.length) { var T = tiles[old[0]]; sum -= T.cv.width * T.cv.height; drop(T); delete tiles[old.shift()]; }
     return out;
   }
   function part(g, src, k, sx, sy, x, y, w, h, S_) { // src – лист, k – его точек в точке карты, sx, sy – где он начинается; берётся только видимая часть
@@ -286,8 +290,8 @@ window.MAP = (function () {
   var flakes = null;
   function snowfall(m, t) { // в глубокий снег он ещё и падает: хлопья в координатах экрана, три глубины
     if (!flakes) { flakes = []; for (var i = 0; i < 150; i++) flakes.push([rnd(), rnd(), 1 + Math.floor(rnd() * 3), rnd() * 6]); }
-    var g = m.g, s = m.dpr, n = Math.min(150, Math.round(m.vw * m.vh / 700)); g.setTransform(s, 0, 0, s, 0, 0); g.fillStyle = dark > .5 ? '#c4d2ea' : '#fff';
-    for (var i2 = 0; i2 < n; i2++) { var f = flakes[i2], q = f[2]; g.globalAlpha = .35 + q * .17; g.fillRect(((f[0] * m.vw + t * q * 5 + Math.sin(t * .8 + f[3]) * 6 - m.x * m.z * q * .12) % m.vw + m.vw) % m.vw, ((f[1] * m.vh + t * (9 + q * 9) - m.y * m.z * q * .12) % m.vh + m.vh) % m.vh, q * .6 + .5, q * .6 + .5); }
+    var g = m.g, s = m.dpr, VW = m.wd ? m.vw * (1 + 2 * PAD) : m.vw, VH = m.wd ? m.vh * (1 + 2 * PAD) : m.vh, X0 = m.dv ? m.dv.x : m.x, Y0 = m.dv ? m.dv.y : m.y, n = Math.min(150, Math.round(VW * VH / 700)); g.setTransform(s, 0, 0, s, 0, 0); g.fillStyle = dark > .5 ? '#c4d2ea' : '#fff';
+    for (var i2 = 0; i2 < n; i2++) { var f = flakes[i2], q = f[2]; g.globalAlpha = .35 + q * .17; g.fillRect(((f[0] * VW + t * q * 5 + Math.sin(t * .8 + f[3]) * 6 - X0 * m.z * q * .12) % VW + VW) % VW, ((f[1] * VH + t * (9 + q * 9) - Y0 * m.z * q * .12) % VH + VH) % VH, q * .6 + .5, q * .6 + .5); }
     g.globalAlpha = 1;
   }
   function crowd(h) { // доля людей на улице
@@ -335,49 +339,40 @@ window.MAP = (function () {
   function soft(c, a, r) { if (puffs[c]) return puffs[c]; var p = cv(128, 128), g = p.getContext('2d'), q = g.createRadialGradient(64, 64, 64 * r, 64, 64, 64); q.addColorStop(0, 'rgba(' + c + ',' + a + ')'); q.addColorStop(1, 'rgba(' + c + ',0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); return puffs[c] = p; }   // тень облака, туман
   function puff(c) { if (puffs[c]) return puffs[c]; var p = cv(32, 32), g = p.getContext('2d'), q = g.createRadialGradient(16, 16, 0, 16, 16, 16), k = rgb(c).join(','); q.addColorStop(0, 'rgba(' + k + ',1)'); q.addColorStop(.45, 'rgba(' + k + ',.62)'); q.addColorStop(1, 'rgba(' + k + ',0)'); g.fillStyle = q; g.fillRect(0, 0, 32, 32); return puffs[c] = p; }
   var AW = 512, AH = 320, atlas = null, ag, aim, ad, lc = null, lg, lm;
-  // слой города шире экрана на пятую часть с каждой стороны: пока карту ведут, готовая картинка только сдвигается и растягивается,
-  // заново рисуется, когда палец остановился или запас кончился
-  var PAD = .2, room = 3.4e6;       // room – сколько точек отдаём слою города;
+  // город – листы в одном контейнере (m.wd): весь город вполовину мельче, над ним куски обычной чёткости и подробные.
+  // Ведение и зум двигают и растягивают только контейнер, сами листы не перерисовываются. Жители – холст там же, с запасом за краями экрана
+  var PAD = .25;
   function layer(m) {
-    var c = m.bg.canvas, w = m.vw * (1 + 2 * PAD), h = m.vh * (1 + 2 * PAD); m.bd = Math.min(3, window.devicePixelRatio || 1, Math.sqrt(room / (w * h)));
-    c.width = Math.round(w * m.bd); c.height = Math.round(h * m.bd); c.style.cssText = 'width:' + w + 'px;height:' + h + 'px;right:auto;bottom:auto;transform-origin:0 0;will-change:transform'; m.bv = null;
+    var w = m.vw * (1 + 2 * PAD), h = m.vh * (1 + 2 * PAD); m.dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(2.6e6 / (w * h)));
+    m.cv.width = Math.round(w * m.dpr); m.cv.height = Math.round(h * m.dpr); m.dv = null;
   }
   function ground(m) {
-    var now = performance.now(), v = [m.x, m.y, m.z].join(), b = m.bv, going; if (v !== m.pv) { m.pv = v; m.pt = now; } going = now - m.pt < 110;
-    if (m.z !== m.pz) { m.pz = m.z; m.zt = now; } var tl = tilesFor(m, now - m.zt < 110), px = m.vw * PAD, py = m.vh * PAD, key = [m.x, m.y, m.z, litN, tileN].join();
-    var q = b ? m.z / b.z : 0, lx = b ? (b.x - m.x) * m.z : 0, ly = b ? (b.y - m.y) * m.z : 0, w = m.vw + 2 * px, h = m.vh + 2 * py;
-    var whole = b && q > .6 && q < 1.7 && lx <= .5 && ly <= .5 && lx + w * q >= m.vw - .5 && ly + h * q >= m.vh - .5;
-    // приехал новый кусок, а карта стоит – дорисовывается только он
-    if (b && whole && !going && b.key !== key && b.lit === litN && b.x === m.x - Math.round(px * m.bd) / m.bd / m.z && b.y === m.y - Math.round(py * m.bd) / m.bd / m.z && b.z === m.z) {
-      var add = tl.filter(function (T) { return b.on.indexOf(T.lv) < 0; }), mix = tl.some(function (T) { return T.L; }) && add.some(function (T) { return !T.L; });
-      if (!mix) { m.bg.imageSmoothingEnabled = true; add.forEach(function (T) { var l = LV[T.L]; part(m.bg, T.cv, l.q, T.i % l.c * l.w, Math.floor(T.i / l.c) * l.h, b.x, b.y, w / m.z, h / m.z, b.S); b.on.push(T.lv); }); b.key = key; }
-    }
-    // жест: город едет готовой картинкой, под ней – весь город вполовину мельче; чётко рисуется, когда карта остановилась (при долгом ведении – изредка)
-    if (!b || !going && (!whole || b.key !== key) || !whole && m.z === b.z && now - m.gt > 220) {
-      m.gt = now; var g = m.bg, S_ = m.z * m.bd, cw = g.canvas.width, ch = g.canvas.height, ox = Math.round(px * m.bd) / m.bd, oy = Math.round(py * m.bd) / m.bd, x = m.x - ox / m.z, y = m.y - oy / m.z;
-      var mx = b && going && m.z === b.z && b.lit === litN ? Math.round((x - b.x) * S_) : cw, my = mx === cw ? ch : Math.round((y - b.y) * S_);
-      if (Math.abs(mx) < cw * .7 && Math.abs(my) < ch * .7) {
-        x = b.x + mx / S_; y = b.y + my / S_; lx = (x - m.x) * m.z; ly = (y - m.y) * m.z; g.globalCompositeOperation = 'copy'; g.drawImage(g.canvas, -mx, -my); g.globalCompositeOperation = 'source-over';
-        [[mx > 0 ? cw - mx : 0, 0, Math.abs(mx), ch], [0, my > 0 ? ch - my : 0, cw, Math.abs(my)]].forEach(function (r) { if (!r[2] || !r[3]) return; g.save(); g.beginPath(); g.rect(r[0], r[1], r[2], r[3]); g.clip(); g.translate(r[0], r[1]); city(g, tl, x + r[0] / S_, y + r[1] / S_, r[2] / S_, r[3] / S_, S_); g.restore(); }); key = '';
-      } else { city(g, tl, x, y, w / m.z, h / m.z, S_); lx = -ox; ly = -oy; }
-      m.bv = b = { x: x, y: y, z: m.z, key: key, lit: litN, S: S_ }; b.on = tl.map(function (T) { return T.lv; }); q = 1;
-    }
-    m.late = b.key !== key; if (lit.parentNode === m.bg.canvas.parentNode) lit.style.transform = 'translate3d(' + -m.x * m.z + 'px,' + -m.y * m.z + 'px,0) scale(' + m.z / LO + ')';
-    m.bg.canvas.style.transform = 'translate3d(' + lx + 'px,' + ly + 'px,0) scale(' + q + ')';
+    var now = performance.now(), d = window.devicePixelRatio || 1; if (m.z !== m.pz) m.zt = now; if (m.z !== m.pz || m.x !== m.px || m.y !== m.py) m.pt = now; m.px = m.x; m.py = m.y; m.pz = m.z;
+    m.wd.style.transform = 'translate3d(' + Math.round(-m.x * m.z * d) / d + 'px,' + Math.round(-m.y * m.z * d) / d + 'px,0) scale(' + m.z + ')';
+    if (now - m.pt < 110 && now - (m.tt || 0) < 60) return; m.tt = now; tilesFor(m, now - m.zt < 110);
+    for (var L = 0; L < 2; L++) { var on = m.z >= (L ? .5 : .3); if (m.lv[L].on !== on) { m.lv[L].on = on; m.lv[L].style.display = on ? '' : 'none'; } }
+    m.late = false; for (var k in tiles) { var T = tiles[k], l = LV[T.L], b = m.lv[T.L]; if (!T.cv || T.cv.parentNode === b) continue; if (m.late) break;   // по одному за кадр
+      T.cv.style.cssText = 'left:0;top:0;right:auto;bottom:auto;opacity:1;transition:none;width:' + l.w + 'px;height:' + l.h + 'px;transform:translate3d(' + T.i % l.c * l.w + 'px,' + Math.floor(T.i / l.c) * l.h + 'px,0);will-change:transform'; b.appendChild(T.cv); m.late = true; }
+    m.late = m.late || busy > 0;
   }
   var FAR = .4;
   function draw(m, t) {
-    if (m.bg) { // люди и повозки во время жеста едут вместе с городом и перерисовываются реже
-      ground(m); if (m.z < FAR) { if (!m.off) { m.off = true; m.g.setTransform(1, 0, 0, 1, 0, 0); m.g.clearRect(0, 0, m.cv.width, m.cv.height); m.dv = null; } return; } m.off = false; var nw = performance.now(), D = m.dv; if (D && nw - m.pt < 110 && nw - D.t < 160) { m.cv.style.transform = 'translate3d(' + (D.x - m.x) * m.z + 'px,' + (D.y - m.y) * m.z + 'px,0) scale(' + m.z / D.z + ')'; return; }
-      m.cv.style.transform = 'translate3d(0,0,0)'; m.dv = { x: m.x, y: m.y, z: m.z, t: nw };
+    var x0 = m.x, y0 = m.y, vw = m.vw / m.z, vh = m.vh / m.z;
+    if (m.wd) { // холст жителей закреплён на карте: пока экран внутри его запаса, он едет вместе с городом и рисуется на том же месте
+      ground(m); var nw = performance.now(), D = m.dv, pan = nw - m.pt < 110, fw = vw * (1 + 2 * PAD), fh = vh * (1 + 2 * PAD);
+      if (m.z < FAR) { if (!m.off) { m.off = true; m.cv.style.display = 'none'; m.dv = null; } return; } if (m.off) { m.off = false; m.cv.style.display = ''; }
+      var gap = D ? Math.min(x0 - D.x, y0 - D.y, D.x + fw - x0 - vw, D.y + fh - y0 - vh) : -1, same = D && D.z === m.z;
+      if (pan && D && nw - D.t < (same ? gap >= 0 ? 130 : 50 : 160)) return;
+      if (!same || gap < (pan ? 0 : Math.min(vw, vh) * PAD * .6)) { D = m.dv = { x: x0 - vw * PAD, y: y0 - vh * PAD, z: m.z }; m.cv.style.transform = 'translate3d(' + D.x + 'px,' + D.y + 'px,0) scale(' + 1 / (m.z * m.dpr) + ')'; }
+      D.t = nw;
     }
-    var g = m.g, z = m.z, s = z * m.dpr, x0 = m.x, y0 = m.y, vw = m.vw / z, vh = m.vh / z, h = hour(), day = 1 - dark, i;
+    var g = m.g, z = m.z, s = z * m.dpr, h = hour(), day = 1 - dark, i, ex = m.wd ? D.x : x0, ey = m.wd ? D.y : y0; if (m.wd && pan) { x0 = ex; y0 = ey; vw = fw; vh = fh; }
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     // город лежит на отдельном слое и рисуется заново, только когда сдвинули карту или сменился свет; каждый кадр – лишь то, что движется
     var big = z >= .75; sheetsFor(m);
-    if (m.bg) { g.clearRect(0, 0, m.cv.width, m.cv.height); }
+    if (m.wd) { g.clearRect(0, 0, m.cv.width, m.cv.height); }
     else { g.imageSmoothingEnabled = !(big && Math.abs(s - Math.round(s)) < .01); g.imageSmoothingQuality = 'medium'; var tl = tilesFor(m, false); m.full_ = tl.full; city(g, tl, x0, y0, vw, vh, s); }
-    g.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
+    g.setTransform(s, 0, 0, s, -ex * s, -ey * s);
     function vis(x, y, r) { return x > x0 - r && x < x0 + vw + r && y > y0 - r && y < y0 + vh + r; }
     // вода: блики
     for (i = 0; i < wat.length; i++) {
@@ -472,25 +467,26 @@ window.MAP = (function () {
     if (M) { if (M.full) M.full(false); M.dead = true; }
     var by = {}; o.places.forEach(function (p) { by[p.id] = p; });
     var f = CITY.pl[o.focus] || CITY.pl.medrese, cur = CITY.pl[o.cur] ? o.cur : '';
-    vp.innerHTML = '<canvas aria-hidden="true"></canvas><canvas aria-hidden="true"></canvas><div class="mp-l"></div><div class="mp-w">Карта загружается…</div><div class="pxmap-bt"><button type="button" class="alt full" id="ar-map-full">На весь экран</button><button type="button" class="alt" id="ar-map-all">Общий вид</button><button type="button" id="ar-map-go" hidden>' + (cur ? 'К сцене' : 'В центр') + '</button></div>';
-    var c0 = vp.querySelector('canvas'), c = c0.nextSibling, box = vp.querySelector('.mp-l'), wait = vp.querySelector('.mp-w'), all = vp.querySelector('#ar-map-all'), go = vp.querySelector('#ar-map-go'), fb = vp.querySelector('#ar-map-full'), hole = null;
-    var m = M = { cv: c, g: c.getContext('2d'), bg: c0.getContext('2d', { alpha: false }), dpr: Math.min(2, window.devicePixelRatio || 1), vw: 0, vh: 0, z: 1, x: 0, y: 0, dead: false }, labs = [], anim = 0, dirty = true;
+    vp.innerHTML = '<div class="mp-c" aria-hidden="true" style="position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;will-change:transform"><div></div><div></div><canvas></canvas></div><div class="mp-l"><div style="position:absolute;inset:0;will-change:transform"></div></div><div class="mp-w">Карта загружается…</div><div class="pxmap-bt"><button type="button" class="alt full" id="ar-map-full">На весь экран</button><button type="button" class="alt" id="ar-map-all">Общий вид</button><button type="button" id="ar-map-go" hidden>' + (cur ? 'К сцене' : 'В центр') + '</button></div>';
+    var wd = vp.querySelector('.mp-c'), c = wd.lastChild, box = vp.querySelector('.mp-l').firstChild, wait = vp.querySelector('.mp-w'), all = vp.querySelector('#ar-map-all'), go = vp.querySelector('#ar-map-go'), fb = vp.querySelector('#ar-map-full'), hole = null;
+    var m = M = { cv: c, g: c.getContext('2d'), wd: wd, lv: [wd.firstChild, wd.firstChild.nextSibling], dpr: 2, vw: 0, vh: 0, z: 1, x: 0, y: 0, dead: false }, labs = [], anim = 0, dirty = true, lab0 = null;
     o.places.forEach(function (p) { var q = CITY.pl[p.id]; if (!q || !p.show) return; var e = document.createElement('span'); e.className = 'lb' + (p.id === cur ? ' cur' : p.seen ? ' seen' : ''); e.textContent = p.name; box.appendChild(e); labs.push({ e: e, top: p.id === 'kremlin', x: q[0], y: q[1] + 5, cur: p.id === cur, w: 0 }); });
     if (cur) { var pu = document.createElement('i'); pu.className = 'mp-p'; box.appendChild(pu); labs.push({ e: pu, x: f[0], y: f[1] - 2, pulse: true }); }
     function size() {
       var w = vp.clientWidth, h = vp.clientHeight; if (!w || !h || (w === m.vw && h === m.vh)) return;
       var mx = m.x + m.vw / 2 / m.z, my = m.y + m.vh / 2 / m.z, was = m.vw, ov = was && all.hidden;
-      m.dpr = Math.min(2, window.devicePixelRatio || 1);    // город – во всю чёткость экрана, слой движения – легче
-      m.vw = w; m.vh = h; layer(m);  c.width = Math.round(w * m.dpr); c.height = Math.round(h * m.dpr); m.min = Math.max(w / W, h / H); labs.forEach(function (l) { l.w = l.e.offsetWidth; l.h = l.e.offsetHeight; });
+      m.vw = w; m.vh = h; layer(m); c.style.width = c.width + 'px'; c.style.height = c.height + 'px'; m.min = Math.max(w / W, h / H); labs.forEach(function (l) { l.w = l.e.offsetWidth; l.h = l.e.offsetHeight; });
       if (was) look(mx, my, ov ? m.min : m.z); else clamp();   // смена размера не сдвигает то, на что смотрят
-      dirty = true;
+      dirty = true; lab0 = null;
     }
     function clamp() { m.z = Math.max(m.min, Math.min(3, m.z)); m.x = Math.max(0, Math.min(W - m.vw / m.z, m.x)); m.y = Math.max(0, Math.min(H - m.vh / m.z, m.y)); }
     function look(x, y, z) { m.z = z; m.x = x - m.vw / 2 / z; m.y = y - m.vh / 2 / z; clamp(); }
     m.look = function (x, y, z) { look(x, y, z || m.z); dirty = true; };
     function homeAt() { return [f[0], f[1] - 14, 1.5]; }
     function place() {
-      var ov = m.z < .4, put = []; clamp();
+      clamp(); dirty = false; var d = window.devicePixelRatio || 1, now = performance.now();
+      if (lab0 && lab0.z === m.z && ready ) { box.style.transform = 'translate3d(' + (Math.round(-m.x * m.z * d) - Math.round(-lab0.x * m.z * d)) / d + 'px,' + (Math.round(-m.y * m.z * d) - Math.round(-lab0.y * m.z * d)) / d + 'px,0)'; lab0.mv = now; return; }
+      var ov = m.z < .4, put = []; lab0 = { x: m.x, y: m.y, z: m.z, t: now }; box.style.transform = '';
       labs.slice().sort(function (a, b) { return (b.cur ? 1 : 0) - (a.cur ? 1 : 0) || a.y - b.y; }).forEach(function (l) {
         var x = (l.x - m.x) * m.z, y = (l.y - m.y) * m.z, on = l.cur || l.pulse || l.top || !ov || hole; l.e.style.display = on ? '' : 'none'; if (!on) return;
         if ((l.cur || l.top) && ov) { x = Math.max(l.w / 2 + 4, Math.min(m.vw - l.w / 2 - 4, x)); if (!hole) y = Math.min(y, m.vh - l.h - 44); }
@@ -498,11 +494,12 @@ window.MAP = (function () {
           for (var i = 0; i < put.length; i++) { var q = put[i]; if (Math.abs(q[0] - x) < (q[2] + l.w) / 2 + 2 && y < q[1] + q[3] + 2 && y + l.h + 2 > q[1]) { if (m.z < .36) { l.e.style.display = 'none'; return; } y = q[1] + q[3] + 2; i = -1; } }
           put.push([x, y, l.w, l.h]);
         }
-        l.e.style.transform = 'translate3d(' + Math.round(x * 3) / 3 + 'px,' + Math.round(y * 3) / 3 + 'px,0) translateX(-50%)';
+        l.e.style.transform = 'translate3d(' + Math.round(x * d) / d + 'px,' + Math.round(y * d) / d + 'px,0) translateX(-50%)';
       });
       var h = homeAt(); all.hidden = m.z <= m.min * 1.03; go.hidden = !ov && Math.abs(m.x + m.vw / 2 / m.z - Math.max(m.vw / 3, Math.min(W - m.vw / 3, h[0]))) + Math.abs(m.y + m.vh / 2 / m.z - Math.max(m.vh / 3, Math.min(H - m.vh / 3, h[1]))) < 40 && Math.abs(m.z - 1.5) < .1;
-      mem = { cur: cur, x: m.x + m.vw / 2 / m.z, y: m.y + m.vh / 2 / m.z, z: m.z, ov: all.hidden }; dirty = false;
+      mem = { cur: cur, x: m.x + m.vw / 2 / m.z, y: m.y + m.vh / 2 / m.z, z: m.z, ov: all.hidden };
     }
+    function still_() { if (lab0 && lab0.mv && performance.now() - lab0.mv > 120) { lab0 = null; place(); } }   // карта остановилась – подписи встают по местам
     function fly(x, y, z) {
       var a = [m.x + m.vw / 2 / m.z, m.y + m.vh / 2 / m.z, m.z], t0 = 0, id = ++anim; if (still && still.matches) { look(x, y, z); dirty = true; return; }
       (function f_(t) { if (id !== anim || m.dead) return; if (!t0) t0 = t; var k = Math.min(1, (t - t0) / 420), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2, zz = Math.exp(Math.log(a[2]) + (Math.log(z) - Math.log(a[2])) * e), r = a[2] === z ? e : (1 / a[2] - 1 / zz) / (1 / a[2] - 1 / z); look(a[0] + (x - a[0]) * r, a[1] + (y - a[1]) * r, k < 1 ? zz : z); dirty = true; if (k < 1) requestAnimationFrame(f_); })(performance.now());
@@ -515,7 +512,7 @@ window.MAP = (function () {
       else { if (hole.parentNode) hole.parentNode.replaceChild(vp, hole); else vp.remove(); hole = null; }
       pt = {}; base = null; vp.classList.remove('drag');
       vp.classList.toggle('mp-full', !!on); document.documentElement.classList.toggle('mp-lock', !!on);
-      fb.textContent = on ? 'Свернуть карту' : 'На весь экран'; anim++; size(); place(); if (ready) draw(m, performance.now() / 1000 % 5000);
+      fb.textContent = on ? 'Свернуть карту' : 'На весь экран'; anim++; size(); lab0 = null; place(); if (ready) draw(m, performance.now() / 1000 % 5000);
       if (document.contains(fb)) fb.focus({ preventScroll: true });
       return true;
     };
@@ -526,13 +523,13 @@ window.MAP = (function () {
     var tg = window.Telegram && Telegram.WebApp, swOff = false, pt = {}, base = null, trail = [], zoom = null, moved = false;
     var ZM = 3;
     function mid() { var k = Object.keys(pt); if (!k.length) return null; var a = pt[k[0]], b = pt[k[1]] || a; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y), n: k.length }; }
-    function loc(e) { var r = vp.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    var rc = null; function loc(e) { var r = rc || vp.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
     // точка карты под пальцами остаётся под пальцами: from – где они были, to – где стали, z – новый масштаб
     function grab(from, to, z) { z = Math.max(m.min, Math.min(ZM, z)); m.x += from.x / m.z - to.x / z; m.y += from.y / m.z - to.y / z; m.z = z; clamp(); dirty = true; }
     vp.onpointerdown = function (e) {
       if (e.target.closest('.pxmap-bt,.mp-w')) return; anim++; if (e.isPrimary) pt = {};   // первый палец – жест с чистого листа, даже если система «потеряла» прошлый
       if (!mid()) { moved = false; zoom = null; } if (Object.keys(pt).length > 1) return;                    // третий палец не участвует
-      pt[e.pointerId] = loc(e); base = mid(); trail = []; if (base.n > 1) { moved = true; zoom = { x: m.x, y: m.y, z: m.z, d: base.d, ax: base.x, ay: base.y, on: false }; }
+      rc = vp.getBoundingClientRect(); pt[e.pointerId] = loc(e); base = mid(); trail = []; if (base.n > 1) { moved = true; zoom = { x: m.x, y: m.y, z: m.z, d: base.d, ax: base.x, ay: base.y, on: false }; }
       try { vp.setPointerCapture(e.pointerId); } catch (er) {} vp.classList.add('drag');
       if (tg && tg.disableVerticalSwipes && tg.isVerticalSwipesEnabled) { tg.disableVerticalSwipes(); swOff = true; }
     };
@@ -545,7 +542,7 @@ window.MAP = (function () {
         if (!zoom.on) { if (Math.abs(c.d - zoom.d) < 6) return; zoom.on = true; zoom.d = Math.max(24, c.d); }
         var z = Math.max(m.min, Math.min(ZM, zoom.z * c.d / zoom.d)); m.z = z; m.x = zoom.x + zoom.ax / zoom.z - zoom.ax / z; m.y = zoom.y + zoom.ay / zoom.z - zoom.ay / z; clamp(); dirty = true; return;
       }
-      if (!moved) { if (Math.hypot(c.x - base.x, c.y - base.y) < 5) return; moved = true; }
+      if (!moved) { if (Math.hypot(c.x - base.x, c.y - base.y) < 5) return; moved = true; base = c; }   // без скачка на эти 5 точек
       grab(base, c, m.z); base = c;
       var t = performance.now(); trail.push([t, c.x, c.y]); while (trail.length > 2 && t - trail[0][0] > 90) trail.shift();
     };
@@ -559,20 +556,20 @@ window.MAP = (function () {
       requestAnimationFrame(function s(t) { if (id !== anim || m.dead) return; var d = Math.max(0, Math.min(40, t - t0)); t0 = t; m.x -= vx * d / m.z; m.y -= vy * d / m.z; vx *= Math.pow(.995, d); vy *= Math.pow(.995, d); clamp(); dirty = true; if (Math.abs(vx) + Math.abs(vy) > .02) requestAnimationFrame(s); });
     };
     // мышь и тачпад: щипок или колесо с Ctrl – масштаб; на весь экран колесо двигает карту, в окошке – листает страницу
-    vp.onwheel = function (e) { if (!e.ctrlKey && !hole) return; e.preventDefault(); anim++; if (e.ctrlKey) { var p = loc(e); grab(p, p, m.z * Math.exp(-Math.max(-40, Math.min(40, e.deltaY)) * .01)); } else { m.x += e.deltaX / m.z; m.y += e.deltaY / m.z; clamp(); dirty = true; } };
-    c.style.transformOrigin = '0 0'; c.style.willChange = 'transform'; try { localStorage.setItem('mapF', JSON.stringify(homeAt())); } catch (e) {}
+    vp.onwheel = function (e) { rc = null; if (!e.ctrlKey && !hole) return; e.preventDefault(); anim++; if (e.ctrlKey) { var p = loc(e); grab(p, p, m.z * Math.exp(-Math.max(-40, Math.min(40, e.deltaY)) * .01)); } else { m.x += e.deltaX / m.z; m.y += e.deltaY / m.z; clamp(); dirty = true; } };
+    c.style.cssText += 'left:0;top:0;right:auto;bottom:auto;transform-origin:0 0;will-change:transform'; try { localStorage.setItem('mapF', JSON.stringify(homeAt())); } catch (e) {}
     function first() { // ждём недолго: что не успело, появится следом
       if (m.dead) return; var a = near(m, 0, 0).slice(0, 4), y = (m.y + m.vh / 2 / m.z) / SH; if (m.z >= .36) a = a.map(function (i) { return tileLoad(0, i); }); else a = []; a.push(sheet(Math.max(0, Math.min(SN_ - 1, Math.floor(y)))));
       return Promise.race([Promise.all(a), new Promise(function (ok) { setTimeout(ok, 500); })]);
     }
     load().then(first).then(function () {
-      if (m.dead) return; lit.style.cssText = 'right:auto;bottom:auto;width:' + W * LO + 'px;height:' + H * LO + 'px;transform-origin:0 0;will-change:transform'; vp.insertBefore(lit, c0); m.born = performance.now(); wait.remove(); vp.classList.add('on');
+      if (m.dead) return; lit.style.cssText = 'left:0;top:0;right:auto;bottom:auto;width:' + W + 'px;height:' + H + 'px;will-change:transform'; wd.insertBefore(lit, wd.firstChild); m.born = performance.now(); wait.remove(); vp.classList.add('on');
       var seen = true, prev = 0, acc = 0, clock = performance.now() / 1000 % 5000; size();
       if (window.IntersectionObserver) { var io = new IntersectionObserver(function (e) { seen = e[e.length - 1].isIntersecting; }); io.observe(vp); }
       (function loop(t) {
         if (m.dead || !document.contains(vp)) { m.dead = true; if (io) io.disconnect(); return; }
         requestAnimationFrame(loop); if (!seen || document.hidden || document.body.classList.contains('ar-on')) { prev = t; return; }
-        size(); if (!m.vw) return; var dt = Math.min(.1, (t - prev) / 1000 || 0), calm = still && still.matches; prev = t; acc += dt;
+        size(); if (!m.vw) return; still_(); var dt = Math.min(.1, (t - prev) / 1000 || 0), calm = still && still.matches; prev = t; acc += dt;
         if (dirty) place(); else if (calm ? acc < 30 && !m.late : acc < .031) return; if (ready && performance.now() - (m.pt || 0) < 110 && acc < .09) { light(); draw(m, clock); return; }   // спокойные кадры – до 30 в секунду
         if (!calm && m.z >= FAR) { move(Math.min(acc, .1)); clock += acc; } acc = 0; if (!ready) return; light(); draw(m, clock);
       })(performance.now());
@@ -616,5 +613,5 @@ window.MAP = (function () {
     load().then(function () { var f = null; try { f = JSON.parse(localStorage.getItem('mapF')); } catch (e) {} if (!f || M && !M.dead) return; var v = { x: f[0] - 130, y: f[1] - 110, z: 1.5, vw: 390, vh: 320 }; near(v, 0, 0).slice(0, 2).forEach(function (i) { tileLoad(0, i); }); sheet(Math.max(0, Math.min(SN_ - 1, Math.floor(f[1] / SH)))); }).catch(function () {});
   }
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && M && !M.dead) M.full(false); });
-  return { keep: function () { return M && !M.dead ? M.slot() : null; }, warm: warm, lab: function () { return labP; }, back: function () { return !!(M && !M.dead && M.full(false)); }, card: card, shot: shot, mount: mount, setHour: function (h) { fixed = h; litKey = ''; }, setSeason: function (n) { n = Math.max(1, Math.min(11, n | 0)); if (n !== season) { season = n; loading = null; ready = false; litKey = ''; sheets = []; wat = []; LT = null; for (var k in tiles) { free(tiles[k].cv); delete tiles[k]; } } }, tiles: function () { var a = Object.keys(tiles); return [a.length, a.filter(function (k) { return tiles[k].cv; }).length]; }, view: function () { return M; } };
+  return { keep: function () { return M && !M.dead ? M.slot() : null; }, warm: warm, lab: function () { return labP; }, back: function () { return !!(M && !M.dead && M.full(false)); }, card: card, shot: shot, mount: mount, setHour: function (h) { fixed = h; litKey = ''; }, setSeason: function (n) { n = Math.max(1, Math.min(11, n | 0)); if (n !== season) { season = n; loading = null; ready = false; litKey = ''; sheets = []; wat = []; LT = null; for (var k in tiles) { drop(tiles[k]); delete tiles[k]; } } }, tiles: function () { var a = Object.keys(tiles); return [a.length, a.filter(function (k) { return tiles[k].cv; }).length]; }, view: function () { return M; } };
 })();
