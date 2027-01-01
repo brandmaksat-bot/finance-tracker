@@ -629,6 +629,7 @@ html[data-theme="dark"] .sum-r.ok b{color:#63C79B}html[data-theme="dark"] .sum-r
 .arov.stg .arov-top{flex:none;width:100%;max-width:480px;margin:0 auto 8px;pointer-events:auto}
 .arov.stg .prog{background:rgba(14,16,22,.55)}
 .arov.stg #ar-ov-title{align-self:center;max-width:480px;padding:3px 9px 4px;background:rgba(14,16,22,.72);color:#FFE9BE;font:15px/1.25 "Tiny5",Onest,sans-serif;letter-spacing:.02em}
+html.fs.ios .arov.stg #ar-ov-title{font-size:13px;letter-spacing:0;padding-left:4px;padding-right:4px}
 .arov.stg #ar-body{width:100%;max-width:480px;margin:auto auto 0!important;max-height:58%;overflow-y:auto;overscroll-behavior:contain;padding:3px 0;pointer-events:auto;-webkit-overflow-scrolling:touch}
 .arov.stg.dim #ar-body{margin:auto!important;max-height:86%}
 .arov.stg .empty{color:#FFE9BE}
@@ -1938,7 +1939,8 @@ h2+.rz-e{border-top:0;padding-top:4px}
     c.unitOfScene = {}; c.units.forEach(function (u) { if (u.scene) c.unitOfScene[u.scene] = u.n; (u.alt || []).forEach(function (x) { c.unitOfScene[x.scene] = u.n; }); });
     return c;
   }
-  // «Серия 3 · Сцена 1»: номер сцены внутри серии; у развилок одного урока номер общий
+  function arSeasonNo(unit) { return Math.max(1, Math.ceil(unit / 52)); }   // в каждом сезоне 52 урока
+  // «Сезон 1 · Серия 3 · Сцена 1»: номер сцены внутри серии; у развилок одного урока номер общий
   function arSceneNo(id) {
     var ep = ARC.scenes[id].ep, n = 0, no = 0;
     ARC.units.forEach(function (u) { if (!u.scene || ARC.scenes[u.scene].ep !== ep) return; n++; if (u.n === ARC.unitOfScene[id]) no = n; });
@@ -2266,9 +2268,10 @@ h2+.rz-e{border-top:0;padding-top:4px}
     if (arOld === 'day') html = html.slice(0, h0) + '<div class="card sys"><div class="sys-h">[ Ежедневное задание ]</div><div class="empty" style="margin-top:8px">Загружаю задание на сегодня…</div></div>';
 
     var ns = arNextScene(st);
-    if (ns && ns.open) st = arStory('', ns.id);
+    // Карточка говорит о ближайшей сцене – и репутация на ней того героя, чья это сцена, даже если она ещё закрыта
+    if (ns) st = arStory('', ns.id);
     var ep = ns ? ARC.E[ARC.scenes[ns.id].ep] : null;
-    html += '<div class="card"><div class="row-top"><h2 class="h" style="margin:0">' + (ep ? 'Серия ' + ep.n + '. ' + esc(ep.title) : 'Сюжет') + '</h2><button class="repbtn' + (st.rep < 0 ? ' neg' : '') + '" id="ar-rep">Репутация <b>' + String(st.rep).replace('-', '−') + '</b></button></div>';
+    html += '<div class="card"><div class="row-top"><h2 class="h" style="margin:0">' + (ep ? 'Сезон ' + arSeasonNo(ns.unit) + ' · Серия ' + ep.n + '<br>' + esc(ep.title) : 'Сюжет') + '</h2><button class="repbtn' + (st.rep < 0 ? ' neg' : '') + '" id="ar-rep">Репутация <b>' + String(st.rep).replace('-', '−') + '</b></button></div>';
     if (ns) { var no = arSceneNo(ns.id); html += '<div class="scene-no">Сцена ' + no.n + ' из ' + no.of + '</div>'; }
     if (!ns) html += '<div class="empty" style="margin-top:8px">' + (AR.nextUnit > ARC.units.length ? 'Сцены этой части сезона пройдены. Продолжение – в следующей выкладке.' : 'Сцена откроется после урока.') + '</div>';
     else if (ns.open && window.FIT && FIT.gate(ns.id)) html += FIT.gate(ns.id).html;
@@ -3795,7 +3798,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
   var arSceneRun = 0;
   function arScene(id) {
     var ep = ARC.E[ARC.scenes[id].ep];
-    arOpen('Серия ' + ep.n + ' · Сцена ' + arSceneNo(id).n);
+    arOpen('Сезон ' + arSeasonNo(arUnitOf(id)) + ' · Серия ' + ep.n + ' · Сцена ' + arSceneNo(id).n);
     arProg(0);
     arBody('<div class="empty" style="text-align:center;padding:40px 0">…</div>');
     arClueArt();
