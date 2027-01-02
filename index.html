@@ -529,6 +529,8 @@ html.fs.ios .arov-top .x::after{content:"";position:absolute;inset:-4px -8px -8p
 .rd-track{position:absolute;left:8px;top:12px;bottom:12px;width:4px;border-radius:2px;background:var(--line);pointer-events:none}
 .rd-track i{position:absolute;left:-4px;top:0;width:12px;height:12px;border-radius:50%;background:var(--sys);box-shadow:0 0 0 3px var(--sunk)}
 .rd-fade{position:absolute;left:0;right:0;bottom:0;height:34px;border-radius:0 0 14px 14px;background:linear-gradient(transparent,var(--sunk));pointer-events:none;transition:opacity .2s}
+.rd-sc .rd-ru{margin-top:0;overflow-y:auto;overscroll-behavior:contain;padding-left:24px;scrollbar-width:none}.rd-sc .rd-ru::-webkit-scrollbar{display:none}
+.rd-sc .rd-ru~.rd-track i{box-shadow:0 0 0 3px var(--card)}.rd-sc .rd-ru~.rd-fade{background:linear-gradient(transparent,var(--card))}.rd-sc.fit .rd-ru{padding-left:14px}
 .rd-sc.end .rd-fade{opacity:0}.rd-sc.fit .rd-track,.rd-sc.fit .rd-fade{display:none}.rd-sc.fit .rd-ar{padding-left:14px}
 .rd-tbox{display:none}
 /* при наборе текст, поле и кнопка – одна панель во всю видимую область над клавиатурой; остальной экран под ней */
@@ -3014,8 +3016,9 @@ h2+.rz-e{border-top:0;padding-top:4px}
     // Поле, кнопка и скрытая до набора копия текста – один блок rd-work. В фокусе он становится панелью во всю
     // видимую область (visualViewport: над клавиатурой, iOS и Android), текст наверху, поле под ним. Остальной экран
     // закрыт и не прокручивается, поэтому iOS не двигает страницу и ничего не дублируется.
-    function work(html, btn) {
-      return '<div class="rd-work"><div class="rd-tbox">' + rdBox(html) + names + '</div>' +
+    // ru – в панели вместо арабского текста верный перевод (исправление после третьей проверки)
+    function work(html, btn, ru) {
+      return '<div class="rd-work"><div class="rd-tbox">' + (ru ? '<div class="rd-sc"><div class="rd-ru rd-ref rd-box"><div>' + html + '</div></div><div class="rd-track"><i></i></div><div class="rd-fade"></div></div>' : rdBox(html) + names) + '</div>' +
         '<textarea class="rd-ta" id="rd-ta" placeholder="Ваш перевод" autocapitalize="sentences"></textarea>' +
         '<button class="btn-sys" id="rd-check">' + btn + '</button></div>';
     }
@@ -3058,18 +3061,19 @@ h2+.rz-e{border-top:0;padding-top:4px}
       }
       ta.addEventListener('focus', function () {
         if (wk.classList.contains('on')) return;
-        var base = $('ar-body').querySelector('.card .rd-box');
-        wk.classList.add('on'); ov.classList.add('rd-lock'); expect(); fit();
+        var base = box.classList.contains('rd-ru') ? null : $('ar-body').querySelector('.card .rd-ar.rd-box');
+        focusT = Date.now(); wk.classList.add('on'); ov.classList.add('rd-lock'); expect(); fit();
         if (base) box.scrollTop = base.scrollTop;
         if (vv) { vv.addEventListener('resize', later); vv.addEventListener('scroll', later); }
         setTimeout(fit, 350);
       });
       // поле в фокусе, но клавиатуры нет (iOS не открыла её сама): она выедет по нажатию на поле
       ta.addEventListener('click', function () { if (wk.classList.contains('on') && Date.now() > hold && !(vv && vv.height < full - 120)) { expect(); fit(); } });
-      var closing = false;
+      var closing = false, focusT = 0;
       ta.addEventListener('blur', function () { if (!closing) off(); });
-      // нажатие мимо поля сворачивает клавиатуру (на iOS само по себе фокус не снимается)
-      wk.addEventListener('click', function (e) { if (e.target !== ta && !e.target.closest('.btn-sys')) ta.blur(); });
+      // нажатие мимо поля сворачивает клавиатуру (на iOS само по себе фокус не снимается). Клик того же нажатия, что
+      // поставило фокус, приходит уже после того, как панель перестроилась, и попадает мимо поля – его не считаем
+      wk.addEventListener('click', function (e) { if (Date.now() - focusT > 700 && e.target !== ta && !e.target.closest('.btn-sys')) ta.blur(); });
       // кнопка срабатывает на touchend: иначе фокус уходит раньше нажатия, панель исчезает и кнопка уезжает из-под пальца
       var bt = wk.querySelector('#rd-check');
       bt.addEventListener('touchend', function (e) { if (wk.classList.contains('on')) { e.preventDefault(); submit(); } });
@@ -3107,6 +3111,12 @@ h2+.rz-e{border-top:0;padding-top:4px}
         fail(v, r);
       }
     }
+    function refHtml(r) {
+      return T.s.map(function (s, si) {
+        var hit = r.errs.some(function (e) { return e.s === si; });
+        return hit ? '<mark>' + esc(s.ru) + '</mark>' : esc(s.ru);
+      }).join(' ');
+    }
     function errBlock(v, r, showRight) {
       return '<div class="card rule" style="margin-top:10px"><div class="label">Текст – слова с ошибкой отмечены</div>' +
         rdBox(rdArHtml(T, r.errs)) + names +
@@ -3115,11 +3125,7 @@ h2+.rz-e{border-top:0;padding-top:4px}
           return '<li><b>' + e.n + '</b><span class="ar">' + esc(w) + '</span><span>' + RD_KIND[e.kind] + '</span></li>';
         }).join('') + '</ul>' +
         '<div class="label" style="margin-top:14px">Ваш перевод</div><div class="rd-ru">' + rdRuHtml(v, r) + '</div>' +
-        (showRight ? '<div class="label" style="margin-top:14px">Как можно перевести</div><div class="rd-ru rd-ref">' +
-          T.s.map(function (s, si) {
-            var hit = r.errs.some(function (e) { return e.s === si; });
-            return hit ? '<mark>' + esc(s.ru) + '</mark>' : esc(s.ru);
-          }).join(' ') + '</div>' : '') + '</div>';
+        (showRight ? '<div class="label" style="margin-top:14px">Как можно перевести</div><div class="rd-ru rd-ref">' + refHtml(r) + '</div>' : '') + '</div>';
     }
     function fail(v, r) {
       head();
@@ -3129,10 +3135,15 @@ h2+.rz-e{border-top:0;padding-top:4px}
         '<div class="rd-note">Проверка ' + tries + ' из 3. После третьей покажу верные варианты для оставшихся ошибок.</div>');
       bind();
     }
+    // после третьей проверки – верный вариант и возможность исправить свой перевод по нему (проверяется так же),
+    // но можно и идти дальше без исправления
     function reveal(v, r) {
       head();
       arBody('<div class="fb bad"><b>Ошибок в смысле: ' + r.errs.length + '.</b> Предложения с ошибками отмечены в верном варианте.</div>' + errBlock(v, r, true) +
-        '<button class="btn-sys" id="ar-next">Дальше</button>');
+        '<div class="label" style="margin-top:4px">Исправьте свой перевод по образцу</div>' +
+        work(refHtml(r), 'Проверить исправленный', true) +
+        '<button class="ghost" id="ar-next">Дальше без исправления</button>');
+      bind();
       $('ar-next').onclick = done;
     }
     function ok() {
